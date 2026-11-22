@@ -1,0 +1,16 @@
+# Options de compilation de Kaon (Windows 64 bits).
+# Phase 0 : Firefox standard (marque « unofficial »), pour valider l'atelier. La marque Kaon arrive en Phase 1.
+
+mk_add_options MOZ_OBJDIR=C:/kaon-build/obj
+
+# Version optimisée, sans débogage ni tests (plus rapide à compiler, plus léger)
+ac_add_options --enable-release
+ac_add_options --disable-debug
+ac_add_options --disable-tests
+
+# Pas d'envoi de rapports de plantage à Mozilla, pas d'agent « navigateur par défaut » en tâche planifiée
+ac_add_options --disable-crashreporter
+ac_add_options --disable-default-browser-agent
+
+# Cache de compilation : les recompilations suivantes sont beaucoup plus rapides
+ac_add_options --with-ccache=sccache
