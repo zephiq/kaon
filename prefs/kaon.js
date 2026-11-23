@@ -83,4 +83,31 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 pref("messaging-system.askForFeedback", false);
-pref("browser.messaging-system.whatsNewPanel.enabled", false);
+pref("browser.messaging-system.whatsNewPanel.enabled", false);pref("sidebar.main.tools", "history,bookmarks,syncedtabs"); // barre latérale : outils utiles seulement (pas de chatbot)
+pref("browser.ml.linkPreview.enabled", false);
+pref("browser.ml.enable", false);
+pref("browser.tabs.groups.smart.userEnabled", false);
+pref("browser.urlbar.trending.featureGate", false);
+pref("browser.urlbar.addons.featureGate", false);
+pref("browser.urlbar.mdn.featureGate", false);
+pref("browser.urlbar.weather.featureGate", false);
+pref("browser.urlbar.yelp.featureGate", false);
+pref("browser.urlbar.fakespot.featureGate", false);
+pref("browser.urlbar.quicksuggest.enabled", false);
+pref("browser.urlbar.showSearchTerms.enabled", false);
+pref("browser.contentblocking.report.lockwise.enabled", false);
+pref("browser.contentblocking.report.monitor.enabled", false);
+pref("browser.contentblocking.report.vpn.enabled", false);
+pref("browser.contentblocking.report.mobile-ios.url", "");
+pref("browser.contentblocking.report.mobile-android.url", "");
+pref("browser.privatebrowsing.vpnpromourl", "");
+pref("browser.privatebrowsing.promoEnabled", false);
+pref("browser.uitour.enabled", false);
+pref("browser.tabs.tabmanager.enabled", true);
+pref("browser.shopping.experience2023.enabled", false);
+pref("browser.profiles.enabled", false);                    // pas du gestionnaire de profils Mozilla
+pref("browser.startup.upgradeDialog.enabled", false);
+pref("startup.homepage_welcome_url", "");
+pref("startup.homepage_welcome_url.additional", "");
+pref("browser.startup.homepage_override.mstone", "ignore"); // pas de page « Quoi de neuf »
+pref("app.update.auto", false);

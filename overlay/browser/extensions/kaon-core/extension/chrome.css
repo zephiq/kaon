@@ -51,3 +51,13 @@
 /* Mode compact : barres cachées, elles réapparaissent au survol du haut de la fenêtre */
 :root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) > :is(#nav-bar, #TabsToolbar, #PersonalToolbar) { visibility: collapse; }
 :root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) { min-height: 6px; }
+
+/* Retrait des éléments Mozilla inutiles (compte, IA, promotions, aide Mozilla) — le reste du menu est conservé */
+#appMenu-fxa-status2, #appMenu-fxa-separator, #appMenu-new-ai-window-button, #appMenu-new-classic-window-button,
+#appMenu-chats-history-button, #appMenu-report-broken-site-button, #appMenu-menu-message, #appMenu-profiles-button,
+#appMenu-empty-profiles-button, #fxa-toolbar-menu-button, #firefox-view-button, #sidebar-button[hidden-by-kaon],
+#tabbrowser-tabs .tab-content[pinned] .tab-icon-overlay, #vertical-pinned-tabs-container .promo-card,
+#sidebar-main moz-button[view="viewGenaiChatSidebar"], #sidebar-main moz-button[view="viewCPMSidebar"],
+#identity-popup-more-info-footer, .urlbarView-row[type="tip"], #pocket-button, #save-to-pocket-button,
+#context-ask-chat, #context-sep-ask-chat, #context_moveTabToGroup, #ai-window-toggle, #smartwindow-button,
+.tab-group-promo, #tabs-newtab-button + .promo, #drag-to-pin-promo-card { display: none !important; }
