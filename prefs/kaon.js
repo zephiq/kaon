@@ -52,6 +52,7 @@ pref("media.videocontrols.picture-in-picture.enabled", true); // incrustation vi
 // --- Interface (boutons ajoutés par l'extension intégrée kaon-core) ---
 pref("sidebar.revamp", true);                              // nécessaire aux onglets verticaux
 pref("sidebar.verticalTabs", false);
+pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true); // pas de bandeau promotionnel Mozilla dans les onglets verticaux
 pref("browser.toolbars.bookmarks.visibility", "never");    // barre de favoris cachée (bookmarksBar = false)
 pref("browser.tabs.splitView.enabled", true);              // écran partagé
 pref("browser.theme.content-theme", 0);                    // pages internes en sombre
