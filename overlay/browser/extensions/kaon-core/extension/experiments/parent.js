@@ -1,4 +1,4 @@
-/* global ExtensionAPI, Services, ChromeUtils, Ci */
+/* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
@@ -74,6 +74,22 @@ function placeOnce() {
   Services.prefs.setIntPref('kaon.ui.layout', 1);
 }
 
+// Les paquets de langue apportent leur propre nom de marque (« Firefox ») : on place la source Kaon devant eux
+function brandFirst(path) {
+  // sources du paquet de langue : « browser-langpack-fr-browser », « toolkit-langpack-fr-browser » (voir Extension.sys.mjs)
+  const reg = L10nRegistry.getInstance();
+  if (reg.hasSource('kaon-brand')) return;
+  const packs = reg.getSourceNames().map((n) => n.match(/^(\w+)-(langpack-(.+)-browser)$/)).filter(Boolean);
+  if (!packs.length) return;
+  reg.removeSources(packs.map((p) => p[0]));
+  const lang = packs[0][3], id = packs[0][2];
+  // même « métasource » que le paquet, sinon les deux ne sont pas combinés
+  // dans une même métasource, la dernière source enregistrée l'emporte : Kaon passe après le paquet
+  reg.registerSources([
+    ...packs.map(([name, src, pid]) => new L10nFileSource(name, pid, [lang], `resource://${pid}/${src === 'toolkit' ? '' : src + '/'}localization/{locale}/`)),
+    new L10nFileSource('kaon-brand', id, [lang], path),
+  ]);
+}
 let started = false;
 this.kaon = class extends ExtensionAPI {
   onStartup() {
@@ -84,12 +100,21 @@ this.kaon = class extends ExtensionAPI {
       try {
         CustomizableUI.createWidget({
           id, label: LABELS[id], tooltiptext: TIPS[id], defaultArea: CustomizableUI.AREA_NAVBAR,
-          onCommand: (e) => ACTIONS[id](e.target.ownerGlobal),
+          // la fenêtre est vue à travers un filtre (Xray) qui masque gBrowser : on le lève pour appeler le navigateur
+          onCommand: (e) => {
+            try { ACTIONS[id](Cu.waiveXrays(e.target.ownerGlobal || Services.wm.getMostRecentWindow('navigator:browser'))); }
+            catch (err) { Cu.reportError(err); }
+          },
           onCreated: (node) => paint(node.ownerGlobal),
         });
       } catch {} // déjà créé
     }
     placeOnce();
+    brandFirst(this.extension.rootURI.resolve('l10n/{locale}/'));
+    // feuille de style des pages internes (paramètres, extensions), active dans tout le navigateur
+    const sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
+    const pages = Services.io.newURI(this.extension.rootURI.resolve('pages.css'));
+    if (!sss.sheetRegistered(pages, sss.USER_SHEET)) sss.loadAndRegisterSheet(pages, sss.USER_SHEET); // feuille « utilisateur » : seule à accepter @-moz-document
     const onWin = (win) => setupWindow(win, css);
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');
@@ -133,7 +158,7 @@ this.kaon = class extends ExtensionAPI {
           if (a) await (on ? a.enable() : a.disable());
         },
         async run(command) {
-          const win = Services.wm.getMostRecentWindow('navigator:browser');
+          const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
           if (!win) return;
           switch (command) {
             case 'private': win.OpenBrowserWindow({ private: true }); break;

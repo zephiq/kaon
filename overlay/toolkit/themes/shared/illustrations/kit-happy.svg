@@ -1,0 +1,7 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- Kaon : un cristal (hexagone) dont l'entaille en V et le trait dessinent le K -->
+  <rect width="256" height="256" rx="58" fill="#16141f"/>
+  <defs><mask id="k"><rect width="256" height="256" fill="#fff"/>
+    <path d="M100 30v196" stroke="#000" stroke-width="18"/><path d="M118 128 L236 40 L236 216 Z" fill="#000"/></mask></defs>
+  <path d="M128 40 L204 84 L204 172 L128 216 L52 172 L52 84 Z" fill="#8b7bff" mask="url(#k)"/>
+</svg>
