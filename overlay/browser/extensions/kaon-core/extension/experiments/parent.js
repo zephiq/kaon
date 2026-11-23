@@ -85,11 +85,17 @@ function openZone(win, browser, r) {
     const d = mini.document, c = d.getElementById('c');
     // quand on agrandit, la fenêtre garde les proportions de la zone : l'image grandit au lieu d'avoir des bandes noires
     const ratio = r.w / r.h;
-    let fixing = false;
+    // le côté que l'on tire commande l'autre : tirer en largeur agrandit aussi la hauteur, et inversement
+    let last = { w: mini.innerWidth, h: mini.innerHeight }, timer = 0;
     mini.addEventListener('resize', () => {
-      if (fixing) { fixing = false; return; }
-      const h = Math.round(mini.innerWidth / ratio);
-      if (Math.abs(h - mini.innerHeight) > 2) { fixing = true; mini.resizeTo(mini.outerWidth, mini.outerHeight - mini.innerHeight + h); }
+      mini.clearTimeout(timer);
+      timer = mini.setTimeout(() => {
+        const w = mini.innerWidth, h = mini.innerHeight;
+        const byWidth = Math.abs(w - last.w) / last.w >= Math.abs(h - last.h) / last.h;
+        const nw = byWidth ? w : Math.round(h * ratio), nh = byWidth ? Math.round(w / ratio) : h;
+        last = { w: nw, h: nh };
+        if (Math.abs(nw - w) > 1 || Math.abs(nh - h) > 1) mini.resizeTo(mini.outerWidth - w + nw, mini.outerHeight - h + nh);
+      }, 60);
     });
     const ctx = c.getContext('2d');
     try { topmost(mini, true); } catch (e) { Cu.reportError(e); }
