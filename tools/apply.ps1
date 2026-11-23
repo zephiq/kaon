@@ -1,4 +1,4 @@
-# Copie les fichiers Kaon (marque, réglages, politiques) dans l'arbre Firefox avant la compilation.
+﻿# Copie les fichiers Kaon (marque, réglages, politiques) dans l'arbre Firefox avant la compilation.
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $base = Get-Content "$root\base.json" -Raw | ConvertFrom-Json
@@ -11,10 +11,12 @@ Copy-Item "$root\overlay\*" $base.srcdir -Recurse -Force
 $ext = Join-Path $base.srcdir 'browser\extensions\moz.build'
 $t = [IO.File]::ReadAllText($ext)
 if ($t -notmatch '"kaon-core"') { [IO.File]::WriteAllText($ext, $t.Replace('DIRS += [', "DIRS += [`n    `"kaon-core`",")) }
-# Réglages Kaon ajoutés aux préférences de la marque (fichier livré avec le navigateur)
+# Réglages Kaon ajoutés à la fin de firefox.js : ce fichier est lu après celui de la marque, il écraserait sinon nos valeurs
 $utf8 = New-Object System.Text.UTF8Encoding $false
-$pref = Join-Path $brand 'pref\firefox-branding.js'
-[IO.File]::WriteAllText($pref, [IO.File]::ReadAllText($pref) + "`n" + [IO.File]::ReadAllText("$root\prefs\kaon.js"), $utf8)
+$pref = Join-Path $base.srcdir 'browser\app\profile\firefox.js'
+$mark = '// ===== KAON ====='
+$cur = [IO.File]::ReadAllText($pref); $i = $cur.IndexOf($mark); if ($i -ge 0) { $cur = $cur.Substring(0, $i) }
+[IO.File]::WriteAllText($pref, $cur + $mark + "`n" + [IO.File]::ReadAllText("$root\prefs\kaon.js"), $utf8)
 
 # Politiques à côté de l'exécutable (build de développement ; l'installateur les reprendra en Phase 7)
 $dist = Join-Path $base.objdir 'dist\bin\distribution'

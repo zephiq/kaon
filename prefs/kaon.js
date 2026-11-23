@@ -68,3 +68,19 @@ pref("toolkit.telemetry.enabled", false);
 pref("app.shield.optoutstudies.enabled", false);
 pref("app.normandy.enabled", false);
 pref("browser.discovery.enabled", false);
+
+// --- Retrait des éléments Mozilla sans utilité pour Kaon ---
+pref("browser.tabs.firefox-view", false);                  // pas de Firefox View
+pref("identity.fxaccounts.enabled", false);                // pas de compte Mozilla ni de synchronisation
+pref("browser.preferences.moreFromMozilla", false);
+pref("browser.vpn_promo.enabled", false);
+pref("browser.promo.focus.enabled", false);
+pref("browser.promo.pin.enabled", false);
+pref("browser.ml.chat.enabled", false);                    // pas de chatbot IA intégré
+pref("browser.ml.chat.sidebar", false);
+pref("browser.tabs.groups.smart.enabled", false);
+pref("extensions.htmlaboutaddons.recommendations.enabled", false);
+pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
+pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
+pref("messaging-system.askForFeedback", false);
+pref("browser.messaging-system.whatsNewPanel.enabled", false);
