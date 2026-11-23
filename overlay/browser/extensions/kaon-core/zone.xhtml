@@ -7,7 +7,7 @@
   <style>
     html, body { margin: 0; height: 100%; background: #0d0d11; overflow: hidden; }
     body { -moz-window-dragging: drag; cursor: move; }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; object-fit: contain; } /* jamais déformée, même pendant le redimensionnement */
     button { position: fixed; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%;
       background: rgba(13,13,17,.75); color: #ececf3; font: 13px system-ui; cursor: pointer; opacity: 0;
       transition: opacity .15s; -moz-window-dragging: no-drag; }
