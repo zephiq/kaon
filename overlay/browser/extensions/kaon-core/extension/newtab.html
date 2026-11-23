@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:">
+<title>Nouvel onglet</title>
+<link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <div id="top">
+    <a href="https://mail.proton.me/">Proton Mail</a>
+    <a href="https://search.brave.com/images" id="images">Images</a>
+    <button class="ib" id="appsBtn" title="Raccourcis" aria-label="Raccourcis">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="15" cy="3" r="1.7"/><circle cx="3" cy="9" r="1.7"/><circle cx="9" cy="9" r="1.7"/><circle cx="15" cy="9" r="1.7"/><circle cx="3" cy="15" r="1.7"/><circle cx="9" cy="15" r="1.7"/><circle cx="15" cy="15" r="1.7"/></svg>
+    </button>
+  </div>
+  <div id="apps" class="hidden" role="dialog" aria-label="Raccourcis"></div>
+
+  <main>
+    <h1 class="brand" aria-label="Kaon">
+      <svg class="brand-k" viewBox="40 28 176 200" aria-hidden="true"><defs><mask id="brandK"><rect width="256" height="256" fill="#fff"/><path d="M100 30v196" stroke="#000" stroke-width="18"/><path d="M118 128 L236 40 L236 216 Z" fill="#000"/></mask></defs><path d="M128 40 L204 84 L204 172 L128 216 L52 172 L52 84 Z" mask="url(#brandK)"/></svg><span>aon</span>
+    </h1>
+    <p id="private" class="hidden">Navigation privée : l'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Votre fournisseur d'accès et les sites visités peuvent toujours voir votre adresse IP.</p>
+    <input id="search" spellcheck="false" autocomplete="off" placeholder="Rechercher ou saisir une adresse" autofocus>
+    <div id="tiles"></div>
+  </main>
+  <div id="toast" class="hidden"><span></span><button>Annuler</button></div>
+  <script src="newtab.js"></script>
+</body>
+</html>

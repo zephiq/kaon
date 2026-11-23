@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Réglages rapides</title><link rel="stylesheet" href="qs.css"></head>
+<body>
+  <div class="actions">
+    <button class="act" data-run="private">Fenêtre privée</button>
+    <button class="act" data-run="clear">Effacer les données</button>
+  </div>
+
+  <h2>Protections</h2>
+  <label class="row"><div><b>Bloqueur de pubs et traqueurs</b><small>uBlock Origin</small></div><input type="checkbox" data-addon="uBlock0@raymondhill.net"></label>
+  <label class="row"><div><b>Protection contre le pistage</b><small>Mode strict</small></div><input type="checkbox" data-pref="browser.contentblocking.category" data-on="strict" data-off="standard"></label>
+  <label class="row"><div><b>Anti-empreinte</b><small>Rend votre navigateur plus difficile à reconnaître</small></div><input type="checkbox" data-pref="privacy.fingerprintingProtection"></label>
+  <label class="row"><div><b>HTTPS uniquement</b></div><input type="checkbox" data-pref="dom.security.https_only_mode"></label>
+  <label class="row"><div><b>Nettoyer les liens</b><small>Retire les paramètres de pistage des adresses</small></div><input type="checkbox" data-pref="privacy.query_stripping.enabled"></label>
+  <label class="row"><div><b>Protéger l'adresse IP (WebRTC)</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
+  <label class="row"><div><b>Bloquer les fenêtres surgissantes</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
+  <label class="row"><div><b>Bloquer les cookies tiers</b></div><input type="checkbox" data-pref="network.cookie.cookieBehavior" data-on="1" data-off="5"></label>
+  <div class="row"><div><b>DNS chiffré</b></div>
+    <select id="doh">
+      <option value="off">Désactivé</option>
+      <option value="https://mozilla.cloudflare-dns.com/dns-query">Cloudflare</option>
+      <option value="https://dns.quad9.net/dns-query">Quad9</option>
+      <option value="https://dns.mullvad.net/dns-query">Mullvad</option>
+    </select></div>
+
+  <h2>Interface</h2>
+  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
+  <label class="row"><div><b>Onglets verticaux</b></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
+  <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
+  <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
+  <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
+  <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
+
+  <div class="links">
+    <button data-run="passwords">Mots de passe</button>
+    <button data-run="addons">Extensions</button>
+    <button data-run="settings">Tous les paramètres</button>
+  </div>
+  <button class="danger" data-run="reset">! Réinitialiser Kaon</button>
+  <script src="qs.js"></script>
+</body>
+</html>

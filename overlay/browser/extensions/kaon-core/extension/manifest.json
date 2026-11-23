@@ -1,0 +1,18 @@
+{
+  "manifest_version": 2,
+  "name": "Kaon",
+  "description": "Interface, page Nouvel onglet et réglages rapides de Kaon.",
+  "version": "1.1.0",
+  "hidden": true,
+  "browser_specific_settings": { "gecko": { "id": "kaon-core@kaon.local" } },
+  "permissions": ["storage", "search", "tabs"],
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "incognito": "spanning",
+  "browser_action": { "default_title": "Réglages rapides", "default_popup": "qs.html", "default_area": "navbar" },
+  "experiment_apis": {
+    "kaon": {
+      "schema": "experiments/schema.json",
+      "parent": { "scopes": ["addon_parent"], "script": "experiments/parent.js", "events": ["startup"], "paths": [["kaon"]] }
+    }
+  }
+}

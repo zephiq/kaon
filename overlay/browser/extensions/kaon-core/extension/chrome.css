@@ -1,0 +1,53 @@
+/* Interface de Kaon : couleurs et boutons de l'ancien Kaon, appliqués à chaque fenêtre par experiments/parent.js */
+:root {
+  --k-bg: #0d0d11; --k-s1: #15151b; --k-s2: #1d1d25; --k-s3: #272732; --k-line: #2c2c38; --k-text: #ececf3; --k-muted: #8b8ba0;
+  --k-accent: #8b7bff; --k-accent2: #b4a9ff;
+  --toolbox-background-color: var(--k-bg) !important;
+  --toolbox-background-color-inactive: var(--k-bg) !important;
+  --toolbox-text-color: var(--k-text) !important;
+  --toolbox-text-color-inactive: var(--k-muted) !important;
+  --toolbar-background-color: var(--k-bg) !important;
+  --toolbar-text-color: var(--k-text) !important;
+  --toolbar-color: var(--k-text) !important;
+  --tab-background-color-selected: var(--k-s2) !important;
+  --tab-selected-textcolor: var(--k-text) !important;
+  --tab-border-radius: 9px !important;
+  --toolbar-field-background-color: var(--k-s1) !important;
+  --toolbar-field-background-color-focus: var(--k-s1) !important;
+  --toolbar-field-text-color: var(--k-text) !important;
+  --toolbar-field-text-color-focus: var(--k-text) !important;
+  --toolbar-field-border-color: var(--k-line) !important;
+  --toolbar-field-border-color-focus: var(--k-accent) !important;
+  --urlbar-box-background-color: var(--k-s1) !important;
+  --urlbar-box-background-color-focus: var(--k-s1) !important;
+  --urlbar-box-text-color: var(--k-text) !important;
+  --panel-background-color: var(--k-s1) !important;
+  --panel-text-color: var(--k-text) !important;
+  --panel-border-color: var(--k-line) !important;
+  --sidebar-background-color: var(--k-bg) !important;
+  --tabpanel-background-color: var(--k-bg) !important;
+  --focus-outline-color: var(--k-accent) !important;
+  --toolbarbutton-icon-fill: var(--k-muted) !important;
+  --toolbarbutton-border-radius: 9px !important;
+  --chrome-content-separator-color: var(--k-line) !important;
+  --toolbar-field-focus-color: var(--k-accent) !important;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+:root[privatebrowsingmode=temporary] {
+  --k-bg: #120c1c; --k-s1: #1a1226; --k-s2: #231833; --k-s3: #2f2142; --k-line: #3a2a52;
+}
+#urlbar-background { border-radius: 12px !important; }
+#urlbar[focused] #urlbar-background { outline: 1px solid var(--k-accent) !important; outline-offset: -1px; }
+.toolbarbutton-1:hover:not([disabled]) > .toolbarbutton-icon, .toolbarbutton-1:hover > .toolbarbutton-badge-stack { fill: var(--k-text) !important; }
+.toolbarbutton-1[checked] > .toolbarbutton-icon { fill: var(--k-accent2) !important; background-color: rgb(139 123 255 / .16) !important; }
+
+/* Icônes des boutons Kaon (traits, style de l'ancien Kaon) */
+#kaon-split  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M12 4v16'/%3E%3C/svg%3E"); }
+#kaon-vtabs  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); }
+#kaon-ontop  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
+#kaon-compact { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E"); }
+#kaon-core_kaon_local-browser-action { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E") !important; }
+
+/* Mode compact : barres cachées, elles réapparaissent au survol du haut de la fenêtre */
+:root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) > :is(#nav-bar, #TabsToolbar, #PersonalToolbar) { visibility: collapse; }
+:root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) { min-height: 6px; }
