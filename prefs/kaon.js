@@ -52,6 +52,7 @@ pref("media.videocontrols.picture-in-picture.enabled", true); // incrustation vi
 // --- Interface (boutons ajoutés par l'extension intégrée kaon-core) ---
 pref("sidebar.revamp", true);                              // nécessaire aux onglets verticaux
 pref("sidebar.verticalTabs", false);
+pref("sidebar.visibility", "hide-sidebar");                 // pas de barre latérale en onglets horizontaux
 pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true); // pas de bandeau promotionnel Mozilla dans les onglets verticaux
 pref("browser.toolbars.bookmarks.visibility", "never");    // barre de favoris cachée (bookmarksBar = false)
 pref("browser.tabs.splitView.enabled", true);              // écran partagé
@@ -83,7 +84,7 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 pref("messaging-system.askForFeedback", false);
-pref("browser.messaging-system.whatsNewPanel.enabled", false);pref("sidebar.main.tools", "history,bookmarks,syncedtabs"); // barre latérale : outils utiles seulement (pas de chatbot)
+pref("browser.messaging-system.whatsNewPanel.enabled", false);pref("sidebar.main.tools", "history,bookmarks"); // barre latérale : outils utiles seulement (pas de chatbot)
 pref("browser.ml.linkPreview.enabled", false);
 pref("browser.ml.enable", false);
 pref("browser.tabs.groups.smart.userEnabled", false);

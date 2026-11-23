@@ -32,7 +32,12 @@ function topmost(win, on) {
 
 const ACTIONS = {
   'kaon-split': (win) => (win.gBrowser.selectedTab.splitview ? win.BrowserCommands.separateTabSplitView() : win.BrowserCommands.addTabSplitView()),
-  'kaon-vtabs': () => Services.prefs.setBoolPref('sidebar.verticalTabs', !Services.prefs.getBoolPref('sidebar.verticalTabs', false)),
+  'kaon-vtabs': () => {
+    const on = !Services.prefs.getBoolPref('sidebar.verticalTabs', false);
+    // la barre latérale n'apparaît qu'avec les onglets verticaux, comme dans l'ancien Kaon
+    Services.prefs.setStringPref('sidebar.visibility', on ? 'always-show' : 'hide-sidebar');
+    Services.prefs.setBoolPref('sidebar.verticalTabs', on);
+  },
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
   'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
 };

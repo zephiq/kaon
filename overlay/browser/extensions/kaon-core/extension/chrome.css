@@ -61,3 +61,5 @@
 #identity-popup-more-info-footer, .urlbarView-row[type="tip"], #pocket-button, #save-to-pocket-button,
 #context-ask-chat, #context-sep-ask-chat, #context_moveTabToGroup, #ai-window-toggle, #smartwindow-button,
 .tab-group-promo, #tabs-newtab-button + .promo, #drag-to-pin-promo-card { display: none !important; }
+/* pas d'étiquette « Extension (Kaon) » sur la page Nouvel onglet */
+#identity-box.extensionPage #identity-icon-label { display: none !important; }
