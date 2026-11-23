@@ -1,0 +1,60 @@
+// Réglages par défaut de Kaon. Ajoutés au fichier de préférences de la marque par tools/apply.ps1.
+// Ce sont des valeurs par défaut : l'utilisateur peut tout changer dans les paramètres.
+
+// --- Langue ---
+pref("intl.locale.requested", "fr");                       // interface en français (paquet de langue fourni)
+pref("intl.accept_languages", "fr-FR, fr, en-US, en");
+
+// --- Démarrage et accueil ---
+pref("browser.startup.page", 3);                           // reprendre la session précédente
+pref("browser.aboutwelcome.enabled", false);               // pas d'assistant de bienvenue Mozilla
+pref("browser.shell.checkDefaultBrowser", false);
+pref("browser.newtabpage.activity-stream.showSponsored", false);         // pas d'articles sponsorisés
+pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false); // pas de raccourcis sponsorisés
+pref("browser.newtabpage.activity-stream.feeds.topsites", false);        // pas de raccourcis automatiques (ntpTiles = false)
+pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
+pref("browser.newtabpage.activity-stream.showWeather", false);
+pref("browser.newtabpage.activity-stream.feeds.weatherfeed", false);
+pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
+pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false);
+pref("extensions.pocket.enabled", false);
+
+// --- Pistage et empreinte ---
+pref("browser.contentblocking.category", "strict");        // protection renforcée contre le pistage (ETP strict)
+pref("privacy.fingerprintingProtection", true);            // protection contre l'empreinte (antiFingerprint), sans RFP pour ne pas casser les sites
+pref("privacy.query_stripping.enabled", true);             // nettoyage des liens (cleanLinks)
+pref("privacy.query_stripping.enabled.pbmode", true);
+pref("network.http.referer.XOriginTrimmingPolicy", 2);     // référent réduit à l'origine entre sites (trimReferrer)
+pref("privacy.globalprivacycontrol.enabled", true);        // signal « ne pas vendre mes données » (GPC)
+pref("cookiebanners.service.mode", 0);                     // refus auto des bandeaux cookies désactivé (cookieBanners = false)
+
+// --- Connexion ---
+pref("dom.security.https_only_mode", true);                // HTTPS uniquement (httpsOnly)
+pref("network.trr.mode", 2);                               // DNS chiffré, avec repli sur le DNS système
+pref("network.trr.uri", "https://mozilla.cloudflare-dns.com/dns-query"); // fournisseur Cloudflare (doh)
+pref("media.peerconnection.ice.default_address_only", true); // WebRTC : ne pas révéler l'adresse IP locale (webrtcProtect)
+pref("media.peerconnection.ice.no_host", true);
+
+// --- Sécurité ---
+pref("dom.disable_open_during_load", true);                // bloquer les fenêtres surgissantes (blockPopups)
+pref("security.webauthn.enable_softtoken", false);
+pref("signon.rememberSignons", true);                      // proposer d'enregistrer les mots de passe (savePasswords)
+pref("signon.management.page.breach-alerts.enabled", false); // pas de vérification des fuites via un service Mozilla
+
+// --- Recherche ---
+pref("browser.search.suggest.enabled", true);              // suggestions du moteur (searchSuggest)
+pref("browser.search.separatePrivateDefault", false);
+
+// --- Vidéo ---
+pref("media.videocontrols.picture-in-picture.enabled", true); // incrustation vidéo (videoPip)
+
+// --- Onglets ---
+pref("browser.tabs.unloadOnLowMemory", true);              // décharger les onglets inactifs si la mémoire manque
+
+// --- Mozilla : télémétrie et études coupées (aussi imposé par policies.json) ---
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("datareporting.policy.dataSubmissionEnabled", false);
+pref("toolkit.telemetry.enabled", false);
+pref("app.shield.optoutstudies.enabled", false);
+pref("app.normandy.enabled", false);
+pref("browser.discovery.enabled", false);

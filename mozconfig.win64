@@ -1,5 +1,5 @@
 # Options de compilation de Kaon (Windows 64 bits).
-# Phase 0 : Firefox standard (marque « unofficial »), pour valider l'atelier. La marque Kaon arrive en Phase 1.
+# Marque Kaon : branding/kaon (copiée dans les sources par tools/apply.ps1).
 
 mk_add_options MOZ_OBJDIR=C:/kaon-build/obj
 
@@ -14,3 +14,6 @@ ac_add_options --disable-default-browser-agent
 
 # Cache de compilation : les recompilations suivantes sont beaucoup plus rapides
 ac_add_options --with-ccache=sccache
+
+# Marque Kaon (nom, logo, icônes)
+ac_add_options --with-branding=browser/branding/kaon
