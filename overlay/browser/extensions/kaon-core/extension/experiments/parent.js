@@ -1,9 +1,10 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
-Cu.importGlobalProperties(['fetch', 'URL']); // pour lire la page d'accueil d'un site (icônes)
+Cu.importGlobalProperties(['fetch', 'URL', 'crypto']); // pour lire la page d'accueil d'un site (icônes)
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
 const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs');
 // Firefox 153 : le service de recherche n'est plus dans Services.search
 const { SearchService } = ChromeUtils.importESModule('moz-src:///toolkit/components/search/SearchService.sys.mjs');
 
@@ -17,7 +18,7 @@ const PREFS = new Set([
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
-const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone'];
+const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-tor'];
 const QS = 'kaon-core_kaon_local-browser-action'; // bouton du panneau de réglages rapides
 
 // Toujours au premier plan : Windows uniquement (SetWindowPos), aucune API Firefox équivalente
@@ -44,9 +45,10 @@ const ACTIONS = {
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
   'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
   'kaon-zone': (win) => selectZone(win),
+  'kaon-tor': (win) => setTor(win, !win.__kaonTor),
 };
 const LABELS = {
-  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone',
+  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone', 'kaon-tor': 'Tor',
 };
 const TIPS = {
   'kaon-split': 'Écran partagé : afficher deux onglets côte à côte (Ctrl+Maj+S)', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
@@ -155,6 +157,169 @@ function addShortcuts(win) {
   const main = d.getElementById('mainKeyset');
   if (main) main.after(keyset); else d.documentElement.append(keyset);
 }
+// ---------- Tor pour les fenêtres privées ----------
+// Paquet officiel « Tor Expert Bundle » téléchargé depuis dist.torproject.org à la première utilisation, empreinte SHA-256
+// comparée à la liste publiée par le Tor Project avant toute utilisation. Lancé quand une fenêtre privée active Tor,
+// arrêté quand plus aucune ne l'utilise. Ports aléatoires, accessibles uniquement en local.
+// Le trafic des fenêtres privées en mode Tor passe par Tor (résolution DNS comprise) ; si Tor n'est pas prêt, il est bloqué.
+const { Subprocess } = ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs');
+const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
+const torDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor');
+const torExe = () => PathUtils.join(torDir(), 'tor', 'tor.exe');
+const tor = { proc: null, socks: 0, control: 0, ready: null, state: 'off', pct: 0, message: '' };
+
+function torStatus(s) {
+  Object.assign(tor, s);
+  for (const w of Services.wm.getEnumerator('navigator:browser')) paintTor(Cu.waiveXrays(w));
+}
+function freePort() {
+  const s = Cc['@mozilla.org/network/server-socket;1'].createInstance(Ci.nsIServerSocket);
+  s.init(-1, true, -1); // port libre choisi par le système, boucle locale uniquement
+  const p = s.port; s.close(); return p;
+}
+const getText = async (u) => { const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) throw new Error(`HTTP ${r.status} sur ${u}`); return r.text(); };
+
+async function torInstall() {
+  if (await IOUtils.exists(torExe())) return;
+  torStatus({ state: 'installing', pct: 0, message: 'Téléchargement de Tor…' });
+  const versions = [...(await getText(TOR_DIST)).matchAll(/href="(\d+\.\d+(?:\.\d+)?)\/"/g)].map((m) => m[1])
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  let file = null, version = null;
+  for (const v of versions.slice(0, 6)) {
+    const m = /tor-expert-bundle-windows-x86_64-[\d.]+\.tar\.gz/.exec(await getText(TOR_DIST + v + '/'));
+    if (m) { file = m[0]; version = v; break; }
+  }
+  if (!file) throw new Error('paquet Tor pour Windows introuvable');
+  const sums = await getText(`${TOR_DIST}${version}/sha256sums-signed-build.txt`);
+  const expected = new RegExp(`^([0-9a-f]{64})\\s+${file.replace(/\./g, '\\.')}$`, 'm').exec(sums)?.[1];
+  if (!expected) throw new Error('empreinte officielle introuvable');
+  const r = await fetch(`${TOR_DIST}${version}/${file}`, { credentials: 'omit' });
+  if (!r.ok) throw new Error(`téléchargement de Tor impossible (HTTP ${r.status})`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  const got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (got !== expected) throw new Error('empreinte de Tor incorrecte : fichier rejeté');
+  await IOUtils.makeDirectory(torDir(), { ignoreExisting: true });
+  const archive = PathUtils.join(PathUtils.tempDir, `kaon-${file}`);
+  await IOUtils.write(archive, buf);
+  // tar de Windows (System32), fourni avec Windows 10 et 11
+  const tar = PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'tar.exe');
+  const p = await Subprocess.call({ command: tar, arguments: ['-xzf', archive, '-C', torDir()], stderr: 'stdout' });
+  const out = await p.stdout.readString(); const { exitCode } = await p.wait();
+  await IOUtils.remove(archive, { ignoreAbsent: true });
+  if (exitCode !== 0 || !(await IOUtils.exists(torExe()))) throw new Error('extraction de Tor impossible ' + out.slice(0, 120));
+}
+
+function torStart() {
+  if (tor.ready) return tor.ready;
+  tor.ready = (async () => {
+    await torInstall();
+    tor.socks = freePort(); tor.control = freePort();
+    const data = PathUtils.join(torDir(), 'data');
+    const geo = (f) => PathUtils.join(data, f);
+    const args = ['--SocksPort', `127.0.0.1:${tor.socks} IsolateSOCKSAuth`, '--ControlPort', `127.0.0.1:${tor.control}`, '--CookieAuthentication', '1',
+      '--DataDirectory', PathUtils.join(torDir(), 'state'), '--ClientOnly', '1', '--AvoidDiskWrites', '1', '--Log', 'notice stdout',
+      ...((await IOUtils.exists(geo('geoip'))) ? ['--GeoIPFile', geo('geoip'), '--GeoIPv6File', geo('geoip6')] : [])];
+    torStatus({ state: 'starting', pct: 0, message: 'Connexion au réseau Tor…' });
+    tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
+    return new Promise((resolve, reject) => {
+      let last = '', buf = '';
+      const timer = setTimeout(() => reject(new Error('connexion à Tor trop longue (90 s)')), 90000);
+      (async () => {
+        for (;;) {
+          const chunk = await tor.proc?.stdout.readString();
+          if (!chunk) break;
+          buf += chunk;
+          const lines = buf.split(/\r?\n/); buf = lines.pop();
+          for (const line of lines) {
+            const m = /Bootstrapped (\d+)%/.exec(line);
+            if (m) { torStatus({ state: +m[1] >= 100 ? 'ready' : 'starting', pct: +m[1] }); if (+m[1] >= 100) { clearTimeout(timer); resolve(tor.socks); } }
+            if (/\[(warn|err)\]/.test(line)) last = line.replace(/^.*\[(warn|err)\]\s*/, '');
+          }
+        }
+        const { exitCode } = (await tor.proc?.wait()) || {};
+        tor.proc = null; tor.ready = null; clearTimeout(timer);
+        torStatus({ state: 'off', pct: 0, message: exitCode ? `Tor s'est arrêté (${last || 'code ' + exitCode})` : '' });
+        reject(new Error(last || 'Tor s\'est arrêté'));
+      })();
+    });
+  })().catch((err) => { torStatus({ state: 'error', pct: 0, message: err.message }); tor.ready = null; throw err; });
+  return tor.ready;
+}
+function torStop() { try { tor.proc?.kill(); } catch {} tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
+
+// « Nouvelle identité » : nouveaux circuits (SIGNAL NEWNYM, authentifié par le cookie de contrôle) et données privées effacées
+async function torNewIdentity() {
+  if (!tor.proc) throw new Error('Tor n\'est pas lancé');
+  const cookie = [...(await IOUtils.read(PathUtils.join(torDir(), 'state', 'control_auth_cookie')))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const t = Cc['@mozilla.org/network/socket-transport-service;1'].getService(Ci.nsISocketTransportService).createTransport([], '127.0.0.1', tor.control, null, null);
+  const out = t.openOutputStream(Ci.nsITransport.OPEN_BLOCKING, 0, 0);
+  const cmd = `AUTHENTICATE ${cookie}\r\nSIGNAL NEWNYM\r\nQUIT\r\n`;
+  out.write(cmd, cmd.length); out.close();
+  clearPrivateData();
+}
+// Efface cookies, cache et stockage de la navigation privée (toutes les fenêtres privées)
+function clearPrivateData() { Services.obs.notifyObservers(null, 'last-pb-context-exited'); }
+
+const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaonTor && !w.closed);
+async function setTor(win, on) {
+  if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  win.__kaonTor = on;
+  clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
+  paintTor(win);
+  if (on) { try { await torStart(); } catch (e) { Cu.reportError(e); } }
+  else if (!torWindows().length) torStop();
+  for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload();
+}
+
+// Aiguillage réseau : requêtes des fenêtres privées en mode Tor → SOCKS de Tor, isolées par site (comme le Tor Browser)
+const pps = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService(Ci.nsIProtocolProxyService);
+const torFilter = {
+  QueryInterface: ChromeUtils.generateQI(['nsIProtocolProxyChannelFilter']),
+  applyFilter(channel, proxy, cb) {
+    let result = proxy;
+    try {
+      const li = channel.loadInfo;
+      if (li?.originAttributes?.privateBrowsingId > 0 && torWindows().length) {
+        const bc = li.browsingContext?.top;
+        const win = bc?.embedderElement?.ownerGlobal;
+        // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
+        if (!win || Cu.waiveXrays(win).__kaonTor) {
+          let site = 'kaon';
+          try { site = Services.eTLD.getBaseDomain(bc?.currentWindowGlobal?.documentURI || channel.URI); } catch {}
+          const ok = tor.state === 'ready';
+          result = pps.newProxyInfoWithAuth('socks', '127.0.0.1', ok ? tor.socks : 1, site, 'kaon', '', '',
+            Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null); // port 1 : bloqué tant que Tor n'est pas prêt
+        }
+      }
+    } catch (e) { Cu.reportError(e); }
+    cb.onProxyFilterResult(result);
+  },
+};
+
+function paintTor(win) {
+  const b = win.document.getElementById('kaon-tor');
+  if (!b) return;
+  const on = !!win.__kaonTor;
+  b.toggleAttribute('checked', on);
+  b.setAttribute('kaon-tor-state', on ? tor.state : 'off');
+  b.setAttribute('label', on ? (tor.state === 'ready' ? 'Tor' : tor.state === 'starting' ? `Tor ${tor.pct} %` : tor.state === 'installing' ? 'Tor…' : 'Tor !') : 'Tor');
+  b.setAttribute('tooltiptext', !on ? 'Faire passer cette fenêtre privée par le réseau Tor'
+    : tor.state === 'ready' ? 'Connecté à Tor : les sites ne voient pas votre adresse IP. Cliquez pour désactiver.'
+    : tor.state === 'error' ? `Tor indisponible : ${tor.message}. Le trafic de cette fenêtre est bloqué.`
+    : `${tor.message || 'Connexion à Tor…'} Le trafic de cette fenêtre est bloqué jusqu'à la connexion.`);
+}
+
+// Fenêtre privée : Firefox y ouvre sa propre page (about:privatebrowsing) ; elle est remplacée par la page Kaon dès qu'elle s'affiche
+function kaonPrivatePage(win) {
+  if (!PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  const swap = (browser) => browser.loadURI(Services.io.newURI(win.AboutNewTab.newTabURL), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY });
+  for (const b of win.gBrowser.browsers) if (b.currentURI.spec === 'about:privatebrowsing') swap(b);
+  win.gBrowser.addTabsProgressListener({
+    onLocationChange(browser, progress, request, location) {
+      if (progress.isTopLevel && location.spec === 'about:privatebrowsing') win.setTimeout(() => swap(browser), 0);
+    },
+  });
+}
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -167,22 +332,23 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
-  (win.delayedStartupPromise || Promise.resolve()).then(() => addShortcuts(win)).catch((err) => Cu.reportError(err));
+  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); }).catch((err) => Cu.reportError(err));
   paint(win);
 }
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 4) {
+  if (v >= 1 && v < 5) {
+    if (!CustomizableUI.getPlacementOfWidget('kaon-tor')?.area || CustomizableUI.getPlacementOfWidget('kaon-tor').position > 4) CustomizableUI.addWidgetToArea('kaon-tor', CustomizableUI.AREA_NAVBAR, CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3);
     // disposition 4 : uBlock va dans le panneau Extensions (épinglable depuis le panneau), comme dans l'ancien Kaon
     if (CustomizableUI.getPlacementOfWidget('ublock0_raymondhill_net-browser-action')?.area === CustomizableUI.AREA_NAVBAR) CustomizableUI.addWidgetToArea('ublock0_raymondhill_net-browser-action', CustomizableUI.AREA_ADDONS);
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 4);
+    Services.prefs.setIntPref('kaon.ui.layout', 5);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 4) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 5) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
@@ -234,6 +400,11 @@ this.kaon = class extends ExtensionAPI {
     const sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
     const pages = Services.io.newURI(this.extension.rootURI.resolve('pages.css'));
     if (!sss.sheetRegistered(pages, sss.USER_SHEET)) sss.loadAndRegisterSheet(pages, sss.USER_SHEET); // feuille « utilisateur » : seule à accepter @-moz-document
+    // Kaon autorisé en navigation privée (sa page Nouvel onglet remplace celle de Firefox) : aussi pour les profils existants
+    const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs');
+    ExtensionPermissions.add(this.extension.id, { permissions: ['internal:privateBrowsingAllowed'], origins: [] }, this.extension).catch((e) => Cu.reportError(e));
+    pps.registerChannelFilter(torFilter, 0);
+    Services.obs.addObserver(() => torStop(), 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');
@@ -254,6 +425,9 @@ this.kaon = class extends ExtensionAPI {
             links.sort((a, b) => (/apple-touch/i.test(b) - /apple-touch/i.test(a)) || size(b) - size(a));
             return [...links.map((l) => attr(l, 'href')).filter(Boolean).map((h) => new URL(h.replace(/&amp;/g, '&'), `https://${host}/`).href), `https://${host}/apple-touch-icon.png`];
           } catch (err) { Cu.reportError(err); return [`https://${host}/apple-touch-icon.png`]; }
+        },        async getTor() {
+          const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
+          return { private: !!win && PrivateBrowsingUtils.isWindowPrivate(win), on: !!win?.__kaonTor, state: tor.state, pct: tor.pct, message: tor.message };
         },        async getPrefs(names) {
           const out = {};
           for (const n of names) {
@@ -294,6 +468,9 @@ this.kaon = class extends ExtensionAPI {
           if (!win) return;
           switch (command) {
             case 'private': win.OpenBrowserWindow({ private: true }); break;
+            case 'tor': { const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })); w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); break; }
+            case 'torToggle': await setTor(win, !win.__kaonTor); break;
+            case 'torNew': await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); break;
             case 'clear': win.Sanitizer.showUI(win); break;
             case 'settings': win.openPreferences(); break;
             case 'privacy': win.openPreferences('privacy'); break;
