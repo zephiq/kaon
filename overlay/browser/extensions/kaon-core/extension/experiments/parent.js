@@ -132,23 +132,26 @@ function setupWindow(win, css) {
   if (win.document.documentElement.getAttribute('windowtype') !== 'navigator:browser' || win.__kaon) return;
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
-  win.document.getElementById('unified-extensions-button')?.addEventListener('command', (e) => {
-    e.stopImmediatePropagation();
-    win.BrowserAddonUI.openAddonsMgr('addons://list/extension');
-  }, true);
+  // le catalogue d'extensions de Mozilla est désactivé : toute ouverture vers lui mène à la liste des extensions installées
+  const open = win.BrowserAddonUI.openAddonsMgr.bind(win.BrowserAddonUI);
+  // le bouton Extensions ouvre toujours le panneau déroulant (Firefox ouvrait une page quand tout est épinglé)
+  win.gUnifiedExtensions.hasExtensionsInPanel = () => true;
+  win.BrowserAddonUI.openAddonsMgr = (view) => open(!view || String(view).startsWith('addons://discover') ? 'addons://list/extension' : view);
   paint(win);
 }
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 3) {
+  if (v >= 1 && v < 4) {
+    // disposition 4 : uBlock va dans le panneau Extensions (épinglable depuis le panneau), comme dans l'ancien Kaon
+    if (CustomizableUI.getPlacementOfWidget('ublock0_raymondhill_net-browser-action')?.area === CustomizableUI.AREA_NAVBAR) CustomizableUI.addWidgetToArea('ublock0_raymondhill_net-browser-action', CustomizableUI.AREA_ADDONS);
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 3);
+    Services.prefs.setIntPref('kaon.ui.layout', 4);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 3) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 4) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
