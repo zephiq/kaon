@@ -3,6 +3,8 @@
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
 const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+// Firefox 153 : le service de recherche n'est plus dans Services.search
+const { SearchService } = ChromeUtils.importESModule('moz-src:///toolkit/components/search/SearchService.sys.mjs');
 
 // Seules ces préférences peuvent être lues ou changées par le panneau de réglages rapides
 const PREFS = new Set([
@@ -130,6 +132,10 @@ function setupWindow(win, css) {
   if (win.document.documentElement.getAttribute('windowtype') !== 'navigator:browser' || win.__kaon) return;
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
+  win.document.getElementById('unified-extensions-button')?.addEventListener('command', (e) => {
+    e.stopImmediatePropagation();
+    win.BrowserAddonUI.openAddonsMgr('addons://list/extension');
+  }, true);
   paint(win);
 }
 
@@ -219,12 +225,14 @@ this.kaon = class extends ExtensionAPI {
           else Services.prefs.setStringPref(name, String(value));
         },
         async getEngines() {
-          const def = await Services.search.getDefault();
-          return { current: def.name, list: (await Services.search.getVisibleEngines()).map((e) => e.name) };
+          await SearchService.init();
+          const def = await SearchService.getDefault();
+          return { current: def.name, list: (await SearchService.getVisibleEngines()).map((e) => e.name) };
         },
         async setEngine(name) {
-          const e = Services.search.getEngineByName(name);
-          if (e) await Services.search.setDefault(e, Ci.nsISearchService.CHANGE_REASON_USER);
+          await SearchService.init();
+          const e = SearchService.getEngineByName(name);
+          if (e) await SearchService.setDefault(e, SearchService.CHANGE_REASON.USER);
         },
         async getAddonEnabled(id) {
           if (!ADDONS.has(id)) return null;
