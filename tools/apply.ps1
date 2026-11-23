@@ -8,6 +8,8 @@ if (Test-Path $brand) { Remove-Item $brand -Recurse -Force }
 Copy-Item "$root\branding\kaon" $brand -Recurse
 # Nouveaux fichiers de Kaon (extension intégrée…), copiés tels quels dans l'arbre
 Copy-Item "$root\overlay\*" $base.srcdir -Recurse -Force
+# Copy-Item garde la date d'origine : on date les fichiers d'aujourd'hui sinon la compilation peut ne pas les reprendre
+Get-ChildItem "$root\overlay" -Recurse -File | % { (Get-Item (Join-Path $base.srcdir $_.FullName.Substring("$root\overlay\".Length))).LastWriteTime = Get-Date }
 $ext = Join-Path $base.srcdir 'browser\extensions\moz.build'
 $t = [IO.File]::ReadAllText($ext)
 if ($t -notmatch '"kaon-core"') { [IO.File]::WriteAllText($ext, $t.Replace('DIRS += [', "DIRS += [`n    `"kaon-core`",")) }

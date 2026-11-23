@@ -63,3 +63,5 @@
 .tab-group-promo, #tabs-newtab-button + .promo, #drag-to-pin-promo-card { display: none !important; }
 /* pas d'étiquette « Extension (Kaon) » sur la page Nouvel onglet */
 #identity-box.extensionPage #identity-icon-label { display: none !important; }
+/* pages internes : logo Kaon seul, sans l'étiquette de marque héritée du paquet de langue */
+#identity-box.chromeUI #identity-icon-label { display: none !important; }
