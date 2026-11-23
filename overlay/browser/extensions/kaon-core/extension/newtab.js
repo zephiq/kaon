@@ -33,11 +33,22 @@ function go(v, newTab) {
   browser.search.search({ query: v.trim(), disposition: newTab ? 'NEW_TAB' : 'CURRENT_TAB' }); // moteur choisi dans les paramètres
 }
 
-// Icône du site lui-même (aucun service tiers) ; initiale en secours
+// Icône du site lui-même (aucun service tiers) : adresse mémorisée, sinon /favicon.ico, sinon l'icône déclarée
+// dans la page d'accueil du site (<link rel="icon">) ; l'initiale en dernier recours.
+const ICONS_KEY = 'siteIcons';
+let iconCache = null;
+const iconStore = async () => (iconCache ??= (await browser.storage.local.get(ICONS_KEY))[ICONS_KEY] || {});
 function icon(url, name) {
-  const box = el('div', { className: 'ti' });
-  const img = el('img', { alt: '', src: `https://${hostOf(url)}/favicon.ico` });
-  img.onerror = () => { box.textContent = (name || hostOf(url))[0]?.toUpperCase() || '?'; };
+  const host = hostOf(url), box = el('div', { className: 'ti' }), img = el('img', { alt: '' });
+  const letter = () => { img.remove(); box.textContent = (name || host)[0]?.toUpperCase() || '?'; };
+  let queue = null;
+  img.onload = async () => { const s = await iconStore(); if (s[host] !== img.src) { s[host] = img.src; browser.storage.local.set({ [ICONS_KEY]: s }); } };
+  img.onerror = async () => {
+    queue ??= await browser.kaon.siteIcons(host);
+    const next = queue.shift();
+    if (next) img.src = next; else letter();
+  };
+  iconStore().then((s) => { img.src = s[host] || `https://${host}/favicon.ico`; });
   box.append(img);
   return box;
 }

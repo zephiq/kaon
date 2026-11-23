@@ -1,5 +1,6 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
+Cu.importGlobalProperties(['fetch', 'URL']); // pour lire la page d'accueil d'un site (icônes)
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
 const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
@@ -154,14 +155,6 @@ function addShortcuts(win) {
   const main = d.getElementById('mainKeyset');
   if (main) main.after(keyset); else d.documentElement.append(keyset);
 }
-function patchExtensions(win) {
-  // le catalogue d'extensions de Mozilla est désactivé : toute ouverture vers lui mène à la liste des extensions installées
-  const open = win.BrowserAddonUI.openAddonsMgr.bind(win.BrowserAddonUI);
-  // le bouton Extensions ouvre toujours le panneau déroulant (Firefox ouvrait une page quand tout est épinglé)
-  win.gUnifiedExtensions.hasExtensionsInPanel = () => true;
-  win.BrowserAddonUI.openAddonsMgr = (view) => open(!view || String(view).startsWith('addons://discover') ? 'addons://list/extension' : view);
-}
-
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -174,7 +167,7 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
-  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); patchExtensions(win); }).catch((err) => Cu.reportError(err));
+  (win.delayedStartupPromise || Promise.resolve()).then(() => addShortcuts(win)).catch((err) => Cu.reportError(err));
   paint(win);
 }
 
@@ -250,7 +243,18 @@ this.kaon = class extends ExtensionAPI {
   getAPI() {
     return {
       kaon: {
-        async getPrefs(names) {
+        // Icônes déclarées par la page d'accueil d'un site (<link rel="icon">), sans cookies ; la plus grande d'abord
+        async siteIcons(host) {
+          if (!/^[a-z0-9.-]+$/i.test(host)) return [];
+          try {
+            const html = await (await fetch(`https://${host}/`, { credentials: 'omit' })).text();
+            const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((x) => x[0]).filter((l) => /rel=["']?[^"'>]*icon/i.test(l));
+            const attr = (l, a) => (l.match(new RegExp(`${a}=["']?([^"'\\s>]+)`, 'i')) || [])[1] || '';
+            const size = (l) => parseInt(attr(l, 'sizes')) || 0;
+            links.sort((a, b) => (/apple-touch/i.test(b) - /apple-touch/i.test(a)) || size(b) - size(a));
+            return [...links.map((l) => attr(l, 'href')).filter(Boolean).map((h) => new URL(h.replace(/&amp;/g, '&'), `https://${host}/`).href), `https://${host}/apple-touch-icon.png`];
+          } catch (err) { Cu.reportError(err); return [`https://${host}/apple-touch-icon.png`]; }
+        },        async getPrefs(names) {
           const out = {};
           for (const n of names) {
             if (!PREFS.has(n)) continue;
