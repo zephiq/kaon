@@ -48,8 +48,8 @@ const LABELS = {
   'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone',
 };
 const TIPS = {
-  'kaon-split': 'Écran partagé : afficher deux onglets côte à côte', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
-  'kaon-ontop': 'Garder cette fenêtre au premier plan', 'kaon-compact': 'Mode compact : cacher les barres (survolez le haut pour les voir)',
+  'kaon-split': 'Écran partagé : afficher deux onglets côte à côte (Ctrl+Maj+S)', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
+  'kaon-ontop': 'Garder cette fenêtre au premier plan (Ctrl+Maj+P)', 'kaon-compact': 'Mode compact : cacher les barres, survolez le haut pour les voir (Ctrl+Maj+K)',
   'kaon-zone': 'Détacher une zone de la page dans une mini-fenêtre qui reste au premier plan',
 };
 
@@ -122,6 +122,46 @@ function openZone(win, browser, r) {
   };
   mini.addEventListener('load', setup, { once: true });
 }
+// Raccourcis de l'ancien Kaon. Ceux de Firefox déjà identiques (Ctrl+T, W, L, F, H, J, D, P, R, Tab, zoom, Ctrl+1…9,
+// F11, Ctrl+M, Ctrl+Maj+B/O/T/Suppr) sont gardés ; les touches Firefox en conflit sont remplacées par celles de Kaon.
+const SHORTCUTS = [
+  { key: 'S', mods: 'accel,shift', run: (w) => ACTIONS['kaon-split'](w) },         // écran partagé (Firefox : capture d'écran)
+  { key: 'K', mods: 'accel,shift', run: (w) => ACTIONS['kaon-compact'](w) },       // mode compact (Firefox : console web)
+  { key: 'P', mods: 'accel,shift', run: (w) => ACTIONS['kaon-ontop'](w) },         // toujours au premier plan (Firefox : fenêtre privée)
+  { key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // fenêtre privée (Firefox : rouvrir une fenêtre)
+  { key: ',', mods: 'accel', run: (w) => w.openPreferences() },                    // paramètres
+  { key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() }, // incrustation vidéo
+  { keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },  // mode lecture
+];
+const normMods = (m) => (m || '').split(/[\s,]+/).filter(Boolean).map((x) => (x === 'control' ? 'accel' : x)).sort().join(',');
+
+function addShortcuts(win) {
+  const d = win.document, w = Cu.waiveXrays(win);
+  const keyset = d.createXULElement('keyset');
+  keyset.id = 'kaon-keyset';
+  for (const s of SHORTCUTS) {
+    for (const old of d.querySelectorAll('key')) {
+      const same = s.key ? (old.getAttribute('key') || '').toUpperCase() === s.key.toUpperCase() : old.getAttribute('keycode') === s.keycode;
+      if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods)) old.remove();
+    }
+    const el = d.createXULElement('key');
+    if (s.key) el.setAttribute('key', s.key); else el.setAttribute('keycode', s.keycode);
+    if (s.mods) el.setAttribute('modifiers', s.mods);
+    el.setAttribute('reserved', 'true'); // prioritaire même quand une page a le focus
+    el.addEventListener('command', () => { try { s.run(w); } catch (err) { Cu.reportError(err); } });
+    keyset.append(el);
+  }
+  const main = d.getElementById('mainKeyset');
+  if (main) main.after(keyset); else d.documentElement.append(keyset);
+}
+function patchExtensions(win) {
+  // le catalogue d'extensions de Mozilla est désactivé : toute ouverture vers lui mène à la liste des extensions installées
+  const open = win.BrowserAddonUI.openAddonsMgr.bind(win.BrowserAddonUI);
+  // le bouton Extensions ouvre toujours le panneau déroulant (Firefox ouvrait une page quand tout est épinglé)
+  win.gUnifiedExtensions.hasExtensionsInPanel = () => true;
+  win.BrowserAddonUI.openAddonsMgr = (view) => open(!view || String(view).startsWith('addons://discover') ? 'addons://list/extension' : view);
+}
+
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -129,14 +169,12 @@ function paint(win) {
 }
 
 function setupWindow(win, css) {
+  win = Cu.waiveXrays(win); // accès à gBrowser, BrowserAddonUI, delayedStartupPromise…
   if (win.document.documentElement.getAttribute('windowtype') !== 'navigator:browser' || win.__kaon) return;
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
-  // le catalogue d'extensions de Mozilla est désactivé : toute ouverture vers lui mène à la liste des extensions installées
-  const open = win.BrowserAddonUI.openAddonsMgr.bind(win.BrowserAddonUI);
-  // le bouton Extensions ouvre toujours le panneau déroulant (Firefox ouvrait une page quand tout est épinglé)
-  win.gUnifiedExtensions.hasExtensionsInPanel = () => true;
-  win.BrowserAddonUI.openAddonsMgr = (view) => open(!view || String(view).startsWith('addons://discover') ? 'addons://list/extension' : view);
+  // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
+  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); patchExtensions(win); }).catch((err) => Cu.reportError(err));
   paint(win);
 }
 
