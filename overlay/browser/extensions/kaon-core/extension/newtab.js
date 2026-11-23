@@ -1,0 +1,158 @@
+'use strict';
+// Page Nouvel onglet de Kaon : recherche, liens Proton Mail / Images, grille de raccourcis (9 points), raccourcis épinglés.
+// Simples liens vers les sites : rien n'est intégré au navigateur. Données dans browser.storage.local (profil).
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+
+const APP_DEFAULTS = [
+  ['Proton Mail', 'https://mail.proton.me/'], ['Calendar', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
+  ['Docs', 'https://docs.proton.me/'], ['Pass', 'https://pass.proton.me/'], ['Lumo', 'https://lumo.proton.me/'],
+  ['SimpleLogin', 'https://app.simplelogin.io/'], ['Notes', 'https://app.standardnotes.com/'], ['DuckDuckGo', 'https://duckduckgo.com/'],
+];
+const APP_SUGGEST = [
+  ['Tuta', 'https://app.tuta.com/'], ['CryptPad', 'https://cryptpad.fr/'], ['Jitsi Meet', 'https://meet.jit.si/'],
+  ['OpenStreetMap', 'https://www.openstreetmap.org/'], ['DeepL', 'https://www.deepl.com/translator'], ['Ente Photos', 'https://web.ente.io/'],
+  ['Element', 'https://app.element.io/'], ['YouTube', 'https://www.youtube.com/'], ['Startpage', 'https://www.startpage.com/'],
+];
+
+let pins = [], apps = [], appsEdit = false, pinEditing = false;
+const save = () => browser.storage.local.set({ ntpPins: pins, apps });
+
+// Adresse saisie → URL, sinon null (c'est alors une recherche)
+function toUrl(v) {
+  v = v.trim();
+  if (!v || /\s/.test(v)) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^about:/i.test(v)) return v;
+  if (/^localhost(:\d+)?(\/|$)/i.test(v) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(v)) return 'https://' + v;
+  return null;
+}
+function go(v, newTab) {
+  const url = toUrl(v);
+  if (url) return newTab ? browser.tabs.create({ url, active: false }) : (location.href = url);
+  browser.search.search({ query: v.trim(), disposition: newTab ? 'NEW_TAB' : 'CURRENT_TAB' }); // moteur choisi dans les paramètres
+}
+
+// Icône du site lui-même (aucun service tiers) ; initiale en secours
+function icon(url, name) {
+  const box = el('div', { className: 'ti' });
+  const img = el('img', { alt: '', src: `https://${hostOf(url)}/favicon.ico` });
+  img.onerror = () => { box.textContent = (name || hostOf(url))[0]?.toUpperCase() || '?'; };
+  box.append(img);
+  return box;
+}
+
+let undo = null, toastTimer = 0;
+function toast(text, onUndo) {
+  const t = $('toast');
+  t.querySelector('span').textContent = text;
+  undo = onUndo;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 5000);
+}
+$('toast').querySelector('button').onclick = () => { undo?.(); $('toast').classList.add('hidden'); };
+
+function addPin(name, url) {
+  if (!/^https?:/.test(url || '') || pins.some((p) => p.url === url)) return renderTiles();
+  pins.push({ name: name || hostOf(url).replace(/^www\./, ''), url });
+  save(); renderTiles();
+}
+
+function renderTiles() {
+  const box = $('tiles');
+  box.replaceChildren();
+  if (document.body.classList.contains('private')) return; // fenêtre privée : jamais vos sites habituels à l'écran
+  for (const p of pins) {
+    const a = el('a', { className: 'tile', href: p.url, title: p.url }, icon(p.url, p.name), el('span', { textContent: p.name }));
+    const x = el('button', { className: 'tile-x', title: 'Retirer ce raccourci', textContent: '×' });
+    x.onclick = (e) => {
+      e.preventDefault();
+      const i = pins.indexOf(p);
+      pins.splice(i, 1); save(); renderTiles();
+      toast(`Raccourci retiré : ${p.name}`, () => { pins.splice(i, 0, p); save(); renderTiles(); });
+    };
+    a.append(x);
+    box.append(a);
+  }
+  if (pinEditing) {
+    const u = el('input', { placeholder: 'Adresse du site', spellcheck: false });
+    const n = el('input', { placeholder: 'Nom (facultatif)', spellcheck: false });
+    const no = el('button', { className: 'btn', textContent: 'Annuler' });
+    const ok = el('button', { className: 'btn primary', textContent: 'Ajouter' });
+    const done = () => { pinEditing = false; addPin(n.value.trim(), toUrl(u.value)); };
+    const cancel = () => { pinEditing = false; renderTiles(); };
+    ok.onclick = done; no.onclick = cancel;
+    for (const i of [u, n]) i.onkeydown = (e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') cancel(); };
+    box.append(el('div', { className: 'tile-form' }, u, n, el('div', {}, no, ok)));
+    u.focus();
+  } else {
+    const plus = el('button', { className: 'tile tile-plus', title: 'Ajouter un raccourci' }, el('div', { className: 'ti', textContent: '+' }), el('span', { textContent: 'Ajouter' }));
+    plus.style.border = '0'; plus.style.background = 'none';
+    plus.onclick = () => { pinEditing = true; renderTiles(); };
+    box.append(plus);
+  }
+}
+
+function appTile(app, mode) {
+  const b = el('button', { className: 'app', title: app.url }, icon(app.url, app.name), el('span', { className: 'app-name', textContent: app.name }));
+  if (mode) b.append(el('span', { className: 'app-badge ' + mode, textContent: mode === 'remove' ? '×' : '+' }));
+  b.onclick = () => {
+    if (mode === 'remove') { apps = apps.filter((a) => a !== app); save(); return renderApps(); }
+    if (mode === 'add') { if (!apps.some((a) => a.url === app.url)) apps.push({ ...app }); save(); return renderApps(); }
+    location.href = app.url;
+  };
+  b.onauxclick = (e) => { if (e.button === 1 && !mode) browser.tabs.create({ url: app.url, active: false }); };
+  b.draggable = !mode;
+  b.ondragstart = (e) => { e.dataTransfer.setData('application/x-kaon-app', JSON.stringify(app)); e.dataTransfer.effectAllowed = 'copy'; };
+  return b;
+}
+
+function renderApps() {
+  const mine = el('div', { className: 'apps-grid' }), more = el('div', { className: 'apps-grid' });
+  const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos favoris', textContent: appsEdit ? '✓' : '✎' });
+  edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
+  const fav = el('div', { className: 'apps-fav' }, el('div', { className: 'apps-head' }, el('b', { textContent: 'Vos favoris' }), edit), mine);
+  for (const a of apps) mine.append(appTile(a, appsEdit ? 'remove' : ''));
+  if (appsEdit) {
+    const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false });
+    const add = () => {
+      const u = toUrl(inp.value);
+      if (!u || !/^https?:/.test(u)) return;
+      const name = hostOf(u).replace(/^www\./, '').split('.')[0];
+      apps.push({ name: name.charAt(0).toUpperCase() + name.slice(1), url: u }); save(); renderApps();
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') add(); };
+    const btn = el('button', { className: 'btn primary', textContent: 'Ajouter' });
+    btn.onclick = add;
+    fav.append(el('div', { className: 'apps-add' }, inp, btn));
+  }
+  for (const [name, url] of [...APP_DEFAULTS, ...APP_SUGGEST]) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, appsEdit ? 'add' : ''));
+  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos favoris.' }));
+  $('apps').replaceChildren(fav, el('div', { className: 'apps-sub', textContent: 'Autres suggestions' }), more);
+}
+
+$('appsBtn').onclick = () => { const p = $('apps'); if (p.classList.toggle('hidden')) return; appsEdit = false; renderApps(); };
+addEventListener('mousedown', (e) => { if (!$('apps').contains(e.target) && !$('appsBtn').contains(e.target)) $('apps').classList.add('hidden'); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('apps').classList.add('hidden'); });
+
+// Glisser une icône de la grille et la déposer sur la page : elle devient un raccourci
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('application/x-kaon-app')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+addEventListener('drop', (e) => {
+  const raw = e.dataTransfer?.getData('application/x-kaon-app');
+  if (!raw) return;
+  e.preventDefault();
+  try { const a = JSON.parse(raw); addPin(a.name, a.url); } catch {}
+});
+
+$('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim()) go($('search').value, e.altKey); };
+
+(async () => {
+  const tab = await browser.tabs.getCurrent();
+  if (tab?.incognito) { document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée'; }
+  const s = await browser.storage.local.get(['ntpPins', 'apps']);
+  pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];
+  apps = Array.isArray(s.apps) ? s.apps : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
+  renderTiles();
+  $('search').focus();
+})();

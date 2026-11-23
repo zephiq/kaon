@@ -1,0 +1,15 @@
+[
+  {
+    "namespace": "kaon",
+    "description": "Fonctions privilégiées de Kaon (interface, réglages rapides).",
+    "functions": [
+      { "name": "getPrefs", "type": "function", "async": true, "parameters": [{ "name": "names", "type": "array", "items": { "type": "string" } }] },
+      { "name": "setPref", "type": "function", "async": true, "parameters": [{ "name": "name", "type": "string" }, { "name": "value", "type": "any" }] },
+      { "name": "getEngines", "type": "function", "async": true, "parameters": [] },
+      { "name": "setEngine", "type": "function", "async": true, "parameters": [{ "name": "name", "type": "string" }] },
+      { "name": "getAddonEnabled", "type": "function", "async": true, "parameters": [{ "name": "id", "type": "string" }] },
+      { "name": "setAddonEnabled", "type": "function", "async": true, "parameters": [{ "name": "id", "type": "string" }, { "name": "on", "type": "boolean" }] },
+      { "name": "run", "type": "function", "async": true, "parameters": [{ "name": "command", "type": "string" }] }
+    ]
+  }
+]

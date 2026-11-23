@@ -7,6 +7,7 @@ pref("intl.accept_languages", "fr-FR, fr, en-US, en");
 
 // --- Démarrage et accueil ---
 pref("browser.startup.page", 3);                           // reprendre la session précédente
+pref("browser.startup.homepage", "about:newtab");           // page d'accueil = page Nouvel onglet de Kaon (extension kaon-core)
 pref("browser.aboutwelcome.enabled", false);               // pas d'assistant de bienvenue Mozilla
 pref("browser.shell.checkDefaultBrowser", false);
 pref("browser.newtabpage.activity-stream.showSponsored", false);         // pas d'articles sponsorisés
@@ -47,6 +48,14 @@ pref("browser.search.separatePrivateDefault", false);
 
 // --- Vidéo ---
 pref("media.videocontrols.picture-in-picture.enabled", true); // incrustation vidéo (videoPip)
+
+// --- Interface (boutons ajoutés par l'extension intégrée kaon-core) ---
+pref("sidebar.revamp", true);                              // nécessaire aux onglets verticaux
+pref("sidebar.verticalTabs", false);
+pref("browser.toolbars.bookmarks.visibility", "never");    // barre de favoris cachée (bookmarksBar = false)
+pref("browser.tabs.splitView.enabled", true);              // écran partagé
+pref("browser.theme.content-theme", 0);                    // pages internes en sombre
+pref("browser.theme.toolbar-theme", 0);
 
 // --- Onglets ---
 pref("browser.tabs.unloadOnLowMemory", true);              // décharger les onglets inactifs si la mémoire manque

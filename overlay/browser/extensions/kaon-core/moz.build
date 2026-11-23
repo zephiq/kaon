@@ -1,0 +1,2 @@
+# Extension intégrée de Kaon (page Nouvel onglet). Copiée dans les sources par tools/apply.ps1.
+JAR_MANIFESTS += ["jar.mn"]
