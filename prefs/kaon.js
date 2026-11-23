@@ -115,4 +115,4 @@ pref("app.update.auto", false);pref("browser.preferences.experimental", false); 
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.settings-redesign.promo.dismissed", true);
 pref("extensions.getAddons.showPane", false);              // pas de page « Recommandations » dans les extensions
-pref("browser.backup.preferences.ui.enabled", true);
+pref("browser.backup.preferences.ui.enabled", true);pref("extensions.ui.lastCategory", "addons://list/extension"); // la page Extensions s'ouvre sur la liste installée
