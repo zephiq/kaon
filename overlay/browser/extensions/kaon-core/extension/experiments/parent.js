@@ -14,7 +14,7 @@ const PREFS = new Set([
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
-const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact'];
+const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone'];
 const QS = 'kaon-core_kaon_local-browser-action'; // bouton du panneau de réglages rapides
 
 // Toujours au premier plan : Windows uniquement (SetWindowPos), aucune API Firefox équivalente
@@ -40,15 +40,79 @@ const ACTIONS = {
   },
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
   'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
+  'kaon-zone': (win) => selectZone(win),
 };
 const LABELS = {
-  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact',
+  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone',
 };
 const TIPS = {
   'kaon-split': 'Écran partagé : afficher deux onglets côte à côte', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
   'kaon-ontop': 'Garder cette fenêtre au premier plan', 'kaon-compact': 'Mode compact : cacher les barres (survolez le haut pour les voir)',
+  'kaon-zone': 'Détacher une zone de la page dans une mini-fenêtre qui reste au premier plan',
 };
 
+// Détacher une zone : on dessine un rectangle sur la page, puis une mini-fenêtre au premier plan
+// recopie cette zone en direct (comme l'ancien Kaon). La zone est fixe à l'écran : si la page défile, le contenu suit.
+function selectZone(win) {
+  const d = win.document, browser = win.gBrowser.selectedBrowser, b = browser.getBoundingClientRect();
+  if (d.getElementById('kaon-zone-sel')) return;
+  const H = (tag) => d.createElementNS('http://www.w3.org/1999/xhtml', tag);
+  const sel = H('div'), box = H('div'), hint = H('div');
+  sel.id = 'kaon-zone-sel';
+  sel.style.cssText = `position:fixed;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;z-index:2147483647;cursor:crosshair;background:rgba(0,0,0,.35)`;
+  box.style.cssText = 'position:absolute;border:2px solid #8b7bff;background:rgba(139,123,255,.12);display:none';
+  hint.textContent = 'Sélectionnez la zone à détacher (Échap pour annuler)';
+  hint.style.cssText = 'position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:#15151b;color:#ececf3;font:13px system-ui;pointer-events:none';
+  sel.append(box, hint);
+  d.documentElement.append(sel);
+  let x0, y0, r = null;
+  const end = () => { sel.remove(); win.removeEventListener('keydown', esc, true); };
+  const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } };
+  win.addEventListener('keydown', esc, true);
+  sel.addEventListener('mousedown', (e) => { x0 = e.clientX - b.left; y0 = e.clientY - b.top; box.style.display = 'block'; });
+  sel.addEventListener('mousemove', (e) => {
+    if (x0 === undefined) return;
+    const x = e.clientX - b.left, y = e.clientY - b.top;
+    r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) };
+    Object.assign(box.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  });
+  sel.addEventListener('mouseup', () => { end(); if (r && r.w > 20 && r.h > 20) openZone(win, browser, r); });
+}
+
+function openZone(win, browser, r) {
+  const mini = win.openDialog('about:blank', '_blank', `chrome,dialog=no,resizable,titlebar,close,minimizable,width=${Math.round(r.w)},height=${Math.round(r.h)}`);
+  const setup = () => {
+    const d = mini.document;
+    d.title = 'Kaon — zone détachée';
+    d.documentElement.style.cssText = 'margin:0;height:100%;background:#0d0d11;overflow:hidden';
+    d.body.style.cssText = 'margin:0;height:100%;display:flex;align-items:center;justify-content:center';
+    const c = d.createElement('canvas');
+    c.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
+    d.body.append(c);
+    const ctx = c.getContext('2d');
+    try { topmost(mini, true); } catch (e) { Cu.reportError(e); }
+    let alive = true;
+    mini.addEventListener('unload', () => { alive = false; });
+    const frame = async () => {
+      if (!alive || mini.closed) return;
+      const wg = browser.browsingContext?.currentWindowGlobal;
+      if (!wg) { mini.close(); return; }
+      const dpr = win.devicePixelRatio, zoom = browser.fullZoom || 1;
+      try {
+        // instantané de la partie visible de la page, puis on ne garde que la zone choisie
+        const bmp = await wg.drawSnapshot(null, zoom * dpr, '#ffffff');
+        const w = Math.round(r.w * dpr), h = Math.round(r.h * dpr);
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        ctx.drawImage(bmp, r.x * dpr, r.y * dpr, w, h, 0, 0, w, h);
+        bmp.close();
+      } catch {}
+      mini.setTimeout(frame, 50); // environ 20 images par seconde
+    };
+    frame();
+  };
+  // la page vide peut être déjà chargée à ce stade : on attend la fin du chargement initial puis on vérifie
+  mini.setTimeout(() => (mini.document.readyState === 'complete' ? setup() : mini.addEventListener('load', setup, { once: true })), 0);
+}
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -63,15 +127,22 @@ function setupWindow(win, css) {
 }
 
 function placeOnce() {
+  const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
+  if (v >= 1 && v < 3) {
+    // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
+    const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
+    if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
+    Services.prefs.setIntPref('kaon.ui.layout', 3);
+  }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 1) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 3) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
   let pos = CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3;
   pos = (CustomizableUI.getPlacementOfWidget('unified-extensions-button')?.position ?? pos) + 1; // après le bouton Extensions
-  for (const id of [...WIDGETS, 'screenshot-button', 'downloads-button', 'history-panelmenu', QS]) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, pos++);
-  Services.prefs.setIntPref('kaon.ui.layout', 1);
+  for (const id of [...WIDGETS, 'downloads-button', 'history-panelmenu', QS]) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, pos++);
+  Services.prefs.setIntPref('kaon.ui.layout', 2);
 }
 
 // Les paquets de langue apportent leur propre nom de marque (« Firefox ») : on place la source Kaon devant eux
@@ -109,13 +180,14 @@ this.kaon = class extends ExtensionAPI {
         });
       } catch {} // déjà créé
     }
-    placeOnce();
+    // une fois la fenêtre prête : le bouton de capture d'écran de Firefox n'existe qu'à ce moment-là
+    const placeLater = (w) => w.setTimeout(placeOnce, 1500);
     brandFirst(this.extension.rootURI.resolve('l10n/{locale}/'));
     // feuille de style des pages internes (paramètres, extensions), active dans tout le navigateur
     const sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
     const pages = Services.io.newURI(this.extension.rootURI.resolve('pages.css'));
     if (!sss.sheetRegistered(pages, sss.USER_SHEET)) sss.loadAndRegisterSheet(pages, sss.USER_SHEET); // feuille « utilisateur » : seule à accepter @-moz-document
-    const onWin = (win) => setupWindow(win, css);
+    const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');
     Services.prefs.addObserver('sidebar.verticalTabs', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) paint(w); });
