@@ -6,6 +6,12 @@
     <button class="act" data-run="private">Fenêtre privée</button>
     <button class="act" data-run="clear">Effacer les données</button>
   </div>
+  <button class="act wide" data-run="tor" id="torOpen">Fenêtre privée avec Tor</button>
+  <div id="privSec" hidden>
+    <h2>Cette fenêtre privée</h2>
+    <label class="row"><div><b>Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
+    <div class="row" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
+  </div>
 
   <h2>Protections</h2>
   <label class="row"><div><b>Bloqueur de pubs et traqueurs</b><small>uBlock Origin</small></div><input type="checkbox" data-addon="uBlock0@raymondhill.net"></label>

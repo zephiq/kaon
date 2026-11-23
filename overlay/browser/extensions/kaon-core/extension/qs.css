@@ -15,3 +15,4 @@ input[type=checkbox]:checked { background: var(--accent); } input[type=checkbox]
 .act:hover, .links button:hover { background: var(--s3); }
 .links { margin-top: 12px; } .links button { font-size: 12px; }
 .danger { width: 100%; margin-top: 6px; background: rgba(248,113,113,.15); color: var(--red); } .danger:hover { background: rgba(248,113,113,.28); }
+.act.wide { width: 100%; margin-top: 6px; flex: none; }

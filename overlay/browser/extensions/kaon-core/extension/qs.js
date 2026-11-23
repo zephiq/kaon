@@ -35,3 +35,16 @@ for (const b of document.querySelectorAll('[data-run]')) {
     K.run(b.dataset.run); window.close();
   };
 }
+
+// Tor : section propre à la fenêtre privée courante
+(async () => {
+  const t = await K.getTor();
+  document.getElementById('torOpen').hidden = t.private;
+  document.getElementById('privSec').hidden = !t.private;
+  const on = document.getElementById('torOn');
+  on.checked = t.on;
+  document.getElementById('torNewRow').hidden = !(t.on && t.state === 'ready');
+  if (t.on) document.getElementById('torState').textContent = t.state === 'ready' ? 'Connecté à Tor : les sites ne voient pas votre adresse IP.'
+    : t.state === 'error' ? `Tor indisponible : ${t.message}` : `${t.message || 'Connexion à Tor…'} ${t.pct ? t.pct + ' %' : ''}`;
+  on.onchange = () => { K.run('torToggle'); window.close(); };
+})();
