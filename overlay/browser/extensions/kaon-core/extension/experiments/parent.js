@@ -80,15 +80,17 @@ function selectZone(win) {
 }
 
 function openZone(win, browser, r) {
-  const mini = win.openDialog('about:blank', '_blank', `chrome,dialog=no,resizable,titlebar,close,minimizable,width=${Math.round(r.w)},height=${Math.round(r.h)}`);
+  const mini = Cu.waiveXrays(win.openDialog('chrome://browser/content/kaon-zone.xhtml', '_blank', `chrome,dialog=no,resizable,width=${Math.round(r.w)},height=${Math.round(r.h)}`));
   const setup = () => {
-    const d = mini.document;
-    d.title = 'Kaon — zone détachée';
-    d.documentElement.style.cssText = 'margin:0;height:100%;background:#0d0d11;overflow:hidden';
-    d.body.style.cssText = 'margin:0;height:100%;display:flex;align-items:center;justify-content:center';
-    const c = d.createElement('canvas');
-    c.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
-    d.body.append(c);
+    const d = mini.document, c = d.getElementById('c');
+    // quand on agrandit, la fenêtre garde les proportions de la zone : l'image grandit au lieu d'avoir des bandes noires
+    const ratio = r.w / r.h;
+    let fixing = false;
+    mini.addEventListener('resize', () => {
+      if (fixing) { fixing = false; return; }
+      const h = Math.round(mini.innerWidth / ratio);
+      if (Math.abs(h - mini.innerHeight) > 2) { fixing = true; mini.resizeTo(mini.outerWidth, mini.outerHeight - mini.innerHeight + h); }
+    });
     const ctx = c.getContext('2d');
     try { topmost(mini, true); } catch (e) { Cu.reportError(e); }
     let alive = true;
@@ -110,8 +112,7 @@ function openZone(win, browser, r) {
     };
     frame();
   };
-  // la page vide peut être déjà chargée à ce stade : on attend la fin du chargement initial puis on vérifie
-  mini.setTimeout(() => (mini.document.readyState === 'complete' ? setup() : mini.addEventListener('load', setup, { once: true })), 0);
+  mini.addEventListener('load', setup, { once: true });
 }
 function paint(win) {
   const d = win.document, root = d.documentElement;
