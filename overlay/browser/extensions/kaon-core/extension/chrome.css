@@ -176,4 +176,4 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 /* pastilles dans la barre de navigation en mode onglets verticaux */
 :root[kaon-vtabs] #nav-bar > #kaon-spaces { padding-inline: 6px 2px; flex-wrap: wrap; }
 /* barre latérale de gauche : seulement en mode onglets verticaux */
-:root:not([kaon-vtabs]) #sidebar-main, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }
+:root:not([kaon-vtabs]) #sidebar-container, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }
