@@ -2,30 +2,15 @@
 <html lang="fr">
 <head><meta charset="utf-8"><title>Télécharger la vidéo</title><link rel="stylesheet" href="qs.css"><link rel="stylesheet" href="media.css"></head>
 <body>
-  <h2>Cette page</h2>
-  <div class="card">
-    <div class="head"><img id="pthumb" class="thumb" alt=""><div class="ptitle" id="ptitle"></div></div>
-    <div class="line">
-      <select id="preset">
-        <option value="best">Meilleure qualité</option>
-        <option value="2160">4K max</option>
-        <option value="1080">1080p max</option>
-        <option value="720">720p max</option>
-        <option value="480">480p max</option>
-        <option value="audio">Audio seul (MP3)</option>
-      </select>
-      <button class="go" id="page">Télécharger</button>
-    </div>
-    <small class="muted">Fonctionne sur la plupart des sites de vidéos (YouTube, Vimeo, réseaux sociaux…).</small>
-  </div>
-
-  <h2>Flux repérés sur la page</h2>
+  <div class="mp-head"><img id="hthumb" class="mp-thumb" alt="" hidden><div><b id="htitle"></b><small id="hsub"></small></div></div>
+  <h4>Vidéo de la page</h4>
+  <div id="page"></div>
+  <h4 id="streamsTitle">Flux repérés</h4>
   <div id="streams"></div>
-
-  <h2>Téléchargements</h2>
+  <h4>Téléchargements</h4>
   <div id="jobs"></div>
   <div class="links"><button id="folder">Ouvrir le dossier</button><button id="clear">Effacer la liste</button></div>
-  <div id="status" class="muted"></div>
+  <div id="status" class="mp-note"></div>
   <script src="media.js"></script>
 </body>
 </html>
