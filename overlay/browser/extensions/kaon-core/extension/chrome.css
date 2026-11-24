@@ -115,4 +115,4 @@
   --toolbar-field-border-color-focus: #38bdf8 !important; --focus-outline-color: #38bdf8 !important;
   --urlbar-box-background-color: #0e1f29 !important; --tabpanel-background-color: #08131a !important;
 }/* pas d'espaces vides avant et après les onglets (les pastilles et Tor en tiennent lieu) */
-#TabsToolbar > .titlebar-spacer { display: none !important; }
+#TabsToolbar > .titlebar-spacer { display: none !important; }#kaon-spaces *, #kaon-torbox * { -moz-window-dragging: no-drag; }
