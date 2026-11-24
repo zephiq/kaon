@@ -1,6 +1,6 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
-Cu.importGlobalProperties(['fetch', 'URL', 'crypto']); // pour lire la page d'accueil d'un site (icônes)
+Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa']); // pour lire la page d'accueil d'un site (icônes)
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
 const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
@@ -522,6 +522,37 @@ async function mediaRun(j) {
     mediaPump();
   }
 }
+// Miniatures : aperçu de la page (instantané) et image tirée du flux par ffmpeg, avec sa durée ; gardées en mémoire
+const thumbs = new Map();
+async function bitmapToJpeg(win, bmp) {
+  const c = win.document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+  c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+  return c.toDataURL('image/jpeg', 0.7);
+}
+async function pageThumb(win, browser) {
+  const wg = browser.browsingContext?.currentWindowGlobal;
+  return wg ? bitmapToJpeg(win, await wg.drawSnapshot(null, 0.2, '#000000')) : '';
+}
+async function streamThumb(s) {
+  if (thumbs.has(s.url)) return thumbs.get(s.url);
+  const p = (async () => {
+    await mediaInstall();
+    const out = PathUtils.join(PathUtils.tempDir, `kaon-thumb-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
+    const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+    const args = ['-hide_banner', ...(hdr ? ['-headers', hdr] : []), '-ss', s.type === 'HLS' || s.type === 'DASH' ? '3' : '1', '-i', s.url,
+      '-frames:v', '1', '-vf', 'scale=192:-2', '-y', out];
+    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
+    await proc.wait();
+    const d = /Duration: (\d+):(\d+):(\d+)/.exec(log);
+    const duration = d ? (+d[1] ? `${+d[1]} h ${d[2]}` : `${+d[2]}:${d[3]}`) : '';
+    let img = '';
+    if (await IOUtils.exists(out)) { const b = await IOUtils.read(out); let bin = ''; for (const x of b) bin += String.fromCharCode(x); img = 'data:image/jpeg;base64,' + btoa(bin); await IOUtils.remove(out); }
+    return { img, duration };
+  })().catch(() => ({ img: '', duration: '' }));
+  thumbs.set(s.url, p);
+  return p;
+}
 const mediaPublic = (j) => ({ id: j.id, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
 function paintTor(win) {
@@ -834,7 +865,13 @@ this.kaon = class extends ExtensionAPI {
           if (stream) media.jobs.find((j) => j.id === id).titleFixed = true; // flux : nommé d'après la page
           return id;
         },
-        async mediaAction(id, action) {
+        async mediaThumb(tabId, url) {
+          const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
+          if (!url) return { img: await pageThumb(win, b).catch(() => ''), duration: '' };
+          if (win.__kaonTor) return { img: '', duration: '' }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
+          const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
+          return s ? streamThumb(s) : { img: '', duration: '' };
+        },        async mediaAction(id, action) {
           if (action === 'folder') return (await Downloads.getPreferredDownloadsDirectory()) && new FileUtils.File(await Downloads.getPreferredDownloadsDirectory()).launch();
           if (action === 'clear') { media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
           const j = media.jobs.find((x) => x.id === id);

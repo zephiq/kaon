@@ -14,3 +14,8 @@ body { width: 380px; }
 .err { color: var(--red); }
 .ok { color: #4ade80; }
 #status { margin: 8px 6px 0; }
+.head { display: flex; align-items: center; gap: 10px; }
+.thumb { width: 96px; height: 54px; flex: none; border-radius: 6px; object-fit: cover; background: var(--s3); }
+.thumb:not([src]), .thumb[src=""] { visibility: hidden; width: 0; }
+.sitem { display: flex; gap: 10px; align-items: center; } .sitem > div { flex: 1; min-width: 0; }
+.dur { position: relative; }
