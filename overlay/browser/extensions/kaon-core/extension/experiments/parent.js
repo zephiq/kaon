@@ -18,7 +18,7 @@ const PREFS = new Set([
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
-const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone'];
+const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
 const QS = 'kaon-core_kaon_local-browser-action'; // bouton du panneau de réglages rapides
 
 // Toujours au premier plan : Windows uniquement (SetWindowPos), aucune API Firefox équivalente
@@ -45,10 +45,11 @@ const ACTIONS = {
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
   'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
   'kaon-zone': (win) => selectZone(win),
+  'kaon-shield': (win) => openShield(win),
   'kaon-tor': (win) => setTor(win, !win.__kaonTor),
 };
 const LABELS = {
-  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone', 'kaon-tor': 'Tor',
+  'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone', 'kaon-shield': 'Bouclier', 'kaon-tor': 'Tor',
 };
 const TIPS = {
   'kaon-split': 'Écran partagé : afficher deux onglets côte à côte (Ctrl+Maj+S)', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
@@ -133,6 +134,7 @@ const SHORTCUTS = [
   { key: 'P', mods: 'accel,shift', run: (w) => ACTIONS['kaon-ontop'](w) },         // toujours au premier plan (Firefox : fenêtre privée)
   { key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // fenêtre privée (Firefox : rouvrir une fenêtre)
   { key: ',', mods: 'accel', run: (w) => w.openPreferences() },                    // paramètres
+  { key: 'K', mods: 'accel', run: (w) => openPalette(w) },                         // palette (Firefox : recherche web)
   { key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() }, // incrustation vidéo
   { keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },  // mode lecture
 ];
@@ -293,7 +295,7 @@ const torFilter = {
       const li = channel.loadInfo;
       if (li?.originAttributes?.privateBrowsingId > 0 && torWindows().length) {
         const bc = li.browsingContext?.top;
-        const win = bc?.embedderElement?.ownerGlobal;
+        const win = bc?.embedderElement?.ownerDocument?.defaultView; // ownerGlobal n'est pas visible à travers le filtre
         // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
         if (!win || Cu.waiveXrays(win).__kaonTor) {
           let site = 'kaon';
@@ -346,7 +348,7 @@ const torLangObserver = {
     try {
       const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
       if (!(li?.originAttributes?.privateBrowsingId > 0) || !torOpt('lang')) return;
-      const win = li.browsingContext?.top?.embedderElement?.ownerGlobal;
+      const win = li.browsingContext?.top?.embedderElement?.ownerDocument?.defaultView;
       if (win && Cu.waiveXrays(win).__kaonTor) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
     } catch {}
   },
@@ -584,6 +586,235 @@ async function streamThumb(s) {
   return p;
 }const mediaPublic = (j) => ({ id: j.id, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
+// ---------- Bouclier (comme l'ancien Kaon) : compteur de blocages par page et panneau ----------
+// Compte les requêtes bloquées par uBlock (annulées par une extension) et par la protection contre le pistage,
+// par onglet, avec le détail par domaine. Total conservé dans kaon.shield.total.
+const { ContentBlockingAllowList } = ChromeUtils.importESModule('resource://gre/modules/ContentBlockingAllowList.sys.mjs');
+const shield = { counts: new WeakMap(), total: Services.prefs.getIntPref('kaon.shield.total', 0), saveTimer: 0 };
+const BLOCKED_STATUS = new Set([Components.results.NS_ERROR_TRACKING_URI, Components.results.NS_ERROR_FINGERPRINTING_URI, Components.results.NS_ERROR_CRYPTOMINING_URI, Components.results.NS_ERROR_SOCIALTRACKING_URI].filter(Boolean));
+const shieldObserver = {
+  observe(subject) {
+    try {
+      const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
+      const byExt = li?.requestBlockingReason === Ci.nsILoadInfo.BLOCKING_REASON_EXTENSION_WEBREQUEST;
+      if (!byExt && !BLOCKED_STATUS.has(ch.status)) return;
+      const browser = li?.browsingContext?.top?.embedderElement;
+      if (!browser) return;
+      let c = shield.counts.get(browser);
+      if (!c) shield.counts.set(browser, (c = { n: 0, hosts: {} }));
+      c.n++;
+      const h = ch.URI.host.replace(/^www\./, '');
+      c.hosts[h] = (c.hosts[h] || 0) + 1;
+      shield.total++;
+      clearTimeout(shield.saveTimer);
+      shield.saveTimer = setTimeout(() => Services.prefs.setIntPref('kaon.shield.total', shield.total), 5000);
+      // repeint l'onglet visible de la fenêtre (comparer les deux vues d'un même onglet n'est pas fiable)
+      const win = Cu.waiveXrays(browser.ownerDocument.defaultView); // ownerGlobal n'est pas visible à travers le filtre
+      if (win.gBrowser) paintShield(win);
+    } catch {}
+  },
+};
+const shieldCount = (browser) => shield.counts.get(browser) || { n: 0, hosts: {} };
+const isWeb = (b) => /^https?:/.test(b.currentURI.spec);
+const siteAllowed = (win, b) => { try { return ContentBlockingAllowList.includes(b); } catch { return false; } };
+
+function paintShield(win) {
+  const btn = win.document.getElementById('kaon-shield');
+  if (!btn) return;
+  const b = win.gBrowser.selectedBrowser, web = isWeb(b), off = !web || siteAllowed(win, b);
+  const n = off ? 0 : shieldCount(b).n;
+  btn.setAttribute('kaon-count', n > 999 ? '999+' : n ? String(n) : '');
+  btn.toggleAttribute('kaon-off', off);
+  btn.setAttribute('tooltiptext', !web ? 'Bouclier' : off ? 'Bouclier désactivé sur ce site' : `Bouclier : ${n} élément${n > 1 ? 's' : ''} bloqué${n > 1 ? 's' : ''} sur cette page`);
+}
+
+const SHIELD_OPTS = [
+  ['ublock', 'Pubs et traqueurs', 'Bloque les publicités et le pistage sur tous les sites (uBlock Origin).'],
+  ['dom.disable_open_during_load', 'Popups et redirections', 'Fenêtres et changements de page non demandés.'],
+  ['cookiebanners.service.mode', 'Refuser les bandeaux cookies', 'Répond « Tout refuser » à votre place.', 1, 0],
+  ['privacy.fingerprintingProtection', 'Anti-empreinte', 'Brouille les informations qui permettent de vous reconnaître.'],
+  ['dom.security.https_only_mode', 'HTTPS obligatoire', 'Connexion sécurisée automatique.'],
+];
+async function openShield(win) {
+  const d = win.document, H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  let panel = d.getElementById('kaon-shield-panel');
+  if (!panel) {
+    panel = d.createXULElement('panel');
+    panel.id = 'kaon-shield-panel'; panel.setAttribute('type', 'arrow'); panel.setAttribute('role', 'dialog');
+    d.getElementById('mainPopupSet').append(panel);
+  }
+  const b = win.gBrowser.selectedBrowser, web = isWeb(b), allowed = web && siteAllowed(win, b);
+  const ub = await AddonManager.getAddonByID('uBlock0@raymondhill.net');
+  const active = web && !allowed && (ub?.isActive ?? false);
+  const c = shieldCount(b), hosts = Object.entries(c.hosts).sort((x, y) => y[1] - x[1]);
+  const box = H('div', 'ksh');
+  // en-tête : site et protection sur ce site
+  const head = H('div', 'ksh-head' + (active ? ' on' : ''));
+  const info = H('div'); info.append(H('b', '', web ? b.currentURI.host.replace(/^www\./, '') : 'Nouvel onglet'),
+    H('small', '', !web ? 'Page du navigateur' : !ub?.isActive ? 'Blocage désactivé partout' : allowed ? 'Protection désactivée sur ce site' : 'Protection activée'));
+  const site = H('input', 'ksw'); site.type = 'checkbox'; site.checked = web && !allowed; site.disabled = !web; site.title = 'Protection sur ce site';
+  site.onchange = () => {
+    // exception du site (protection contre le pistage de Kaon) ; la page est rechargée
+    if (site.checked) ContentBlockingAllowList.remove(b); else ContentBlockingAllowList.add(b);
+    shield.counts.delete(b); panel.hidePopup(); win.setTimeout(() => b.reload(), 120);
+  };
+  head.append(H('span', 'ksh-ico'), info, site);
+  box.append(head);
+  if (web) {
+    const count = H('div', 'ksh-count');
+    count.append(H('b', '', String(active ? c.n : 0)), H('span', '', `élément${c.n > 1 ? 's' : ''} bloqué${c.n > 1 ? 's' : ''} sur cette page`));
+    const list = H('div', 'ksh-list'); list.hidden = true;
+    for (const [h, n] of hosts.slice(0, 30)) { const r = H('div', 'ksh-host'); r.append(H('span', '', h), H('b', '', String(n))); list.append(r); }
+    if (hosts.length > 30) list.append(H('small', '', `et ${hosts.length - 30} autre(s) domaine(s)`));
+    if (active && hosts.length) { const more = H('button', 'ksh-link', 'Détails'); more.onclick = () => { list.hidden = !list.hidden; more.textContent = list.hidden ? 'Détails' : 'Masquer'; }; count.append(more); }
+    box.append(count, list);
+  }
+  // options générales
+  const reload = H('div', 'ksh-reload'); reload.hidden = true;
+  const rb = H('button', 'ksh-btn', 'Recharger'); rb.onclick = () => { panel.hidePopup(); b.reload(); };
+  reload.append(H('span', '', 'Rechargez la page pour appliquer.'), rb);
+  for (const [k, title, sub, on, offv] of SHIELD_OPTS) {
+    const row = H('label', 'ksh-opt'); row.title = sub;
+    const sw = H('input', 'ksw'); sw.type = 'checkbox';
+    if (k === 'ublock') sw.checked = !!ub?.isActive;
+    else sw.checked = on !== undefined ? Services.prefs.getIntPref(k, 0) === on : Services.prefs.getBoolPref(k, false);
+    sw.onchange = async () => {
+      if (k === 'ublock') await (sw.checked ? ub?.enable() : ub?.disable());
+      else if (on !== undefined) Services.prefs.setIntPref(k, sw.checked ? on : offv);
+      else Services.prefs.setBoolPref(k, sw.checked);
+      reload.hidden = false;
+    };
+    row.append(H('b', '', title), sw);
+    box.append(row);
+  }
+  box.append(reload);
+  const foot = H('div', 'ksh-foot');
+  const settings = H('button', 'ksh-link', 'Paramètres'); settings.onclick = () => { panel.hidePopup(); win.openPreferences('privacy'); };
+  foot.append(H('small', '', `${shield.total.toLocaleString('fr-FR')} bloqué${shield.total > 1 ? 's' : ''} au total`), settings);
+  box.append(foot);
+  panel.replaceChildren(box);
+  panel.openPopup(d.getElementById('kaon-shield'), 'bottomright topright', 0, 0, false);
+}
+function watchShield(win) {
+  if (!win.gBrowser) return;
+  win.gBrowser.addTabsProgressListener({
+    onLocationChange(browser, progress, req, loc, flags) {
+      if (!progress.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
+      shield.counts.delete(browser); // nouvelle page : compteur à zéro
+      if (win.gBrowser.selectedBrowser === browser) paintShield(win);
+    },
+  });
+  win.gBrowser.tabContainer.addEventListener('TabSelect', () => paintShield(win));
+  paintShield(win);
+}
+
+// ---------- Palette Ctrl+K (comme l'ancien Kaon) ----------
+// Onglets ouverts (tous les espaces), actions et réglages, favoris, historique et recherche web, au clavier.
+const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs');
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function paletteActions(win) {
+  const cmd = (id) => () => win.document.getElementById(id)?.doCommand();
+  return [
+    ['Nouvel onglet', 'Ctrl+T', () => win.BrowserCommands.openTab()],
+    ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow()],
+    ['Nouvelle fenêtre privée', 'Ctrl+Maj+N', () => win.OpenBrowserWindow({ private: true })],
+    ['Nouvelle fenêtre privée avec Tor', '', () => { const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })); w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); }],
+    ['Nouvel espace de travail', '', () => addSpace(win)],
+    ['Écran partagé', 'Ctrl+Maj+S', () => ACTIONS['kaon-split'](win)],
+    ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win)],
+    ['Toujours au premier plan', 'Ctrl+Maj+P', () => ACTIONS['kaon-ontop'](win)],
+    ['Mode compact', 'Ctrl+Maj+K', () => ACTIONS['kaon-compact'](win)],
+    ['Détacher une zone en mini-fenêtre', '', () => selectZone(win)],
+    ['Bouclier', '', () => openShield(win)],
+    ['Incrustation vidéo', 'Alt+P', cmd('View:PictureInPicture')],
+    ['Mode lecture', 'F9', cmd('View:ReaderView')],
+    ['Rechercher dans la page', 'Ctrl+F', () => win.gLazyFindCommand('onFindCommand')],
+    ['Imprimer', 'Ctrl+P', cmd('cmd_print')],
+    ['Plein écran', 'F11', () => win.BrowserCommands.fullScreen()],
+    ['Historique', 'Ctrl+H', () => win.SidebarController.toggle('viewHistorySidebar')],
+    ['Téléchargements', 'Ctrl+J', () => win.BrowserCommands.downloadsUI()],
+    ['Favoris', 'Ctrl+Maj+O', () => win.PlacesCommandHook.showPlacesOrganizer('AllBookmarks')],
+    ['Mots de passe', '', () => win.openTrustedLinkIn('about:logins', 'tab')],
+    ['Extensions', '', () => win.BrowserAddonUI.openAddonsMgr('addons://list/extension')],
+    ['Effacer les données de navigation', 'Ctrl+Maj+Suppr', () => win.Sanitizer.showUI(win)],
+    ['Paramètres', 'Ctrl+,', () => win.openPreferences()],
+    ['Paramètres : vie privée et sécurité', '', () => win.openPreferences('privacy')],
+    ['Paramètres : recherche', '', () => win.openPreferences('search')],
+    ['Paramètres : mots de passe', '', () => win.openPreferences('privacy-logins')],
+  ];
+}
+async function placesMatches(words) {
+  const out = { bm: [], hist: [] };
+  if (!words.length) return out;
+  const db = await PlacesUtils.promiseDBConnection();
+  const like = words.map((_, i) => `(lower(p.title) LIKE :w${i} ESCAPE '/' OR lower(p.url) LIKE :w${i} ESCAPE '/')`).join(' AND ');
+  const params = Object.fromEntries(words.map((w, i) => ['w' + i, '%' + w.replace(/[/%_]/g, '/$&') + '%']));
+  for (const r of await db.executeCached(`SELECT p.url, COALESCE(b.title, p.title) AS title FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE ${like.replace(/p\.title/g, 'COALESCE(b.title, p.title)')} LIMIT 8`, params))
+    out.bm.push({ url: r.getResultByName('url'), title: r.getResultByName('title') });
+  for (const r of await db.executeCached(`SELECT p.url, p.title FROM moz_places p WHERE p.visit_count > 0 AND p.hidden = 0 AND ${like} ORDER BY p.frecency DESC LIMIT 8`, params))
+    out.hist.push({ url: r.getResultByName('url'), title: r.getResultByName('title') });
+  return out;
+}
+function openPalette(win) {
+  const d = win.document;
+  if (d.getElementById('kaon-cmdk')) return d.getElementById('kaon-cmdk-in').focus();
+  const H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const back = H('div'); back.id = 'kaon-cmdk';
+  const box = H('div', 'kcmd-box');
+  const input = H('input', 'kcmd-in'); input.id = 'kaon-cmdk-in'; input.placeholder = 'Rechercher un onglet, une action, un favori ou sur le web…';
+  const list = H('div', 'kcmd-list');
+  box.append(input, list); back.append(box);
+  d.documentElement.append(back);
+  let items = [], sel = 0, gen = 0;
+  const close = () => { back.remove(); win.gBrowser.selectedBrowser.focus(); };
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const go = (url, newTab) => (newTab ? win.gBrowser.addTrustedTab(url, { inBackground: false }) : win.gBrowser.selectedBrowser.fixupAndLoadURIString(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }));
+  const paint = () => {
+    list.replaceChildren(...items.map((it, i) => {
+      const r = H('div', 'kcmd-row' + (i === sel ? ' on' : ''));
+      const ico = it.icon ? Object.assign(H('img', 'kcmd-ico'), { src: it.icon }) : H('span', 'kcmd-ico kcmd-' + it.kindId);
+      const txt = H('div'); txt.append(H('b', '', it.title), H('small', '', it.sub || ''));
+      r.append(ico, txt, H('span', 'kcmd-kind', it.kind));
+      r.onmousemove = () => { if (sel !== i) { sel = i; paint(); } };
+      r.onclick = (e) => run(i, e.ctrlKey);
+      return r;
+    }));
+    list.children[sel]?.scrollIntoView({ block: 'nearest' });
+  };
+  const run = (i, newTab) => { const it = items[i]; if (!it) return; close(); it.run(newTab); };
+  const render = async () => {
+    const raw = input.value.trim(), q = norm(raw), words = q.split(/\s+/).filter(Boolean), my = ++gen;
+    const hit = (...t) => { const s = norm(t.join(' ')); return words.every((w) => s.includes(w)); };
+    const next = [];
+    for (const t of win.gBrowser.tabs) {
+      const u = t.linkedBrowser.currentURI.spec;
+      if (t.closing || /^about:(newtab|home|blank)/.test(u) || !hit(t.label, u)) continue;
+      next.push({ kind: 'Onglet', kindId: 'tab', title: t.label, sub: host(u), icon: t.image || '', run: () => { if (t.__kaonSpace && t.__kaonSpace !== curSpace(win)) switchSpace(win, t.__kaonSpace); win.gBrowser.selectedTab = t; } });
+    }
+    for (const [label, kbd, fn] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Action', kindId: 'act', title: label, sub: kbd, run: fn });
+    if (q) {
+      const p = await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
+      if (my !== gen) return;
+      for (const b of p.bm) next.push({ kind: 'Favori', kindId: 'bm', title: b.title || b.url, sub: host(b.url), run: (nt) => go(b.url, nt) });
+      for (const h of p.hist) if (!p.bm.some((b) => b.url === h.url)) next.push({ kind: 'Historique', kindId: 'hist', title: h.title || h.url, sub: host(h.url), run: (nt) => go(h.url, nt) });
+      const looksUrl = /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(raw) || /^https?:\/\//i.test(raw);
+      next.push({ kind: 'Web', kindId: 'web', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`, sub: 'Entrée',
+        run: async (nt) => go(looksUrl ? (/^https?:/i.test(raw) ? raw : 'https://' + raw) : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
+    }
+    items = next.slice(0, 40); sel = 0; paint();
+  };
+  input.oninput = render;
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); paint(); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(sel, e.ctrlKey); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  };
+  back.onmousedown = (e) => { if (e.target === back) close(); };
+  render();
+  input.focus();
+}
+
 function paintTor(win) {
   const box = win.document.getElementById('kaon-torbox');
   if (!box) return;
@@ -714,7 +945,7 @@ function paintSpaces(win) {
     b.ondrop = (e) => {
       e.preventDefault(); b.classList.remove('drop');
       const tab = e.dataTransfer.mozGetDataAt('application/x-moz-tabbrowser-tab', 0);
-      if (tab?.ownerGlobal === win.window || tab?.ownerGlobal === win) moveTabToSpace(win, tab, s.id);
+      if (tab && Cu.waiveXrays(tab.ownerDocument.defaultView) === win) moveTabToSpace(win, tab, s.id);
     };
     box.append(b);
   });
@@ -777,13 +1008,15 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
-  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); setupSpaces(win); setupTorBox(win); watchMedia(win); }).catch((err) => Cu.reportError(err));
+  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); setupSpaces(win); setupTorBox(win); watchMedia(win); watchShield(win); }).catch((err) => Cu.reportError(err));
   paint(win);
 }
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 7) {
+  if (v >= 1 && v < 8) {
+    // disposition 8 : bouclier juste après la barre d'adresse, comme l'ancien Kaon
+    CustomizableUI.addWidgetToArea('kaon-shield', CustomizableUI.AREA_NAVBAR, (CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3) + 1);
     // disposition 7 : la barre d'adresse occupe toute la place (pas d'espaces vides de part et d'autre)
     for (const id of CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR)) if (/^customizableui-special-spring/.test(id) || id === 'kaon-tor') CustomizableUI.removeWidgetFromArea(id);
     // disposition 6 : boutons absents de l'ancien Kaon retirés (barre latérale, liste des onglets, « Oublier »)
@@ -794,10 +1027,10 @@ function placeOnce() {
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 7);
+    Services.prefs.setIntPref('kaon.ui.layout', 8);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 7) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 8) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
@@ -838,7 +1071,7 @@ this.kaon = class extends ExtensionAPI {
             try { ACTIONS[id](Cu.waiveXrays(e.target.ownerGlobal || Services.wm.getMostRecentWindow('navigator:browser'))); }
             catch (err) { Cu.reportError(err); }
           },
-          onCreated: (node) => paint(node.ownerGlobal),
+          onCreated: (node) => paint(Cu.waiveXrays(node.ownerDocument.defaultView)),
         });
       } catch {} // déjà créé
     }
@@ -854,6 +1087,7 @@ this.kaon = class extends ExtensionAPI {
     ExtensionPermissions.add(this.extension.id, { permissions: ['internal:privateBrowsingAllowed'], origins: [] }, this.extension).catch((e) => Cu.reportError(e));
     pps.registerChannelFilter(torFilter, 0);
     Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
+    Services.obs.addObserver(shieldObserver, 'http-on-stop-request');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
     Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
