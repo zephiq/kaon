@@ -160,7 +160,13 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
 
 (async () => {
   const tab = await browser.tabs.getCurrent();
-  if (tab?.incognito) { document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée'; }
+  if (tab?.incognito) {
+    document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée';
+    const t = await browser.kaon.getTor();
+    $('private').textContent = t.on
+      ? 'Navigation privée avec Tor : votre trafic passe par le réseau Tor et les sites ne voient pas votre adresse IP. Pour un anonymat maximal, utilisez le Tor Browser.'
+      : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, en haut à droite, fait passer cette fenêtre par le réseau Tor.';
+  }
   const s = await browser.storage.local.get(['ntpPins', 'apps']);
   pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];
   apps = Array.isArray(s.apps) ? s.apps : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
