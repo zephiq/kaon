@@ -484,6 +484,8 @@ async function mediaRun(j) {
     if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse');
     const dir = await Downloads.getPreferredDownloadsDirectory();
     if (!j.audio) cookies = await cookieFile(j.url, j.priv);
+    // ffmpeg ne sait pas passer par Tor : en fenêtre Tor, on refuse plutôt que de révéler votre adresse
+    if (j.audio && j.tor) throw new Error('image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre ligne.');
     if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
       const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
       let out = PathUtils.join(dir, safeName(j.title) + '.mp4');
