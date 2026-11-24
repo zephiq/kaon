@@ -29,7 +29,8 @@ function renderPage() {
   const box = $('page');
   if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: '⟳ Analyse de la vidéo en cours…' }));
   if (a.error || !a.heights) return box.replaceChildren(el('div', { className: 'mp-note', textContent: 'Site non reconnu. Lancez la lecture : la vidéo apparaîtra dans les flux repérés.' }));
-  const sel = options([...a.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']]);
+  // qualités connues ; sinon (fichier vidéo simple) la meilleure disponible
+  const sel = options([...(a.heights.length ? a.heights.map((h) => [String(h), h + 'p']) : [['best', 'Meilleure qualité']]), ['audio', 'Audio MP3']]);
   const subs = a.subs ? el('input', { type: 'checkbox' }) : null;
   box.replaceChildren(row({ thumb: a.thumb, badge: a.generic ? 'PAGE' : (a.site || 'SITE').slice(0, 10).toUpperCase(), name: 'Image + son',
     sub: [a.heights.length ? `jusqu'à ${a.heights[0]}p` : '', a.uploader ? 'par ' + a.uploader : ''].filter(Boolean).join(' · '), select: sel,
@@ -58,7 +59,7 @@ function renderStreams() {
     const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Son seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
     const stream = m.type === 'HLS' || m.type === 'DASH';
     const sizeOf = (s) => (s.size || 0) + (pair?.size || 0);
-    const sel = stream ? options([['best', 'Meilleure qualité'], ['1080', '1080p max'], ['720', '720p max'], ['480', '480p max'], ['audio', 'Audio MP3']])
+    const sel = stream ? options([['best', 'Meilleure qualité'], ['2160', '4K max'], ['1440', '1440p max'], ['1080', '1080p max'], ['720', '720p max'], ['480', '480p max'], ['360', '360p max'], ['audio', 'Audio MP3']])
       : content === 'Son seul' ? options([['best', 'Original'], ['audio', 'MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
     const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : ''].filter(Boolean).join(' · ');
@@ -75,9 +76,9 @@ async function renderJobs() {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     const detail = j.state === 'error' ? j.error : j.state === 'running' ? [Math.round(j.pct) + ' %', j.speed, j.eta && 'reste ' + j.eta].filter(Boolean).join(' · ') : STATE[j.state];
     const btn = (label, action, prim) => Object.assign(el('button', { className: prim ? 'prim' : '', textContent: label }), { onclick: () => K.mediaAction(j.id, action).then(renderJobs) });
-    return el('div', { className: 'job' }, el('b', { textContent: j.title, title: j.title }),
+    return el('div', { className: 'job' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
       el('div', { className: 'row2' }, el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail }),
-        el('span', {}, ...(live ? [btn('Annuler', 'cancel')] : j.state === 'done' ? [btn('Ouvrir', 'open', true), btn('Dossier', 'reveal')] : []))),
+        el('span', {}, ...(live ? [btn('Annuler', 'cancel')] : j.state === 'done' ? [btn('Ouvrir', 'open', true), btn('Dossier', 'reveal')] : j.state === 'error' ? [btn('Réessayer', 'retry', true)] : []))),
       live ? el('div', { className: 'bar' }, Object.assign(el('i'), { style: `width:${j.pct || 0}%` })) : '');
   }) : [el('div', { className: 'mp-note', textContent: 'Aucun téléchargement.' })]));
 }

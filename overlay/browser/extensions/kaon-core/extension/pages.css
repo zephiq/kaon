@@ -3,7 +3,8 @@
   /* bandeau « géré par votre organisation » (dû aux politiques de Kaon), annonce du nouveau design */
   #policies-container, #managed-notice-nav, [id^="policies-container"], .settings-redesign-promo,
   /* compte Mozilla, IA, Firefox Labs, « Plus de Mozilla », aide Mozilla */
-  #category-ai-features, #category-experimental, #category-more-from-mozilla, #helpButton,
+  #category-home, #category-ai-features, #category-experimental,
+  a[href*="support.mozilla.org"], moz-support-link, .learnMore, [support-page], #category-more-from-mozilla, #helpButton,
   setting-group:has(#fxaAccountDisabled), setting-group:has(#noFxaAccountGroup) { display: none !important; }
   :root { --color-accent-primary: #8b7bff !important; --color-accent-primary-hover: #9d8fff !important; --color-accent-primary-active: #7a69f0 !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
 }

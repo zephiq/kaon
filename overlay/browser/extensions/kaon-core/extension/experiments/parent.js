@@ -15,7 +15,7 @@ const PREFS = new Set([
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
-  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
@@ -36,12 +36,7 @@ function topmost(win, on) {
 
 const ACTIONS = {
   'kaon-split': (win) => (win.gBrowser.selectedTab.splitview ? win.BrowserCommands.separateTabSplitView() : win.BrowserCommands.addTabSplitView()),
-  'kaon-vtabs': () => {
-    const on = !Services.prefs.getBoolPref('sidebar.verticalTabs', false);
-    // la barre latérale n'apparaît qu'avec les onglets verticaux, comme dans l'ancien Kaon
-    Services.prefs.setStringPref('sidebar.visibility', on ? 'always-show' : 'hide-sidebar');
-    Services.prefs.setBoolPref('sidebar.verticalTabs', on);
-  },
+  'kaon-vtabs': () => Services.prefs.setBoolPref('sidebar.verticalTabs', !Services.prefs.getBoolPref('sidebar.verticalTabs', false)),
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
   'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
   'kaon-zone': (win) => selectZone(win),
@@ -89,6 +84,7 @@ function openZone(win, browser, r) {
   const mini = Cu.waiveXrays(win.openDialog('chrome://browser/content/kaon-zone.xhtml', '_blank', `chrome,dialog=no,resizable,width=${Math.round(r.w)},height=${Math.round(r.h)}`));
   const setup = () => {
     const d = mini.document, c = d.getElementById('c');
+    d.getElementById('x')?.addEventListener('click', () => mini.close()); // le clic en ligne est bloqué par la règle de sécurité
     // quand on agrandit, la fenêtre garde les proportions de la zone : l'image grandit au lieu d'avoir des bandes noires
     const ratio = r.w / r.h;
     // le côté que l'on tire commande l'autre : tirer en largeur agrandit aussi la hauteur, et inversement
@@ -142,12 +138,14 @@ const normMods = (m) => (m || '').split(/[\s,]+/).filter(Boolean).map((x) => (x 
 
 function addShortcuts(win) {
   const d = win.document, w = Cu.waiveXrays(win);
+  if (d.getElementById('kaon-keyset')) return;
   const keyset = d.createXULElement('keyset');
   keyset.id = 'kaon-keyset';
   for (const s of SHORTCUTS) {
     for (const old of d.querySelectorAll('key')) {
       const same = s.key ? (old.getAttribute('key') || '').toUpperCase() === s.key.toUpperCase() : old.getAttribute('keycode') === s.keycode;
-      if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods)) old.remove();
+      // désactivée, pas supprimée : Firefox relit certaines touches (mode lecture…) et planterait sans elles
+      if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods)) old.setAttribute('disabled', 'true');
     }
     const el = d.createXULElement('key');
     if (s.key) el.setAttribute('key', s.key); else el.setAttribute('keycode', s.keycode);
@@ -277,6 +275,8 @@ const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map
 async function setTor(win, on) {
   if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
   win.__kaonTor = on;
+  // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
+  Services.prefs.setBoolPref('media.peerconnection.ice.proxy_only', torWindows().length > 0);
   torFP(win);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
   paintTor(win);
@@ -374,6 +374,28 @@ async function fetchVerified(url, sumsUrl, name) {
   if ((await sha256(buf)) !== expected) throw new Error(`empreinte de ${name} incorrecte : fichier rejeté`);
   return buf;
 }
+// Outils prêts : installés (hors Tor, donc jamais depuis une fenêtre Tor) et yt-dlp mis à jour chaque semaine
+async function mediaReady(torOrWin) {
+  const isTor = torOrWin === true || !!torOrWin?.__kaonTor;
+  const have = (await IOUtils.exists(YTDLP())) && (await IOUtils.exists(PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe')));
+  if (!have && isTor) throw new Error('Tor : installez d\'abord le téléchargeur depuis une fenêtre normale (son téléchargement ne passe pas par Tor)');
+  if (!have) return mediaInstall();
+  if (!isTor) ytdlpWeeklyUpdate();
+}
+let ytdlpUpdating = null;
+async function ytdlpWeeklyUpdate() {
+  if (ytdlpUpdating) return;
+  const last = Services.prefs.getIntPref('kaon.media.ytdlpChecked', 0), now = Math.floor(Date.now() / 1000);
+  if (now - last < 7 * 86400) return;
+  ytdlpUpdating = (async () => {
+    try {
+      // yt-dlp se met à jour lui-même depuis sa page officielle (empreinte vérifiée par yt-dlp)
+      const p = await Subprocess.call({ command: YTDLP(), arguments: ['-U'], stderr: 'stdout' });
+      for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
+      if ((await p.wait()).exitCode === 0) Services.prefs.setIntPref('kaon.media.ytdlpChecked', now);
+    } catch (e) { Cu.reportError(e); } finally { ytdlpUpdating = null; }
+  })();
+}
 function mediaInstall() {
   return (media.installing ??= (async () => {
     await IOUtils.makeDirectory(mediaDir(), { ignoreExisting: true });
@@ -436,7 +458,10 @@ function watchMedia(win) {
   // nouvelle page : la liste des flux repartit de zéro
   win.gBrowser.addTabsProgressListener({
     onLocationChange(browser, progress, req, loc, flags) {
-      if (progress.isTopLevel && !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)) media.found.delete(browser);
+      if (!progress.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
+      // nouvelle page : on ne garde que la vidéo ouverte directement (son adresse est celle de la page)
+      const list = media.found.get(browser);
+      if (list) for (const [k, s] of list) if (s.url !== loc.spec) list.delete(k);
     },
   });
 }
@@ -456,10 +481,19 @@ async function cookieFile(url, priv) {
 }
 
 const PRESET_FORMAT = {
-  best: 'bv*+ba/b', 2160: 'bv*[height<=2160]+ba/b[height<=2160]', 1080: 'bv*[height<=1080]+ba/b[height<=1080]',
+  best: 'bv*+ba/b', 2160: 'bv*[height<=2160]+ba/b[height<=2160]', 1440: 'bv*[height<=1440]+ba/b[height<=1440]', 1080: 'bv*[height<=1080]+ba/b[height<=1080]', 360: 'bv*[height<=360]+ba/b[height<=360]',
   720: 'bv*[height<=720]+ba/b[height<=720]', 480: 'bv*[height<=480]+ba/b[height<=480]', audio: 'ba/b',
 };
 const safeName = (s) => (s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '') || 'video';
+// nom de fichier libre dans le dossier : « titre », puis « titre (2) »… (jamais d'écrasement ni de saut)
+async function uniqueBase(dir, base, exts) {
+  for (let n = 1; ; n++) {
+    const b = n === 1 ? base : `${base} (${n})`;
+    let taken = false;
+    for (const e of exts) if (await IOUtils.exists(PathUtils.join(dir, b + e))) { taken = true; break; }
+    if (!taken) return b;
+  }
+}
 
 async function mediaStart(win, browser, { url, preset = 'best', headers = {}, title }) {
   const job = { id: media.nextId++, title: title || url, url, preset, state: 'queued', pct: 0, speed: '', eta: '', file: '', error: '', proc: null };
@@ -481,7 +515,7 @@ async function mediaRun(j) {
   j.state = 'preparing';
   let cookies = null;
   try {
-    await mediaInstall();
+    await mediaReady(j.tor);
     if (j.state === 'cancelled') return;
     if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse');
     const dir = await Downloads.getPreferredDownloadsDirectory();
@@ -490,8 +524,8 @@ async function mediaRun(j) {
     if (j.audio && j.tor) throw new Error('image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre ligne.');
     if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
       const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
-      let out = PathUtils.join(dir, safeName(j.title) + '.mp4');
-      for (let n = 2; await IOUtils.exists(out); n++) out = PathUtils.join(dir, `${safeName(j.title)} (${n}).mp4`);
+      const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
+      j.parts = [out];
       j.state = 'running'; j.speed = 'téléchargement et assemblage…';
       const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), stderr: 'stdout',
         arguments: ['-hide_banner', '-nostats', ...hdr(j.video), '-i', j.video.url, ...hdr(j.audio), '-i', j.audio.url, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
@@ -507,8 +541,11 @@ async function mediaRun(j) {
       '--cookies', cookies, '-f', PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
-      '-o', PathUtils.join(dir, (j.titleFixed ? safeName(j.title) : '%(title).120B') + '.%(ext)s')];
-    if (j.subs) args.push('--write-subs', '--sub-langs', 'fr.*,en.*', '--embed-subs');
+      '--continue', '--retries', '10', '--fragment-retries', '10', // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
+      // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
+      '-o', PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm', '.mp4.part'])).replace(/%/g, '%%') + '.%(ext)s')];
+    j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
+    if (j.subs) args.push('--sub-langs', 'fr.*,en.*', '--embed-subs'); // sous-titres incrustés, aucun fichier .vtt laissé à côté
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     for (const [k, v] of Object.entries(j.headers || {})) if (v) args.push('--add-header', `${k}:${v}`);
@@ -527,6 +564,8 @@ async function mediaRun(j) {
         if (p) { j.pct = +p[1]; j.speed = p[2] || ''; j.eta = p[3] || ''; }
         else if (/^\[(Merger|ExtractAudio|FixupM3u8|VideoConvertor)/.test(l)) j.state = 'running', j.speed = 'assemblage…';
         if (l.startsWith('KAONFILE:')) j.file = l.slice(9).trim();
+        const dest = /^\[download\] Destination: (.+)$/.exec(l) || /^\[Merger\] Merging formats into "(.+)"$/.exec(l);
+        if (dest) (j.parts ??= []).push(dest[1].trim());
         if (/ERROR/.test(l)) last = l.replace(/^.*ERROR:\s*/, '');
       }
     }
@@ -538,9 +577,39 @@ async function mediaRun(j) {
     if (j.state !== 'cancelled') { j.state = 'error'; j.error = String(e.message || e).slice(0, 300); }
   } finally {
     j.proc = null;
+    if (j.state === 'cancelled') removeParts(j); // annulé : aucun fichier partiel laissé dans Téléchargements
     if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     mediaPump();
   }
+}
+// yt-dlp.exe lance un second processus qui continuerait seul : on arrête tout l'arbre (taskkill /T)
+async function killTree(proc) {
+  if (!proc) return;
+  try {
+    const tk = PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'taskkill.exe');
+    const p = await Subprocess.call({ command: tk, arguments: ['/PID', String(proc.pid), '/T', '/F'], stderr: 'stdout' });
+    for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
+    await p.wait();
+  } catch { try { proc.kill(); } catch {} }
+}
+// Fichiers partiels d'un téléchargement annulé (yt-dlp : .part, .ytdl, pistes .fNNN avant assemblage)
+async function removeParts(j) {
+  // le fichier reste verrouillé un court instant après l'arrêt du processus : quelques essais espacés
+  // yt-dlp ne cite pas ses fichiers temporaires (mode --print) : tout ce qui porte le nom unique du téléchargement
+  if (j.dir && j.base) {
+    for (const f of await IOUtils.getChildren(j.dir).catch(() => [])) {
+      const name = PathUtils.filename(f);
+      if (name.startsWith(j.base + '.')) (j.parts ??= []).push(f);
+    }
+  }
+  for (const p of j.parts || []) {
+    for (const f of [p, p + '.part', p + '.ytdl']) {
+      for (let i = 0; i < 10 && (await IOUtils.exists(f)); i++) {
+        await IOUtils.remove(f).catch(() => new Promise((r) => setTimeout(r, 500)));
+      }
+    }
+  }
+  j.parts = [];
 }
 const thumbs = new Map();
 // Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
@@ -548,9 +617,10 @@ const thumbs = new Map();
 const analyses = new Map();
 function analyzePage(win, url) {
   if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
-  if (analyses.has(url)) return analyses.get(url);
+  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + url; // analyses privées séparées
+  if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
-    await mediaInstall();
+    await mediaReady(win);
     const cookies = await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win));
     try {
       const args = ['-J', '--no-playlist', '--no-warnings', '--cookies', cookies, url];
@@ -565,15 +635,15 @@ function analyzePage(win, url) {
       return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: j.extractor_key === 'Generic',
         duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally { IOUtils.remove(cookies, { ignoreAbsent: true }); }
-  })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(url); return { error: 'site non reconnu' }; });
-  analyses.set(url, p);
+  })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(key); return { error: /Tor/.test(e.message) ? e.message : 'site non reconnu' }; });
+  analyses.set(key, p);
   return p;
 }
 // Durée, hauteur et pistes d'un flux repéré, lues par ffmpeg (l'image affichée est la miniature officielle de la page) (une seule fois par flux)
 async function streamThumb(s) {
   if (thumbs.has(s.url)) return thumbs.get(s.url);
   const p = (async () => {
-    await mediaInstall();
+    await mediaReady(false);
     const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     const args = ['-hide_banner', ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
@@ -584,7 +654,7 @@ async function streamThumb(s) {
   })().catch(() => ({ img: '', duration: 0 }));
   thumbs.set(s.url, p);
   return p;
-}const mediaPublic = (j) => ({ id: j.id, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
+}const mediaPublic = (j) => ({ id: j.id, kind: j.kind || 'MP4', title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
 // ---------- Bouclier (comme l'ancien Kaon) : compteur de blocages par page et panneau ----------
 // Compte les requêtes bloquées par uBlock (annulées par une extension) et par la protection contre le pistage,
@@ -845,18 +915,20 @@ function setupTorBox(win, tries = 0) {
   box.style.setProperty('-moz-window-dragging', 'no-drag');
 
   d.getElementById('TabsToolbar').querySelector('.toolbar-items').after(box);
+  placePills(win);
   watchTorFP(win);
   paintTor(win);
 }
 
-// Fenêtre privée : Firefox y ouvre sa propre page (about:privatebrowsing) ; elle est remplacée par la page Kaon dès qu'elle s'affiche
-function kaonPrivatePage(win) {
-  if (!PrivateBrowsingUtils.isWindowPrivate(win)) return;
+// Pages d'accueil de Firefox (about:home, about:privatebrowsing) remplacées par la page Kaon dès qu'elles s'affichent
+function kaonStartPage(win) {
+  if (!win.gBrowser) return;
   const swap = (browser) => browser.loadURI(Services.io.newURI(win.AboutNewTab.newTabURL), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY });
-  for (const b of win.gBrowser.browsers) if (b.currentURI.spec === 'about:privatebrowsing') swap(b);
+  const FIREFOX_PAGES = /^about:(privatebrowsing|home|welcome)(#|\?|$)/;
+  for (const b of win.gBrowser.browsers) if (FIREFOX_PAGES.test(b.currentURI.spec)) swap(b);
   win.gBrowser.addTabsProgressListener({
     onLocationChange(browser, progress, request, location) {
-      if (progress.isTopLevel && location.spec === 'about:privatebrowsing') win.setTimeout(() => swap(browser), 0);
+      if (progress.isTopLevel && FIREFOX_PAGES.test(location.spec)) win.setTimeout(() => swap(browser), 0);
     },
   });
 }
@@ -979,6 +1051,7 @@ function setupSpaces(win, tries = 0) {
   if (d.getElementById('kaon-spaces')) return;
   const box = d.createElementNS(XHTML, 'div'); box.id = 'kaon-spaces';
   bar.querySelector('.toolbar-items').before(box);
+  placePills(win);
   // zone « non déplaçable » : sinon Windows prend le clic pour déplacer la fenêtre. Posée en style direct, car Firefox
   // ignore cette propriété dans une feuille d'extension.
   box.style.setProperty('-moz-window-dragging', 'no-drag');
@@ -1004,6 +1077,23 @@ function setupSpaces(win, tries = 0) {
   paintSpaces(win);
 }
 
+// Pastilles (espaces, Tor) : barre d'onglets en mode horizontal, barre de navigation en mode vertical (la barre d'onglets y est masquée)
+function placePills(win) {
+  const d = win.document, vt = Services.prefs.getBoolPref('sidebar.verticalTabs', false);
+  const spaces = d.getElementById('kaon-spaces'), torbox = d.getElementById('kaon-torbox');
+  if (vt) {
+    const nav = d.getElementById('nav-bar');
+    if (spaces) nav.prepend(spaces);
+    if (torbox) (spaces || nav.firstChild).after(torbox);
+  } else {
+    const items = d.getElementById('TabsToolbar')?.querySelector('.toolbar-items');
+    if (!items) return;
+    if (spaces) items.before(spaces);
+    if (torbox) items.after(torbox);
+  }
+  d.documentElement.toggleAttribute('kaon-vtabs', vt);
+}
+
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -1016,7 +1106,14 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
-  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); setupSpaces(win); setupTorBox(win); watchMedia(win); watchShield(win); }).catch((err) => Cu.reportError(err));
+  // chaque étape isolée : une erreur dans l'une n'empêche pas les autres
+  (win.delayedStartupPromise || Promise.resolve()).then(() => {
+    for (const step of [addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield]) {
+      try { step(win); } catch (err) { Cu.reportError(err); }
+    }
+  });
+  // fenêtre Tor fermée : Tor s'arrête s'il ne sert plus à aucune fenêtre
+  win.addEventListener('unload', () => { if (win.__kaonTor) { win.__kaonTor = false; if (!torWindows().length) { torStop(); Services.prefs.setBoolPref('media.peerconnection.ice.proxy_only', false); } } });
   paint(win);
 }
 
@@ -1099,11 +1196,15 @@ this.kaon = class extends ExtensionAPI {
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
     Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
-    Services.obs.addObserver(() => { torStop(); for (const j of media.jobs) try { j.proc?.kill(); } catch {} }, 'quit-application');
+    Services.obs.addObserver(() => { torStop(); for (const j of media.jobs) killTree(j.proc); }, 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');
-    Services.prefs.addObserver('sidebar.verticalTabs', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) paint(w); });
+    // onglets verticaux (bouton ou réglages rapides) : barre latérale seulement dans ce mode, pastilles replacées
+    Services.prefs.addObserver('sidebar.verticalTabs', () => {
+      Services.prefs.setStringPref('sidebar.visibility', Services.prefs.getBoolPref('sidebar.verticalTabs', false) ? 'always-show' : 'hide-sidebar');
+      for (const w of Services.wm.getEnumerator('navigator:browser')) { const x = Cu.waiveXrays(w); paint(x); placePills(x); }
+    });
   }
 
   getAPI(context) {
@@ -1113,6 +1214,8 @@ this.kaon = class extends ExtensionAPI {
         // Icônes déclarées par la page d'accueil d'un site (<link rel="icon">), sans cookies ; la plus grande d'abord
         async siteIcons(host) {
           if (!/^[a-z0-9.-]+$/i.test(host)) return [];
+          // fenêtre privée : aucune requête depuis Kaon lui-même (elle ne passerait pas par Tor) ; l'icône standard suffit
+          if (context.incognito) return [`https://${host}/apple-touch-icon.png`];
           try {
             const html = await (await fetch(`https://${host}/`, { credentials: 'omit' })).text();
             const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((x) => x[0]).filter((l) => /rel=["']?[^"'>]*icon/i.test(l));
@@ -1126,7 +1229,9 @@ this.kaon = class extends ExtensionAPI {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser;
           const title = tab.label || b.contentTitle || '';
           const items = [...(media.found.get(b)?.values() || [])].map((s, i) => ({ url: s.url, type: s.type, size: s.size, name: `${title || 'Vidéo'} — ${s.type}${i ? ' ' + (i + 1) : ''}` }));
-          return { url: b.currentURI.spec, title, items, jobs: media.jobs.map(mediaPublic), status: media.status };
+          // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
+          const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
+          return { url: b.currentURI.spec, title, items, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
@@ -1137,7 +1242,7 @@ this.kaon = class extends ExtensionAPI {
           job.subs = !!subs;
           if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
           if (name) job.title = name;
-          if (stream) job.titleFixed = true; // flux : nommé d'après la page
+          job.kind = preset === 'audio' ? 'MP3' : 'MP4';
           return id;
         },
         async mediaThumb(tabId, url) {
@@ -1151,7 +1256,8 @@ this.kaon = class extends ExtensionAPI {
           if (action === 'clear') { media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
           const j = media.jobs.find((x) => x.id === id);
           if (!j) return;
-          if (action === 'cancel') { j.state = 'cancelled'; try { j.proc?.kill(); } catch {} mediaPump(); }
+          if (action === 'cancel') { j.state = 'cancelled'; if (j.proc) await killTree(j.proc); else removeParts(j); mediaPump(); }
+          if (action === 'retry' && j.state === 'error') { j.state = 'queued'; j.error = ''; mediaPump(); } // reprend le fichier partiel
           if (action === 'open' && j.file) new FileUtils.File(j.file).launch();
           if (action === 'reveal' && j.file) new FileUtils.File(j.file).reveal();
         },        async getTor() {
