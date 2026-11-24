@@ -330,8 +330,9 @@ function setupTorBox(win, tries = 0) {
   btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await setTor(win, !win.__kaonTor); } finally { btn.disabled = false; } };
   renew.onclick = async () => { try { await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); } catch (e) { Cu.reportError(e); } };
   box.append(btn, state, renew);
-  // la barre de titre prend le premier clic pour déplacer la fenêtre : on le garde pour nos boutons
-  for (const ev of ['mousedown', 'pointerdown']) box.addEventListener(ev, (e) => e.stopPropagation());
+  // zone « non déplaçable » : sinon Windows prend le clic pour déplacer la fenêtre. Posée en style direct, car Firefox
+  // ignore cette propriété dans une feuille d'extension.
+  box.style.setProperty('-moz-window-dragging', 'no-drag');
 
   d.getElementById('TabsToolbar').querySelector('.toolbar-items').after(box);
   paintTor(win);
@@ -457,8 +458,9 @@ function setupSpaces(win, tries = 0) {
   if (d.getElementById('kaon-spaces')) return;
   const box = d.createElementNS(XHTML, 'div'); box.id = 'kaon-spaces';
   bar.querySelector('.toolbar-items').before(box);
-  // la barre de titre prend le premier clic pour déplacer la fenêtre : on le garde pour nos boutons
-  for (const ev of ['mousedown', 'pointerdown']) box.addEventListener(ev, (e) => e.stopPropagation());
+  // zone « non déplaçable » : sinon Windows prend le clic pour déplacer la fenêtre. Posée en style direct, car Firefox
+  // ignore cette propriété dans une feuille d'extension.
+  box.style.setProperty('-moz-window-dragging', 'no-drag');
 
   // menu clic droit d'un onglet : « Déplacer vers l'espace »
   const ctx = d.getElementById('tabContextMenu');
