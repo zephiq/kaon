@@ -256,7 +256,7 @@ function torStart() {
   })().catch((err) => { torStatus({ state: 'error', pct: 0, message: err.message }); tor.ready = null; throw err; });
   return tor.ready;
 }
-function torStop() { try { tor.proc?.kill(); } catch {} tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
+function torStop() { const p = tor.proc; if (p) killTree(p); tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
 
 // « Nouvelle identité » : nouveaux circuits (SIGNAL NEWNYM, authentifié par le cookie de contrôle) et données privées effacées
 async function torNewIdentity() {
@@ -671,7 +671,10 @@ const shieldObserver = {
       const browser = li?.browsingContext?.top?.embedderElement;
       if (!browser) return;
       let c = shield.counts.get(browser);
-      if (!c) shield.counts.set(browser, (c = { n: 0, hosts: {} }));
+      if (!c) shield.counts.set(browser, (c = { n: 0, hosts: {}, urls: new Set() }));
+      // une ressource bloquée compte une fois (Firefox notifie parfois deux fois, le préchargement double les requêtes)
+      if (c.urls.has(ch.URI.spec)) return;
+      c.urls.add(ch.URI.spec);
       c.n++;
       const h = ch.URI.host.replace(/^www\./, '');
       c.hosts[h] = (c.hosts[h] || 0) + 1;
@@ -721,7 +724,7 @@ async function openShield(win) {
   // en-tête : site et protection sur ce site
   const head = H('div', 'ksh-head' + (active ? ' on' : ''));
   const info = H('div'); info.append(H('b', '', web ? b.currentURI.host.replace(/^www\./, '') : 'Nouvel onglet'),
-    H('small', '', !web ? 'Page du navigateur' : !ub?.isActive ? 'Blocage désactivé partout' : allowed ? 'Protection désactivée sur ce site' : 'Protection activée'));
+    H('small', '', !web ? 'Page du navigateur' : !ub?.isActive ? 'Blocage désactivé partout' : allowed ? 'Anti-pistage désactivé sur ce site (uBlock reste actif)' : 'Protection activée'));
   const site = H('input', 'ksw'); site.type = 'checkbox'; site.checked = web && !allowed; site.disabled = !web; site.title = 'Protection sur ce site';
   site.onchange = () => {
     // exception du site (protection contre le pistage de Kaon) ; la page est rechargée
@@ -749,9 +752,11 @@ async function openShield(win) {
     if (k === 'ublock') sw.checked = !!ub?.isActive;
     else sw.checked = on !== undefined ? Services.prefs.getIntPref(k, 0) === on : Services.prefs.getBoolPref(k, false);
     sw.onchange = async () => {
-      if (k === 'ublock') await (sw.checked ? ub?.enable() : ub?.disable());
-      else if (on !== undefined) Services.prefs.setIntPref(k, sw.checked ? on : offv);
-      else Services.prefs.setBoolPref(k, sw.checked);
+      try {
+        if (k === 'ublock') await (sw.checked ? ub?.enable() : ub?.disable());
+        else if (on !== undefined) { Services.prefs.setIntPref(k, sw.checked ? on : offv); if (k === 'cookiebanners.service.mode') Services.prefs.setIntPref(k + '.privateBrowsing', sw.checked ? on : offv); }
+        else { Services.prefs.setBoolPref(k, sw.checked); if (k === 'privacy.fingerprintingProtection') Services.prefs.setBoolPref(k + '.pbmode', sw.checked); }
+      } catch (e) { Cu.reportError(e); sw.checked = !sw.checked; return; } // refusé : l'interrupteur reprend sa position
       reload.hidden = false;
     };
     row.append(H('b', '', title), sw);
@@ -817,12 +822,16 @@ async function placesMatches(words) {
   const out = { bm: [], hist: [] };
   if (!words.length) return out;
   const db = await PlacesUtils.promiseDBConnection();
-  const like = words.map((_, i) => `(lower(p.title) LIKE :w${i} ESCAPE '/' OR lower(p.url) LIKE :w${i} ESCAPE '/')`).join(' AND ');
-  const params = Object.fromEntries(words.map((w, i) => ['w' + i, '%' + w.replace(/[/%_]/g, '/$&') + '%']));
-  for (const r of await db.executeCached(`SELECT p.url, COALESCE(b.title, p.title) AS title FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE ${like.replace(/p\.title/g, 'COALESCE(b.title, p.title)')} LIMIT 8`, params))
-    out.bm.push({ url: r.getResultByName('url'), title: r.getResultByName('title') });
-  for (const r of await db.executeCached(`SELECT p.url, p.title FROM moz_places p WHERE p.visit_count > 0 AND p.hidden = 0 AND ${like} ORDER BY p.frecency DESC LIMIT 8`, params))
-    out.hist.push({ url: r.getResultByName('url'), title: r.getResultByName('title') });
+  // filtre fait ici, sans accents (« cafe » trouve « café ») ; seules les adresses web s'ouvrent depuis la palette
+  const ok = (url, title) => /^https?:/i.test(url) && words.every((w) => norm(title + ' ' + url).includes(w));
+  for (const r of await db.executeCached('SELECT p.url, COALESCE(b.title, p.title) AS title FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk ORDER BY p.frecency DESC LIMIT 2000')) {
+    const url = r.getResultByName('url'), title = r.getResultByName('title') || '';
+    if (out.bm.length < 8 && ok(url, title)) out.bm.push({ url, title });
+  }
+  for (const r of await db.executeCached('SELECT p.url, p.title FROM moz_places p WHERE p.visit_count > 0 AND p.hidden = 0 ORDER BY p.frecency DESC LIMIT 3000')) {
+    const url = r.getResultByName('url'), title = r.getResultByName('title') || '';
+    if (out.hist.length < 8 && ok(url, title)) out.hist.push({ url, title });
+  }
   return out;
 }
 function openPalette(win) {
@@ -1196,7 +1205,7 @@ this.kaon = class extends ExtensionAPI {
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
     Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
-    Services.obs.addObserver(() => { torStop(); for (const j of media.jobs) killTree(j.proc); }, 'quit-application');
+    Services.obs.addObserver(() => { torStop(); for (const j of media.jobs) killTree(j.proc); Services.prefs.setIntPref('kaon.shield.total', shield.total); }, 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');

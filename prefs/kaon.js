@@ -120,5 +120,6 @@ pref("browser.backup.preferences.ui.enabled", true);pref("extensions.ui.lastCate
 // --- Fenêtres privées avec Tor (options d'anonymat, réglables dans les réglages rapides) ---
 pref("kaon.tor.utc", true);       // fuseau horaire UTC, comme tous les utilisateurs de Tor
 pref("kaon.tor.lang", true);      // langue anglaise (pages et en-tête envoyé aux sites)
-pref("kaon.tor.letterbox", true); // taille d'affichage arrondie à 100 pixelspref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
+pref("kaon.tor.letterbox", true); // taille d'affichage arrondie à 100 pixels
+pref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
 pref("ui.key.menuAccessKeyFocuses", false); // la touche Alt n'affiche plus la barre de menus de Firefox
