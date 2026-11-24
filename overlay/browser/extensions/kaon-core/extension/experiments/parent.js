@@ -18,7 +18,7 @@ const PREFS = new Set([
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
-const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-tor'];
+const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone'];
 const QS = 'kaon-core_kaon_local-browser-action'; // bouton du panneau de réglages rapides
 
 // Toujours au premier plan : Windows uniquement (SetWindowPos), aucune API Firefox équivalente
@@ -163,6 +163,7 @@ function addShortcuts(win) {
 // arrêté quand plus aucune ne l'utilise. Ports aléatoires, accessibles uniquement en local.
 // Le trafic des fenêtres privées en mode Tor passe par Tor (résolution DNS comprise) ; si Tor n'est pas prêt, il est bloqué.
 const { Subprocess } = ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs');
+const { setTimeout, clearTimeout } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
 const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
 const torDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor');
 const torExe = () => PathUtils.join(torDir(), 'tor', 'tor.exe');
@@ -216,9 +217,15 @@ function torStart() {
     tor.socks = freePort(); tor.control = freePort();
     const data = PathUtils.join(torDir(), 'data');
     const geo = (f) => PathUtils.join(data, f);
-    const args = ['--SocksPort', `127.0.0.1:${tor.socks} IsolateSOCKSAuth`, '--ControlPort', `127.0.0.1:${tor.control}`, '--CookieAuthentication', '1',
-      '--DataDirectory', PathUtils.join(torDir(), 'state'), '--ClientOnly', '1', '--AvoidDiskWrites', '1', '--Log', 'notice stdout',
-      ...((await IOUtils.exists(geo('geoip'))) ? ['--GeoIPFile', geo('geoip'), '--GeoIPv6File', geo('geoip6')] : [])];
+    // configuration écrite dans un fichier : une option avec espace (« IsolateSOCKSAuth ») serait coupée en ligne de commande
+    const torrc = PathUtils.join(torDir(), 'torrc');
+    const q = (p) => JSON.stringify(p); // chemins entre guillemets (espaces possibles dans le nom d'utilisateur)
+    const conf = [`SocksPort 127.0.0.1:${tor.socks} IsolateSOCKSAuth`, `ControlPort 127.0.0.1:${tor.control}`, 'CookieAuthentication 1',
+      `DataDirectory ${q(PathUtils.join(torDir(), 'state'))}`, 'ClientOnly 1', 'AvoidDiskWrites 1', 'Log notice stdout',
+      `__OwningControllerProcess ${Services.appinfo.processID}`, // Tor s'arrête seul si Kaon disparaît (plantage compris)
+      ...((await IOUtils.exists(geo('geoip'))) ? [`GeoIPFile ${q(geo('geoip'))}`, `GeoIPv6File ${q(geo('geoip6'))}`] : [])];
+    await IOUtils.writeUTF8(torrc, conf.join('\n') + '\n');
+    const args = ['-f', torrc];
     torStatus({ state: 'starting', pct: 0, message: 'Connexion au réseau Tor…' });
     tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
     return new Promise((resolve, reject) => {
@@ -297,16 +304,32 @@ const torFilter = {
 };
 
 function paintTor(win) {
-  const b = win.document.getElementById('kaon-tor');
-  if (!b) return;
-  const on = !!win.__kaonTor;
-  b.toggleAttribute('checked', on);
-  b.setAttribute('kaon-tor-state', on ? tor.state : 'off');
-  b.setAttribute('label', on ? (tor.state === 'ready' ? 'Tor' : tor.state === 'starting' ? `Tor ${tor.pct} %` : tor.state === 'installing' ? 'Tor…' : 'Tor !') : 'Tor');
-  b.setAttribute('tooltiptext', !on ? 'Faire passer cette fenêtre privée par le réseau Tor'
-    : tor.state === 'ready' ? 'Connecté à Tor : les sites ne voient pas votre adresse IP. Cliquez pour désactiver.'
-    : tor.state === 'error' ? `Tor indisponible : ${tor.message}. Le trafic de cette fenêtre est bloqué.`
-    : `${tor.message || 'Connexion à Tor…'} Le trafic de cette fenêtre est bloqué jusqu'à la connexion.`);
+  const box = win.document.getElementById('kaon-torbox');
+  if (!box) return;
+  const on = !!win.__kaonTor, st = on ? tor.state : 'off';
+  win.document.documentElement.toggleAttribute('kaon-tor', on); // thème Tor de la fenêtre
+  const [btn, state, renew] = box.children;
+  btn.classList.toggle('active', on);
+  btn.title = on ? 'Désactiver Tor dans cette fenêtre' : 'Faire passer cette fenêtre privée par le réseau Tor';
+  state.hidden = !on;
+  state.dataset.state = st;
+  state.textContent = st === 'ready' ? 'Connecté à Tor' : st === 'starting' ? `Connexion… ${tor.pct} %` : st === 'installing' ? 'Téléchargement de Tor…' : 'Tor indisponible';
+  state.title = st === 'ready' ? 'Les sites ne voient pas votre adresse IP.' : st === 'error' ? `${tor.message}. Le trafic de cette fenêtre est bloqué.` : 'Le trafic de cette fenêtre est bloqué jusqu\'à la connexion.';
+  renew.hidden = !(on && st === 'ready');
+}
+function setupTorBox(win, tries = 0) {
+  if (!PrivateBrowsingUtils.isWindowPrivate(win) || win.document.getElementById('kaon-torbox')) return;
+  if (!win.document.getElementById('TabsToolbar')?.querySelector('.toolbar-items')) { if (tries < 20) win.setTimeout(() => setupTorBox(win, tries + 1), 250); return; }
+  const d = win.document, H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); x.className = cls; if (txt) x.textContent = txt; return x; };
+  const box = H('div', ''); box.id = 'kaon-torbox';
+  const btn = H('button', 'kaon-pill kaon-torbtn', 'Tor');
+  const state = H('span', 'kaon-pill kaon-torstate');
+  const renew = H('button', 'kaon-torrenew', '↻'); renew.title = 'Nouvelle identité : nouveaux circuits Tor, données privées effacées';
+  btn.onclick = () => setTor(win, !win.__kaonTor);
+  renew.onclick = async () => { try { await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); } catch (e) { Cu.reportError(e); } };
+  box.append(btn, state, renew);
+  d.getElementById('TabsToolbar').querySelector('.toolbar-items').after(box);
+  paintTor(win);
 }
 
 // Fenêtre privée : Firefox y ouvre sa propre page (about:privatebrowsing) ; elle est remplacée par la page Kaon dès qu'elle s'affiche
@@ -320,6 +343,136 @@ function kaonPrivatePage(win) {
     },
   });
 }
+// ---------- Espaces de travail (comme l'ancien Kaon) ----------
+// Pastilles à gauche des onglets : chaque onglet appartient à un espace, seuls ceux de l'espace actif sont affichés.
+// Liste des espaces dans la préférence kaon.spaces ; espace de chaque onglet gardé par la restauration de session.
+const { SessionStore } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs');
+const SPACE_COLORS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185'];
+const XHTML = 'http://www.w3.org/1999/xhtml';
+function spacesList() {
+  try { const l = JSON.parse(Services.prefs.getStringPref('kaon.spaces', '')); if (Array.isArray(l) && l.length) return l; } catch {}
+  return [{ id: 1, name: 'Perso' }];
+}
+const saveSpaces = (l) => Services.prefs.setStringPref('kaon.spaces', JSON.stringify(l));
+const tabSpace = (tab, def) => +SessionStore.getCustomTabValue(tab, 'kaonSpace') || def;
+const setTabSpace = (tab, id) => SessionStore.setCustomTabValue(tab, 'kaonSpace', String(id));
+const allBrowserWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaon && !w.closed);
+
+function curSpace(win) {
+  const l = spacesList();
+  if (!l.some((s) => s.id === win.__kaonSpace)) win.__kaonSpace = l.some((s) => s.id === Services.prefs.getIntPref('kaon.spaces.current', 0)) ? Services.prefs.getIntPref('kaon.spaces.current', 0) : l[0].id;
+  return win.__kaonSpace;
+}
+
+// Affiche les onglets de l'espace actif, cache les autres
+function applySpace(win) {
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  const g = win.gBrowser, cur = curSpace(win), first = spacesList()[0].id, ids = new Set(spacesList().map((s) => s.id));
+  for (const t of g.tabs) { let s = tabSpace(t, 0); if (!ids.has(s)) { s = first; setTabSpace(t, s); } t.__kaonSpace = s; }
+  const mine = g.tabs.filter((t) => t.__kaonSpace === cur && !t.closing);
+  if (!mine.length) { const t = g.addTrustedTab(win.BROWSER_NEW_TAB_URL); setTabSpace(t, cur); t.__kaonSpace = cur; mine.push(t); }
+  if (g.selectedTab.__kaonSpace !== cur) g.selectedTab = mine.slice().sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  for (const t of g.tabs) (t.__kaonSpace === cur ? g.showTab(t) : g.hideTab(t));
+  paintSpaces(win);
+}
+function switchSpace(win, id) { win.__kaonSpace = id; Services.prefs.setIntPref('kaon.spaces.current', id); applySpace(win); }
+function addSpace(win) {
+  const l = spacesList(), id = Math.max(0, ...l.map((s) => s.id)) + 1;
+  l.push({ id, name: 'Espace ' + id }); saveSpaces(l); switchSpace(win, id);
+}
+function renameSpace(win, id) {
+  const l = spacesList(), s = l.find((x) => x.id === id), v = { value: s.name };
+  if (Services.prompt.prompt(win, 'Renommer l\'espace', 'Nom de l\'espace :', v, null, {}) && v.value.trim()) { s.name = v.value.trim().slice(0, 30); saveSpaces(l); }
+  for (const w of allBrowserWindows()) paintSpaces(w);
+}
+function deleteSpace(win, id) {
+  const l = spacesList();
+  if (l.length < 2) return;
+  const tabs = win.gBrowser.tabs.filter((t) => tabSpace(t, 0) === id);
+  if (tabs.length && !Services.prompt.confirm(win, 'Supprimer l\'espace', `Supprimer « ${l.find((s) => s.id === id).name} » et fermer ses ${tabs.length} onglet(s) ?`)) return;
+  saveSpaces(l.filter((s) => s.id !== id));
+  if (curSpace(win) === id) win.__kaonSpace = spacesList()[0].id;
+  applySpace(win);
+  win.gBrowser.removeTabs(tabs);
+  for (const w of allBrowserWindows()) if (w !== win) applySpace(w);
+}
+function moveTabToSpace(win, tab, id) { setTabSpace(tab, id); tab.__kaonSpace = id; applySpace(win); }
+
+function paintSpaces(win) {
+  const box = win.document.getElementById('kaon-spaces');
+  if (!box) return;
+  const d = win.document, cur = curSpace(win);
+  box.replaceChildren();
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) {
+    const p = d.createElementNS(XHTML, 'span');
+    p.className = 'kaon-pill kaon-private';
+    p.textContent = 'Navigation privée';
+    p.title = 'Navigation privée : ni historique, ni cookies, ni mots de passe conservés';
+    return box.append(p);
+  }
+  spacesList().forEach((s, i) => {
+    const b = d.createElementNS(XHTML, 'button');
+    b.className = 'kaon-pill' + (s.id === cur ? ' active' : '');
+    const dot = d.createElementNS(XHTML, 'i'); dot.style.background = SPACE_COLORS[i % SPACE_COLORS.length];
+    const name = d.createElementNS(XHTML, 'span'); name.textContent = s.name;
+    b.append(dot, name);
+    b.title = 'Double-clic : renommer · Clic droit : options · Déposez un onglet ici pour l\'y déplacer';
+    b.onclick = () => switchSpace(win, s.id);
+    b.ondblclick = () => renameSpace(win, s.id);
+    b.oncontextmenu = (e) => { e.preventDefault(); spaceMenu(win, s.id).openPopupAtScreen(e.screenX, e.screenY, true); };
+    b.ondragover = (e) => { if (e.dataTransfer.types.includes('application/x-moz-tabbrowser-tab')) { e.preventDefault(); b.classList.add('drop'); } };
+    b.ondragleave = () => b.classList.remove('drop');
+    b.ondrop = (e) => {
+      e.preventDefault(); b.classList.remove('drop');
+      const tab = e.dataTransfer.mozGetDataAt('application/x-moz-tabbrowser-tab', 0);
+      if (tab?.ownerGlobal === win.window || tab?.ownerGlobal === win) moveTabToSpace(win, tab, s.id);
+    };
+    box.append(b);
+  });
+  const add = d.createElementNS(XHTML, 'button');
+  add.className = 'kaon-pill add'; add.textContent = '+'; add.title = 'Nouvel espace';
+  add.onclick = () => addSpace(win);
+  box.append(add);
+}
+function spaceMenu(win, id) {
+  const d = win.document;
+  d.getElementById('kaon-space-menu')?.remove();
+  const pop = d.createXULElement('menupopup'); pop.id = 'kaon-space-menu';
+  const item = (label, fn, disabled) => { const m = d.createXULElement('menuitem'); m.setAttribute('label', label); if (disabled) m.setAttribute('disabled', 'true'); m.addEventListener('command', fn); pop.append(m); };
+  item('Renommer', () => renameSpace(win, id));
+  item('Supprimer l\'espace et ses onglets', () => deleteSpace(win, id), spacesList().length < 2);
+  d.getElementById('mainPopupSet').append(pop);
+  return pop;
+}
+
+function setupSpaces(win, tries = 0) {
+  const d = win.document, bar = d.getElementById('TabsToolbar');
+  // la barre d'onglets peut ne pas être encore construite : on réessaie un peu plus tard
+  if (!bar?.querySelector('.toolbar-items')) { if (tries < 20) win.setTimeout(() => setupSpaces(win, tries + 1), 250); else Cu.reportError('Kaon : barre d\'onglets introuvable, tentatives : ' + tries + ', ' + win.location.href); return; }
+  if (d.getElementById('kaon-spaces')) return;
+  const box = d.createElementNS(XHTML, 'div'); box.id = 'kaon-spaces';
+  bar.querySelector('.toolbar-items').before(box);
+  // menu clic droit d'un onglet : « Déplacer vers l'espace »
+  const ctx = d.getElementById('tabContextMenu');
+  if (ctx && !PrivateBrowsingUtils.isWindowPrivate(win)) {
+    const menu = d.createXULElement('menu'); menu.id = 'kaon-move-space'; menu.setAttribute('label', 'Déplacer vers l\'espace');
+    const pop = d.createXULElement('menupopup'); menu.append(pop);
+    ctx.querySelector('#context_moveTabOptions')?.before(menu) ?? ctx.prepend(menu);
+    ctx.addEventListener('popupshowing', (e) => {
+      if (e.target !== ctx) return;
+      const tab = win.TabContextMenu.contextTab, others = spacesList().filter((s) => s.id !== tabSpace(tab, 0));
+      menu.hidden = !others.length;
+      pop.replaceChildren(...others.map((s) => { const m = d.createXULElement('menuitem'); m.setAttribute('label', s.name); m.addEventListener('command', () => moveTabToSpace(win, tab, s.id)); return m; }));
+    });
+  }
+  // nouvel onglet : dans l'espace actif ; onglets restaurés : on réapplique l'espace
+  win.gBrowser.tabContainer.addEventListener('TabOpen', (e) => { if (!tabSpace(e.target, 0)) { setTabSpace(e.target, curSpace(win)); e.target.__kaonSpace = curSpace(win); } });
+  win.addEventListener('SSWindowRestored', () => applySpace(win));
+  win.gBrowser.tabContainer.addEventListener('SSTabRestored', () => win.setTimeout(() => applySpace(win), 0));
+  applySpace(win);
+  paintSpaces(win);
+}
+
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -332,24 +485,26 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
-  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); }).catch((err) => Cu.reportError(err));
+  (win.delayedStartupPromise || Promise.resolve()).then(() => { addShortcuts(win); kaonPrivatePage(win); setupSpaces(win); setupTorBox(win); }).catch((err) => Cu.reportError(err));
   paint(win);
 }
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 5) {
-    if (!CustomizableUI.getPlacementOfWidget('kaon-tor')?.area || CustomizableUI.getPlacementOfWidget('kaon-tor').position > 4) CustomizableUI.addWidgetToArea('kaon-tor', CustomizableUI.AREA_NAVBAR, CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3);
+  if (v >= 1 && v < 6) {
+    // disposition 6 : boutons absents de l'ancien Kaon retirés (barre latérale, liste des onglets, « Oublier »)
+    for (const id of ['kaon-tor', 'sidebar-button', 'alltabs-button', 'panic-button']) if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
+
     // disposition 4 : uBlock va dans le panneau Extensions (épinglable depuis le panneau), comme dans l'ancien Kaon
     if (CustomizableUI.getPlacementOfWidget('ublock0_raymondhill_net-browser-action')?.area === CustomizableUI.AREA_NAVBAR) CustomizableUI.addWidgetToArea('ublock0_raymondhill_net-browser-action', CustomizableUI.AREA_ADDONS);
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 5);
+    Services.prefs.setIntPref('kaon.ui.layout', 6);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 5) return;
-  for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button']) {
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 6) return;
+  for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
   let pos = CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3;

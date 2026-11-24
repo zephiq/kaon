@@ -79,3 +79,35 @@
 #kaon-tor[kaon-tor-state="ready"] { background: rgba(125, 78, 159, .55) !important; }
 #kaon-tor[kaon-tor-state="starting"], #kaon-tor[kaon-tor-state="installing"] { background: rgba(139, 123, 255, .25) !important; }
 #kaon-tor[kaon-tor-state="error"] { background: rgba(248, 113, 113, .3) !important; }
+/* ---- Pastilles de la barre d'onglets : espaces, « Navigation privée », Tor (comme l'ancien Kaon) ---- */
+#kaon-spaces, #kaon-torbox { display: flex; align-items: center; gap: 4px; padding-inline: 8px 4px; -moz-window-dragging: no-drag; }
+#kaon-torbox { padding-inline: 4px 8px; }
+.kaon-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; border: 0;
+  background: var(--k-s1); color: var(--k-muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.kaon-pill:hover { background: var(--k-s2); color: var(--k-text); }
+.kaon-pill.active { background: var(--k-s3); color: var(--k-text); }
+.kaon-pill.drop { outline: 2px solid var(--k-accent); }
+.kaon-pill.add { padding: 0 9px; font-size: 15px; }
+.kaon-pill i { width: 8px; height: 8px; border-radius: 50%; }
+.kaon-private { background: rgba(139, 92, 246, .28); color: #e9d5ff; font-weight: 600; cursor: default; }
+.kaon-torbtn { border: 1px solid var(--k-line); }
+.kaon-torbtn::before { content: ""; width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.kaon-torbtn.active { background: rgba(56, 189, 248, .15); border-color: rgba(56, 189, 248, .5); color: #7dd3fc; }
+.kaon-torstate { cursor: default; font-weight: 600; }
+.kaon-torstate[data-state="ready"] { background: rgba(74, 222, 128, .14); color: #4ade80; }
+.kaon-torstate[data-state="starting"], .kaon-torstate[data-state="installing"] { background: rgba(251, 191, 36, .14); color: #fbbf24; }
+.kaon-torstate[data-state="error"] { background: rgba(248, 113, 113, .16); color: #f87171; }
+.kaon-torrenew { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--k-muted); font-size: 16px; cursor: pointer; }
+.kaon-torrenew:hover { background: var(--k-s2); color: var(--k-text); }
+[hidden] { display: none !important; }
+/* l'indicateur Firefox est remplacé par la pastille « Navigation privée » à gauche */
+.private-browsing-indicator-with-label, .private-browsing-indicator-icon, .private-browsing-indicator-label { display: none !important; }
+/* bouton « Oublier » (effacement rapide) : absent de l'ancien Kaon, « Effacer les données » est dans les réglages rapides */
+#panic-button, #reset-pbm-toolbar-button { display: none !important; }
+
+/* Fenêtre privée passée par Tor : teinte bleu nuit, comme l'ancien Kaon */
+:root[kaon-tor] {
+  --k-bg: #0b1016 !important; --k-s1: #111a22 !important; --k-s2: #17222c !important; --k-s3: #1f2d39 !important; --k-line: #24343f !important;
+  --toolbox-background-color: #0b1016 !important; --toolbar-background-color: #0d141b !important; --tab-background-color-selected: #17222c !important;
+  --toolbar-field-background-color: #111a22 !important; --toolbar-field-focus-background-color: #17222c !important;
+}
