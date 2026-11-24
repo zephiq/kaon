@@ -524,16 +524,26 @@ async function mediaRun(j) {
 }
 // Miniatures : aperçu de la page (instantané) et image tirée du flux par ffmpeg, avec sa durée ; gardées en mémoire
 const thumbs = new Map();
-async function bitmapToJpeg(win, bmp) {
-  const c = win.document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
-  c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
-  return c.toDataURL('image/jpeg', 0.7);
-}
+// Miniature officielle de la vidéo de la page et sa durée, données par le site via yt-dlp (pas une capture d'écran)
 async function pageThumb(win, browser) {
-  const wg = browser.browsingContext?.currentWindowGlobal;
-  return wg ? bitmapToJpeg(win, await wg.drawSnapshot(null, 0.2, '#000000')) : '';
-}
-async function streamThumb(s) {
+  const url = browser.currentURI.spec;
+  if (!/^https?:/.test(url)) return { img: '', duration: '' };
+  if (thumbs.has(url)) return thumbs.get(url);
+  const p = (async () => {
+    await mediaInstall();
+    const cookies = await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win));
+    try {
+      const proc = await Subprocess.call({ command: YTDLP(), arguments: ['--skip-download', '--no-playlist', '--no-warnings', '--cookies', cookies,
+        '--print', 'KAONTHUMB:%(thumbnail)s', '--print', 'KAONDUR:%(duration_string)s', url], stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
+      let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
+      await proc.wait();
+      const img = /KAONTHUMB:(https?:\S+)/.exec(out)?.[1] || '', d = /KAONDUR:(\S+)/.exec(out)?.[1] || '';
+      return { img, duration: d === 'NA' ? '' : d };
+    } finally { IOUtils.remove(cookies, { ignoreAbsent: true }); }
+  })().catch(() => ({ img: '', duration: '' }));
+  thumbs.set(url, p);
+  return p;
+}async function streamThumb(s) {
   if (thumbs.has(s.url)) return thumbs.get(s.url);
   const p = (async () => {
     await mediaInstall();
@@ -867,8 +877,8 @@ this.kaon = class extends ExtensionAPI {
         },
         async mediaThumb(tabId, url) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
-          if (!url) return { img: await pageThumb(win, b).catch(() => ''), duration: '' };
           if (win.__kaonTor) return { img: '', duration: '' }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
+          if (!url) return pageThumb(win, b);
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
           return s ? streamThumb(s) : { img: '', duration: '' };
         },        async mediaAction(id, action) {
