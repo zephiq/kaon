@@ -10,6 +10,10 @@
   <div id="privSec" hidden>
     <h2>Cette fenêtre privée</h2>
     <label class="row"><div><b>Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
+    <h2>Réglages de Tor</h2>
+    <label class="row"><div><b>Fuseau horaire standard (UTC)</b><small>Les sites voient le même fuseau que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.utc"></label>
+    <label class="row"><div><b>Langue standard (anglais)</b><small>Les sites voient la même langue que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
+    <label class="row"><div><b>Taille de fenêtre arrondie</b><small>La zone d'affichage est arrondie par paliers de 100 pixels pour ne pas révéler la taille exacte de votre écran.</small></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
     <div class="row" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
   </div>
 

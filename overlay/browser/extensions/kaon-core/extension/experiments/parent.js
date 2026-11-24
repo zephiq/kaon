@@ -15,7 +15,7 @@ const PREFS = new Set([
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
-  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown',
+  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone'];
@@ -273,6 +273,7 @@ const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map
 async function setTor(win, on) {
   if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
   win.__kaonTor = on;
+  torFP(win);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
   paintTor(win);
   if (on) torStart().catch((e) => Cu.reportError(e));
@@ -302,6 +303,50 @@ const torFilter = {
       }
     } catch (e) { Cu.reportError(e); }
     cb.onProxyFilterResult(result);
+  },
+};
+
+// ---------- Options d'anonymat des fenêtres Tor (comme l'ancien Kaon) ----------
+// Appliquées onglet par onglet, seulement dans les fenêtres en mode Tor :
+// fuseau horaire UTC, langue anglaise (JavaScript et en-tête Accept-Language), taille d'affichage arrondie à 100 px.
+const torOpt = (k) => Services.prefs.getBoolPref('kaon.tor.' + k, true);
+function torFP(win) {
+  const on = !!win.__kaonTor && !win.closed;
+  const utc = on && torOpt('utc'), lang = on && torOpt('lang');
+  for (const b of win.gBrowser.browsers) {
+    const bc = b.browsingContext;
+    if (!bc) continue;
+    try { if (bc.timezoneOverride !== (utc ? 'UTC' : '')) bc.timezoneOverride = utc ? 'UTC' : ''; } catch (e) { Cu.reportError(e); }
+    try { if (bc.languageOverride !== (lang ? 'en-US' : '')) bc.languageOverride = lang ? 'en-US' : ''; } catch (e) { Cu.reportError(e); }
+  }
+  letterbox(win, on && torOpt('letterbox'));
+}
+// Taille d'affichage arrondie : les sites voient une taille commune (multiple de 100 px), comme le Tor Browser
+function letterbox(win, on) {
+  for (const b of win.gBrowser.browsers) {
+    const stack = b.parentNode;
+    if (!on || !stack) { for (const p of ['width', 'height', 'margin']) b.style.removeProperty(p); continue; }
+    const r = stack.getBoundingClientRect();
+    const w = Math.max(100, Math.floor(r.width / 100) * 100), h = Math.max(100, Math.floor(r.height / 100) * 100);
+    // taille explicite (dans la grille du conteneur, une simple taille maximale réduirait la page à zéro), centrée
+    b.style.setProperty('width', w + 'px'); b.style.setProperty('height', h + 'px'); b.style.setProperty('margin', 'auto');
+  }
+}
+function watchTorFP(win) {
+  win.gBrowser.addTabsProgressListener({ onLocationChange() { if (win.__kaonTor) torFP(win); } });
+  win.gBrowser.tabContainer.addEventListener('TabOpen', () => { if (win.__kaonTor) win.setTimeout(() => torFP(win), 0); });
+  let t = 0;
+  win.addEventListener('resize', () => { if (!win.__kaonTor) return; win.clearTimeout(t); t = win.setTimeout(() => letterbox(win, torOpt('letterbox')), 150); });
+}
+// En-tête de langue des requêtes d'une fenêtre Tor (le réglage JavaScript ne le change pas)
+const torLangObserver = {
+  observe(subject) {
+    try {
+      const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
+      if (!(li?.originAttributes?.privateBrowsingId > 0) || !torOpt('lang')) return;
+      const win = li.browsingContext?.top?.embedderElement?.ownerGlobal;
+      if (win && Cu.waiveXrays(win).__kaonTor) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
+    } catch {}
   },
 };
 
@@ -335,6 +380,7 @@ function setupTorBox(win, tries = 0) {
   box.style.setProperty('-moz-window-dragging', 'no-drag');
 
   d.getElementById('TabsToolbar').querySelector('.toolbar-items').after(box);
+  watchTorFP(win);
   paintTor(win);
 }
 
@@ -573,6 +619,8 @@ this.kaon = class extends ExtensionAPI {
     const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs');
     ExtensionPermissions.add(this.extension.id, { permissions: ['internal:privateBrowsingAllowed'], origins: [] }, this.extension).catch((e) => Cu.reportError(e));
     pps.registerChannelFilter(torFilter, 0);
+    Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
+    Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
     Services.obs.addObserver(() => torStop(), 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
