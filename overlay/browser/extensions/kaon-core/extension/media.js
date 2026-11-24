@@ -14,7 +14,7 @@ function thumbOf(url) {
 
 async function refresh() {
   const info = await K.mediaInfo(tabId);
-  $('ptitle').textContent = info.title || info.url;
+  $('ptitle').textContent = (info.title || info.url) + ($('ptitle').dataset.dur ? ' · ' + $('ptitle').dataset.dur : '');
   $('page').disabled = !/^https?:/.test(info.url);
   $('streams').replaceChildren(...(info.items.length ? info.items.map((s) => { const th = thumbOf(s.url); return el('div', { className: 'item sitem' }, Object.assign(el('img', { className: 'thumb', alt: '' }), th.img ? { src: th.img } : {}), el('div', {},
     el('b', { textContent: s.name, title: s.url }),
@@ -39,7 +39,7 @@ async function refresh() {
   $('page').onclick = async () => { await K.mediaDownload(tabId, { preset: $('preset').value }); refresh(); };
   $('folder').onclick = () => K.mediaAction(0, 'folder');
   $('clear').onclick = () => K.mediaAction(0, 'clear').then(refresh);
-  K.mediaThumb(tabId).then((t) => { if (t.img) $('pthumb').src = t.img; });
+  K.mediaThumb(tabId).then((t) => { if (t.img) $('pthumb').src = t.img; if (t.duration) $('ptitle').dataset.dur = t.duration; refresh(); });
   await refresh();
   setInterval(refresh, 1000); // progression en direct tant que le panneau est ouvert
 })();
