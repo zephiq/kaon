@@ -25,7 +25,7 @@
   <label class="row"><div><b>Nettoyer les liens</b><small>Retire les paramètres de pistage des adresses</small></div><input type="checkbox" data-pref="privacy.query_stripping.enabled"></label>
   <label class="row"><div><b>Protéger l'adresse IP (WebRTC)</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
   <label class="row"><div><b>Bloquer les fenêtres surgissantes</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
-  <label class="row"><div><b>Bloquer les cookies tiers</b></div><input type="checkbox" data-pref="network.cookie.cookieBehavior" data-on="1" data-off="5"></label>
+  <label class="row"><div><b>Protection totale des cookies</b><small>Chaque site garde ses cookies à part : impossible de vous suivre d'un site à l'autre</small></div><input type="checkbox" data-pref="network.cookie.cookieBehavior" data-on="5" data-off="4"></label>
   <div class="row"><div><b>DNS chiffré</b></div>
     <select id="doh">
       <option value="off">Désactivé</option>
@@ -40,6 +40,7 @@
   <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
   <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
   <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
+  <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
   <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
 
   <div class="links">
