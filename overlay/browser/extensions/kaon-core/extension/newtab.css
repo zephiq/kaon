@@ -57,3 +57,6 @@ main { display: flex; flex-direction: column; align-items: center; padding-top: 
 
 #toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 12px; background: var(--s2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 #toast button { border: 0; background: none; color: var(--accent2); cursor: pointer; font-weight: 600; }
+/* fenêtre privée passée par Tor : bleu nuit et accent cyan, comme la barre */
+body.private.tor { --bg: #08131a; --s1: #0e1f29; --s2: #142a37; --s3: #1b3747; --line: #22465a; --accent: #38bdf8; --accent-rgb: 56 189 248; }
+body.private.tor #private { color: #7dd3fc; }

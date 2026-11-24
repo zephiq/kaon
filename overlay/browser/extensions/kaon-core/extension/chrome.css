@@ -107,7 +107,12 @@
 
 /* Fenêtre privée passée par Tor : teinte bleu nuit, comme l'ancien Kaon */
 :root[kaon-tor] {
-  --k-bg: #0b1016 !important; --k-s1: #111a22 !important; --k-s2: #17222c !important; --k-s3: #1f2d39 !important; --k-line: #24343f !important;
-  --toolbox-background-color: #0b1016 !important; --toolbar-background-color: #0d141b !important; --tab-background-color-selected: #17222c !important;
-  --toolbar-field-background-color: #111a22 !important; --toolbar-field-focus-background-color: #17222c !important;
-}
+  --k-bg: #08131a !important; --k-s1: #0e1f29 !important; --k-s2: #142a37 !important; --k-s3: #1b3747 !important; --k-line: #22465a !important;
+  --k-accent: #38bdf8 !important; --k-accent2: #7dd3fc !important;
+  --toolbox-background-color: #08131a !important; --toolbox-background-color-inactive: #08131a !important;
+  --toolbar-background-color: #0b1820 !important; --tab-background-color-selected: #142a37 !important;
+  --toolbar-field-background-color: #0e1f29 !important; --toolbar-field-background-color-focus: #0e1f29 !important;
+  --toolbar-field-border-color-focus: #38bdf8 !important; --focus-outline-color: #38bdf8 !important;
+  --urlbar-box-background-color: #0e1f29 !important; --tabpanel-background-color: #08131a !important;
+}/* pas d'espaces vides avant et après les onglets (les pastilles et Tor en tiennent lieu) */
+#TabsToolbar > .titlebar-spacer { display: none !important; }

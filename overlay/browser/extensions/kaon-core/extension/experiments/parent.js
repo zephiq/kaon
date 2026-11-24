@@ -227,13 +227,13 @@ function torStart() {
     await IOUtils.writeUTF8(torrc, conf.join('\n') + '\n');
     const args = ['-f', torrc];
     torStatus({ state: 'starting', pct: 0, message: 'Connexion au réseau Tor…' });
-    tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
+    const proc = tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
     return new Promise((resolve, reject) => {
       let last = '', buf = '';
       const timer = setTimeout(() => reject(new Error('connexion à Tor trop longue (90 s)')), 90000);
       (async () => {
         for (;;) {
-          const chunk = await tor.proc?.stdout.readString();
+          const chunk = await proc.stdout.readString().catch(() => '');
           if (!chunk) break;
           buf += chunk;
           const lines = buf.split(/\r?\n/); buf = lines.pop();
@@ -243,8 +243,10 @@ function torStart() {
             if (/\[(warn|err)\]/.test(line)) last = line.replace(/^.*\[(warn|err)\]\s*/, '');
           }
         }
-        const { exitCode } = (await tor.proc?.wait()) || {};
-        tor.proc = null; tor.ready = null; clearTimeout(timer);
+        const { exitCode } = await proc.wait();
+        clearTimeout(timer);
+        if (tor.proc !== proc) return reject(new Error('Tor redémarré')); // ancien processus : l'état appartient au nouveau
+        tor.proc = null; tor.ready = null;
         torStatus({ state: 'off', pct: 0, message: exitCode ? `Tor s'est arrêté (${last || 'code ' + exitCode})` : '' });
         reject(new Error(last || 'Tor s\'est arrêté'));
       })();
@@ -273,7 +275,7 @@ async function setTor(win, on) {
   win.__kaonTor = on;
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
   paintTor(win);
-  if (on) { try { await torStart(); } catch (e) { Cu.reportError(e); } }
+  if (on) torStart().catch((e) => Cu.reportError(e));
   else if (!torWindows().length) torStop();
   for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload();
 }
@@ -325,7 +327,7 @@ function setupTorBox(win, tries = 0) {
   const btn = H('button', 'kaon-pill kaon-torbtn', 'Tor');
   const state = H('span', 'kaon-pill kaon-torstate');
   const renew = H('button', 'kaon-torrenew', '↻'); renew.title = 'Nouvelle identité : nouveaux circuits Tor, données privées effacées';
-  btn.onclick = () => setTor(win, !win.__kaonTor);
+  btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await setTor(win, !win.__kaonTor); } finally { btn.disabled = false; } };
   renew.onclick = async () => { try { await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); } catch (e) { Cu.reportError(e); } };
   box.append(btn, state, renew);
   d.getElementById('TabsToolbar').querySelector('.toolbar-items').after(box);
@@ -491,7 +493,9 @@ function setupWindow(win, css) {
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 6) {
+  if (v >= 1 && v < 7) {
+    // disposition 7 : la barre d'adresse occupe toute la place (pas d'espaces vides de part et d'autre)
+    for (const id of CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR)) if (/^customizableui-special-spring/.test(id) || id === 'kaon-tor') CustomizableUI.removeWidgetFromArea(id);
     // disposition 6 : boutons absents de l'ancien Kaon retirés (barre latérale, liste des onglets, « Oublier »)
     for (const id of ['kaon-tor', 'sidebar-button', 'alltabs-button', 'panic-button']) if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
 
@@ -500,10 +504,10 @@ function placeOnce() {
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 6);
+    Services.prefs.setIntPref('kaon.ui.layout', 7);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 6) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 7) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
