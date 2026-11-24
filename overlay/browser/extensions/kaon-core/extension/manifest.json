@@ -2,12 +2,13 @@
   "manifest_version": 2,
   "name": "Kaon",
   "description": "Interface, page Nouvel onglet et réglages rapides de Kaon.",
-  "version": "1.7.1",
+  "version": "1.8.3",
   "browser_specific_settings": { "gecko": { "id": "kaon-core@kaon.local" } },
   "permissions": ["storage", "search", "tabs"],
   "chrome_url_overrides": { "newtab": "newtab.html" },
   "chrome_settings_overrides": { "homepage": "newtab.html" },
   "incognito": "spanning",
+  "page_action": { "default_title": "Télécharger la vidéo", "default_popup": "media.html", "default_icon": "media-icon.svg", "show_matches": ["<all_urls>"], "pinned": true },
   "browser_action": { "default_title": "Réglages rapides", "default_icon": "qs-icon.svg", "default_popup": "qs.html", "default_area": "navbar" },
   "experiment_apis": {
     "kaon": {
