@@ -936,10 +936,18 @@ function paintSpaces(win) {
   spacesList().forEach((s, i) => {
     const b = pillButton(d, 'kaon-pill kaon-space' + (s.id === cur ? ' active' : ''), s.name);
     b.style.setProperty('--dot', SPACE_COLORS[i % SPACE_COLORS.length]);
+    // contenu propre : point de couleur, nom, croix de fermeture (visible au survol)
+    const name = d.createXULElement('label'); name.className = 'kaon-space-name'; name.setAttribute('value', s.name);
+    const x = d.createXULElement('image'); x.className = 'kaon-space-x'; x.setAttribute('tooltiptext', 'Supprimer l\'espace et ses onglets');
+    x.hidden = spacesList().length < 2;
+    b.append(name, x);
+    x.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); deleteSpace(win, s.id); });
     b.title = 'Double-clic : renommer · Clic droit : options · Déposez un onglet ici pour l\'y déplacer';
-    b.onclick = () => switchSpace(win, s.id);
+    b.onclick = (e) => { if (!e.target.classList?.contains('kaon-space-x')) switchSpace(win, s.id); };
     b.ondblclick = () => renameSpace(win, s.id);
-    b.oncontextmenu = (e) => { e.preventDefault(); spaceMenu(win, s.id).openPopupAtScreen(e.screenX, e.screenY, true); };
+    // clic droit : menu de l'espace (et pas celui de la barre d'outils)
+    b.setAttribute('context', '');
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); spaceMenu(win, s.id).openPopupAtScreen(e.screenX, e.screenY, true); }, true);
     b.ondragover = (e) => { if (e.dataTransfer.types.includes('application/x-moz-tabbrowser-tab')) { e.preventDefault(); b.classList.add('drop'); } };
     b.ondragleave = () => b.classList.remove('drop');
     b.ondrop = (e) => {

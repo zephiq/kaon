@@ -161,3 +161,14 @@ span.kcmd-ico { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w
 span.kcmd-web, span.kcmd-hist { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8ba0' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E"); }
 span.kcmd-bm { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8ba0' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z'/%3E%3C/svg%3E"); }
 .kcmd-kind { color: var(--k-muted); font-size: 11px; flex: none; }
+/* croix de fermeture sur l'onglet survolé, même quand les onglets sont étroits */
+#tabbrowser-tabs .tabbrowser-tab:not([pinned]):hover .tab-close-button { display: flex !important; visibility: visible !important; }
+/* toujours un espace libre après le « + » pour déplacer la fenêtre */
+#TabsToolbar-customization-target { padding-inline-end: 32px !important; }
+/* espaces : point, nom, croix visible au survol */
+toolbarbutton.kaon-space { gap: 6px; }
+.kaon-space-name { margin: 0 !important; }
+.kaon-space-x { width: 14px; height: 14px; margin: 0 -4px 0 0; border-radius: 50%; opacity: 0; transition: opacity .12s;
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7 7 17'/%3E%3C/svg%3E"); }
+toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
+.kaon-space-x:hover { opacity: 1 !important; background-color: rgba(255,255,255,.12); }
