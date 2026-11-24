@@ -1,21 +1,31 @@
-body { width: 380px; }
-.card, .item { background: var(--s2); border-radius: 10px; padding: 9px 10px; margin: 0 2px 6px; }
-.ptitle, .item b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.line { display: flex; gap: 6px; margin: 8px 0 6px; }
-.line select { flex: 1; max-width: none; }
-.go, .item button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
-.go:hover, .item button:hover { filter: brightness(1.1); }
-.item button.sec { background: var(--s3); color: var(--text); }
-.muted, .item small { color: var(--muted); font-size: 11.5px; }
-.empty { color: var(--muted); font-size: 12px; padding: 2px 10px 8px; }
-.item .row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+/* Panneau du téléchargeur, mise en page de l'ancien Kaon */
+body { width: 440px; }
+.mp-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.mp-head > div { flex: 1; min-width: 0; }
+.mp-head b, .mp-head small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-head b { font-size: 13.5px; font-weight: 600; } .mp-head small { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.mp-thumb { width: 96px; height: 54px; border-radius: 8px; object-fit: cover; background: var(--s3); flex: none; }
+h4 { margin: 12px 4px 6px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.mp-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--s2); border-radius: 11px; margin-bottom: 6px; }
+.mp-prev { width: 64px; height: 36px; border-radius: 6px; object-fit: cover; flex: none; background: var(--s3); display: grid; place-items: center; color: var(--muted); font-size: 16px; }
+.mp-info { flex: 1; min-width: 0; }
+.mp-info b, .mp-info small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-info b { font-weight: 500; font-size: 12.5px; } .mp-info small { color: var(--muted); font-size: 11.5px; }
+.badge { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px; border-radius: 4px; background: rgba(139,123,255,.2); color: #b4a9ff; margin-right: 4px; vertical-align: 1px; }
+.mp-row select { height: 28px; font-size: 12px; max-width: 128px; }
+.go { width: 30px; height: 28px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; display: grid; place-items: center; flex: none; }
+.go:hover { filter: brightness(1.1); }
+.go svg { width: 16px; height: 16px; }
+.mp-subs { display: flex; align-items: center; gap: 6px; margin: -2px 10px 6px; font-size: 12px; color: var(--muted); }
+.mp-subs input[type=checkbox] { width: 14px; height: 14px; appearance: auto; }
+.mp-subs input[type=checkbox]::after { display: none; }
+.mp-note, .mp-wait { color: var(--muted); font-size: 12px; padding: 4px 8px 8px; }
+.job { padding: 8px 10px; background: var(--s2); border-radius: 11px; margin-bottom: 6px; }
+.job b { display: block; font-weight: 500; font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.job .row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.job small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--s3); color: var(--text); cursor: pointer; margin-left: 4px; }
+.job button.prim { background: var(--accent); color: #fff; }
 .bar { height: 4px; border-radius: 2px; background: var(--s3); margin-top: 6px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
-.err { color: var(--red); }
-.ok { color: #4ade80; }
-#status { margin: 8px 6px 0; }
-.head { display: flex; align-items: center; gap: 10px; }
-.thumb { width: 96px; height: 54px; flex: none; border-radius: 6px; object-fit: cover; background: var(--s3); }
-.thumb:not([src]), .thumb[src=""] { visibility: hidden; width: 0; }
-.sitem { display: flex; gap: 10px; align-items: center; } .sitem > div { flex: 1; min-width: 0; }
-.dur { position: relative; }
+.err { color: var(--red) !important; } .ok { color: #4ade80 !important; }

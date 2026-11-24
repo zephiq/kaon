@@ -483,12 +483,28 @@ async function mediaRun(j) {
     if (j.state === 'cancelled') return;
     if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse');
     const dir = await Downloads.getPreferredDownloadsDirectory();
-    cookies = await cookieFile(j.url, j.priv);
+    if (!j.audio) cookies = await cookieFile(j.url, j.priv);
+    if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
+      const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
+      let out = PathUtils.join(dir, safeName(j.title) + '.mp4');
+      for (let n = 2; await IOUtils.exists(out); n++) out = PathUtils.join(dir, `${safeName(j.title)} (${n}).mp4`);
+      j.state = 'running'; j.speed = 'téléchargement et assemblage…';
+      const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), stderr: 'stdout',
+        arguments: ['-hide_banner', '-nostats', ...hdr(j.video), '-i', j.video.url, ...hdr(j.audio), '-i', j.audio.url, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
+      let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
+      const { exitCode } = await proc.wait();
+      if (j.state === 'cancelled') return;
+      if (exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
+      j.file = out; j.state = 'done'; j.pct = 100; j.speed = '';
+      return;
+    }
+
     const args = ['--newline', '--progress', '--no-playlist', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
-      '--cookies', cookies, '-f', PRESET_FORMAT[j.preset] || PRESET_FORMAT.best,
+      '--cookies', cookies, '-f', PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
       '-o', PathUtils.join(dir, (j.titleFixed ? safeName(j.title) : '%(title).120B') + '.%(ext)s')];
+    if (j.subs) args.push('--write-subs', '--sub-langs', 'fr.*,en.*', '--embed-subs');
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     for (const [k, v] of Object.entries(j.headers || {})) if (v) args.push('--add-header', `${k}:${v}`);
@@ -522,48 +538,49 @@ async function mediaRun(j) {
     mediaPump();
   }
 }
-// Miniatures : aperçu de la page (instantané) et image tirée du flux par ffmpeg, avec sa durée ; gardées en mémoire
 const thumbs = new Map();
-// Miniature officielle de la vidéo de la page et sa durée, données par le site via yt-dlp (pas une capture d'écran)
-async function pageThumb(win, browser) {
-  const url = browser.currentURI.spec;
-  if (!/^https?:/.test(url)) return { img: '', duration: '' };
-  if (thumbs.has(url)) return thumbs.get(url);
+// Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
+// qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
+const analyses = new Map();
+function analyzePage(win, url) {
+  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
+  if (analyses.has(url)) return analyses.get(url);
   const p = (async () => {
     await mediaInstall();
     const cookies = await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win));
     try {
-      const proc = await Subprocess.call({ command: YTDLP(), arguments: ['--skip-download', '--no-playlist', '--no-warnings', '--cookies', cookies,
-        '--print', 'KAONTHUMB:%(thumbnail)s', '--print', 'KAONDUR:%(duration_string)s', url], stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
+      const args = ['-J', '--no-playlist', '--no-warnings', '--cookies', cookies, url];
+      if (win.__kaonTor) args.unshift('--proxy', `socks5h://127.0.0.1:${tor.socks}`);
+      const proc = await Subprocess.call({ command: YTDLP(), arguments: args, stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
       let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
       await proc.wait();
-      const img = /KAONTHUMB:(https?:\S+)/.exec(out)?.[1] || '', d = /KAONDUR:(\S+)/.exec(out)?.[1] || '';
-      return { img, duration: d === 'NA' ? '' : d };
+      const line = out.split(/\r?\n/).find((l) => l.startsWith('{')); // la ligne JSON (les avertissements éventuels sont à part)
+      if (!line) throw new Error(out.trim().split(/\r?\n/).pop() || 'aucune réponse');
+      const j = JSON.parse(line);
+      const heights = [...new Set((j.formats || []).filter((f) => f.vcodec !== 'none' && f.height).map((f) => f.height))].sort((a, b) => b - a);
+      return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: j.extractor_key === 'Generic',
+        duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally { IOUtils.remove(cookies, { ignoreAbsent: true }); }
-  })().catch(() => ({ img: '', duration: '' }));
-  thumbs.set(url, p);
+  })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(url); return { error: 'site non reconnu' }; });
+  analyses.set(url, p);
   return p;
-}async function streamThumb(s) {
+}
+// Durée, hauteur et pistes d'un flux repéré, lues par ffmpeg (l'image affichée est la miniature officielle de la page) (une seule fois par flux)
+async function streamThumb(s) {
   if (thumbs.has(s.url)) return thumbs.get(s.url);
   const p = (async () => {
     await mediaInstall();
-    const out = PathUtils.join(PathUtils.tempDir, `kaon-thumb-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
     const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
-    const args = ['-hide_banner', ...(hdr ? ['-headers', hdr] : []), '-ss', s.type === 'HLS' || s.type === 'DASH' ? '3' : '1', '-i', s.url,
-      '-frames:v', '1', '-vf', 'scale=192:-2', '-y', out];
+    const args = ['-hide_banner', ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     await proc.wait();
-    const d = /Duration: (\d+):(\d+):(\d+)/.exec(log);
-    const duration = d ? (+d[1] ? `${+d[1]} h ${d[2]}` : `${+d[2]}:${d[3]}`) : '';
-    let img = '';
-    if (await IOUtils.exists(out)) { const b = await IOUtils.read(out); let bin = ''; for (const x of b) bin += String.fromCharCode(x); img = 'data:image/jpeg;base64,' + btoa(bin); await IOUtils.remove(out); }
-    return { img, duration };
-  })().catch(() => ({ img: '', duration: '' }));
+    const d = /Duration: (\d+):(\d+):(\d+)/.exec(log), hv = /Stream .*Video:.*?, (\d+)x(\d+)/.exec(log);
+    return { img: '', duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, height: hv ? +hv[2] : 0, hasVideo: /Stream .*Video:/.test(log), hasAudio: /Stream .*Audio:/.test(log) };
+  })().catch(() => ({ img: '', duration: 0 }));
   thumbs.set(s.url, p);
   return p;
-}
-const mediaPublic = (j) => ({ id: j.id, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
+}const mediaPublic = (j) => ({ id: j.id, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
 function paintTor(win) {
   const box = win.document.getElementById('kaon-torbox');
@@ -867,20 +884,24 @@ this.kaon = class extends ExtensionAPI {
           const items = [...(media.found.get(b)?.values() || [])].map((s, i) => ({ url: s.url, type: s.type, size: s.size, name: `${title || 'Vidéo'} — ${s.type}${i ? ' ' + (i + 1) : ''}` }));
           return { url: b.currentURI.spec, title, items, jobs: media.jobs.map(mediaPublic), status: media.status };
         },
-        async mediaDownload(tabId, { url, stream, preset }) {
+        async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
           if (stream && !s) throw new Error('flux introuvable');
           const id = await mediaStart(win, b, { url: stream ? s.url : b.currentURI.spec, preset, headers: stream ? s.headers : {}, title: tab.label });
-          if (stream) media.jobs.find((j) => j.id === id).titleFixed = true; // flux : nommé d'après la page
+          const job = media.jobs.find((j) => j.id === id);
+          job.subs = !!subs;
+          if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
+          if (name) job.title = name;
+          if (stream) job.titleFixed = true; // flux : nommé d'après la page
           return id;
         },
         async mediaThumb(tabId, url) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
-          if (win.__kaonTor) return { img: '', duration: '' }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
-          if (!url) return pageThumb(win, b);
+          if (!url) return analyzePage(win, b.currentURI.spec);
+          if (win.__kaonTor) return { img: '', duration: 0 }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
-          return s ? streamThumb(s) : { img: '', duration: '' };
+          return s ? streamThumb(s) : { img: '', duration: 0 };
         },        async mediaAction(id, action) {
           if (action === 'folder') return (await Downloads.getPreferredDownloadsDirectory()) && new FileUtils.File(await Downloads.getPreferredDownloadsDirectory()).launch();
           if (action === 'clear') { media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
