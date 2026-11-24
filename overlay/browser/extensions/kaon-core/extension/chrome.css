@@ -116,3 +116,10 @@
   --urlbar-box-background-color: #0e1f29 !important; --tabpanel-background-color: #08131a !important;
 }/* pas d'espaces vides avant et après les onglets (les pastilles et Tor en tiennent lieu) */
 #TabsToolbar > .titlebar-spacer { display: none !important; }#kaon-spaces *, #kaon-torbox * { -moz-window-dragging: no-drag; }
+/* pastilles en boutons natifs (toolbarbutton) : libellé visible malgré le mode « icônes » de la barre d'onglets */
+toolbarbutton.kaon-pill, toolbarbutton.kaon-torrenew { appearance: none !important; margin: 0 !important; min-width: 0; }
+toolbarbutton.kaon-pill > .toolbarbutton-icon, toolbarbutton.kaon-torrenew > .toolbarbutton-icon { display: none !important; }
+toolbarbutton.kaon-pill > .toolbarbutton-text, toolbarbutton.kaon-torrenew > .toolbarbutton-text { display: flex !important; padding: 0 !important; margin: 0 !important; min-height: 0 !important; color: inherit !important; }
+toolbarbutton.kaon-space::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); flex: none; }
+toolbarbutton.kaon-torrenew { width: 28px; height: 28px; justify-content: center; }
+toolbarbutton.kaon-pill[busy] { opacity: .6; }

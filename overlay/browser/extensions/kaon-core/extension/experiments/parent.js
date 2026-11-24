@@ -324,10 +324,10 @@ function setupTorBox(win, tries = 0) {
   if (!win.document.getElementById('TabsToolbar')?.querySelector('.toolbar-items')) { if (tries < 20) win.setTimeout(() => setupTorBox(win, tries + 1), 250); return; }
   const d = win.document, H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); x.className = cls; if (txt) x.textContent = txt; return x; };
   const box = H('div', ''); box.id = 'kaon-torbox';
-  const btn = H('button', 'kaon-pill kaon-torbtn', 'Tor');
+  const btn = pillButton(d, 'kaon-pill kaon-torbtn', 'Tor');
   const state = H('span', 'kaon-pill kaon-torstate');
-  const renew = H('button', 'kaon-torrenew', '↻'); renew.title = 'Nouvelle identité : nouveaux circuits Tor, données privées effacées';
-  btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await setTor(win, !win.__kaonTor); } finally { btn.disabled = false; } };
+  const renew = pillButton(d, 'kaon-torrenew', '↻'); renew.title = 'Nouvelle identité : nouveaux circuits Tor, données privées effacées';
+  btn.onclick = async () => { if (btn.hasAttribute('busy')) return; btn.setAttribute('busy', 'true'); try { await setTor(win, !win.__kaonTor); } finally { btn.removeAttribute('busy'); } };
   renew.onclick = async () => { try { await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); } catch (e) { Cu.reportError(e); } };
   box.append(btn, state, renew);
   // zone « non déplaçable » : sinon Windows prend le clic pour déplacer la fenêtre. Posée en style direct, car Firefox
@@ -355,6 +355,12 @@ function kaonPrivatePage(win) {
 const { SessionStore } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs');
 const SPACE_COLORS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185'];
 const XHTML = 'http://www.w3.org/1999/xhtml';
+// Boutons natifs (toolbarbutton) : Windows les exclut du déplacement de fenêtre, un seul clic suffit (comme le « + » des onglets)
+function pillButton(d, cls, label) {
+  const b = d.createXULElement('toolbarbutton'); b.className = cls; b.setAttribute('label', label);
+  Object.defineProperty(b, 'title', { set: (v) => b.setAttribute('tooltiptext', v), get: () => b.getAttribute('tooltiptext') }); // info-bulle XUL
+  return b;
+}
 function spacesList() {
   try { const l = JSON.parse(Services.prefs.getStringPref('kaon.spaces', '')); if (Array.isArray(l) && l.length) return l; } catch {}
   return [{ id: 1, name: 'Perso' }];
@@ -417,11 +423,8 @@ function paintSpaces(win) {
     return box.append(p);
   }
   spacesList().forEach((s, i) => {
-    const b = d.createElementNS(XHTML, 'button');
-    b.className = 'kaon-pill' + (s.id === cur ? ' active' : '');
-    const dot = d.createElementNS(XHTML, 'i'); dot.style.background = SPACE_COLORS[i % SPACE_COLORS.length];
-    const name = d.createElementNS(XHTML, 'span'); name.textContent = s.name;
-    b.append(dot, name);
+    const b = pillButton(d, 'kaon-pill kaon-space' + (s.id === cur ? ' active' : ''), s.name);
+    b.style.setProperty('--dot', SPACE_COLORS[i % SPACE_COLORS.length]);
     b.title = 'Double-clic : renommer · Clic droit : options · Déposez un onglet ici pour l\'y déplacer';
     b.onclick = () => switchSpace(win, s.id);
     b.ondblclick = () => renameSpace(win, s.id);
@@ -435,8 +438,7 @@ function paintSpaces(win) {
     };
     box.append(b);
   });
-  const add = d.createElementNS(XHTML, 'button');
-  add.className = 'kaon-pill add'; add.textContent = '+'; add.title = 'Nouvel espace';
+  const add = pillButton(d, 'kaon-pill add', '+'); add.title = 'Nouvel espace';
   add.onclick = () => addSpace(win);
   box.append(add);
 }
