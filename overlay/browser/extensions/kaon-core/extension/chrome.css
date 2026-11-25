@@ -177,3 +177,5 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 :root[kaon-vtabs] #nav-bar > #kaon-spaces { padding-inline: 6px 2px; flex-wrap: wrap; }
 /* barre latérale de gauche : seulement en mode onglets verticaux */
 :root:not([kaon-vtabs]) #sidebar-container, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }
+/* demandes d'autorisation (notifications, position…) : toujours une croix pour fermer sans choisir */
+.popup-notification-closebutton { display: flex !important; visibility: visible !important; }

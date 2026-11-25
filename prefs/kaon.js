@@ -123,3 +123,4 @@ pref("kaon.tor.lang", true);      // langue anglaise (pages et en-tête envoyé 
 pref("kaon.tor.letterbox", true); // taille d'affichage arrondie à 100 pixels
 pref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
 pref("ui.key.menuAccessKeyFocuses", false); // la touche Alt n'affiche plus la barre de menus de Firefox
+pref("kaon.pip.toggleOffset", "0,0");    // position du bouton d'incrustation vidéo (déplaçable en le faisant glisser)
