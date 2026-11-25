@@ -550,7 +550,7 @@ async function mediaRun(j) {
     // fichiers intermédiaires dans un dossier temporaire : seul le fichier final arrive dans Téléchargements
     j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
     await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
-    const args = ['--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
+    const args = ['--encoding', 'utf-8', '--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
       // étapes : formats demandés (« 5500+audio-Français+audio-English ») puis progression par format
       '--print', 'before_dl:KAONFMT:%(format_id)s', '--progress-template', 'download:KAONPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.format_id)s', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
       '--cookies', cookies, '-f', j.stream && j.preset !== 'audio'
@@ -593,7 +593,8 @@ async function mediaRun(j) {
         const p = /\[download\]\s+([\d.]+)%(?:.*?at\s+(\S+))?(?:.*?ETA\s+(\S+))?/.exec(l);
         if (p) { j.pct = +p[1]; j.speed = p[2] || ''; j.eta = p[3] || ''; }
         else if (/^\[(Merger|ExtractAudio|FixupM3u8|VideoConvertor|EmbedSubtitle|Metadata)/.test(l)) { j.state = 'running'; j.pct = 100; j.speed = 'assemblage…'; }
-        if (l.startsWith('KAONFILE:')) j.file = l.slice(9).trim();
+        // chemin rebâti depuis le nom choisi par Kaon : la sortie de yt-dlp abîme les caractères comme « ’ »
+        if (l.startsWith('KAONFILE:')) { const f = l.slice(9).trim(); j.file = PathUtils.join(j.dir, j.base + (/\.[a-z0-9]+$/i.exec(f)?.[0] || '.mp4')); }
         const dest = /^\[download\] Destination: (.+)$/.exec(l) || /^\[Merger\] Merging formats into "(.+)"$/.exec(l);
         if (dest) (j.parts ??= []).push(dest[1].trim());
         if (/ERROR/.test(l)) last = l.replace(/^.*ERROR:\s*/, '');
