@@ -76,3 +76,16 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
     catch (e) { $('pxMsg').textContent = e.message.replace(/^Error: /, ''); }
   };
 })();
+// Icônes de la barre : chaque pastille affiche ou retire une icône
+(async () => {
+  const box = document.getElementById('tbItems');
+  const paintItems = async () => {
+    box.replaceChildren(...(await K.getToolbarItems()).map((it) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (it.on ? ' on' : ''); b.textContent = it.label;
+      b.onclick = async () => { await K.setToolbarItem(it.id, !it.on); paintItems(); };
+      return b;
+    }));
+  };
+  paintItems();
+})();

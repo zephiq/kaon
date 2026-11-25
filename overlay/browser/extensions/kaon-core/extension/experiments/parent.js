@@ -21,6 +21,12 @@ const PREFS = new Set([
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
 const QS = 'kaon-core_kaon_local-browser-action'; // bouton du panneau de réglages rapides
+// icônes que l'on peut afficher ou retirer depuis les réglages rapides
+const TOOLBAR_CHOICES = [
+  ['kaon-shield', 'Bouclier'], ['unified-extensions-button', 'Extensions'], ['kaon-split', 'Écran partagé'], ['kaon-vtabs', 'Onglets verticaux'],
+  ['kaon-ontop', 'Toujours au premier plan'], ['kaon-compact', 'Mode compact'], ['kaon-zone', 'Détacher une zone'],
+  ['downloads-button', 'Téléchargements'], ['history-panelmenu', 'Historique'], ['bookmarks-menu-button', 'Favoris'], ['print-button', 'Imprimer'],
+];
 
 // Toujours au premier plan : Windows uniquement (SetWindowPos), aucune API Firefox équivalente
 let setTopmost = null;
@@ -539,7 +545,12 @@ async function mediaRun(j) {
       return;
     }
 
-    const args = ['--newline', '--progress', '--no-playlist', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
+    // fichiers intermédiaires dans un dossier temporaire : seul le fichier final arrive dans Téléchargements
+    j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
+    await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
+    const args = ['--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
+      // étapes : formats demandés (« 5500+audio-Français+audio-English ») puis progression par format
+      '--print', 'before_dl:KAONFMT:%(format_id)s', '--progress-template', 'download:KAONPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.format_id)s', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
       '--cookies', cookies, '-f', j.stream && j.preset !== 'audio'
         // flux (HLS/DASH) : toutes les pistes de son (VF, VO…) dans le même fichier, le lecteur laisse choisir la langue
         ? `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+mergeall[vcodec=none]/bv*+mergeall[vcodec=none]/b`
@@ -549,7 +560,7 @@ async function mediaRun(j) {
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
       '--continue', '--retries', '10', '--fragment-retries', '10', // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
       // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
-      '-o', PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm', '.mp4.part'])).replace(/%/g, '%%') + '.%(ext)s')];
+      '-o', (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm'])).replace(/%/g, '%%') + '.%(ext)s'];
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
     // tous les sous-titres disponibles, intégrés à la vidéo (pas de fichier à côté ; jamais le fil de discussion en direct)
     if (j.preset !== 'audio') args.push('--sub-langs', 'all,-live_chat', '--embed-subs'); // sous-titres incrustés, aucun fichier .vtt laissé à côté
@@ -567,6 +578,14 @@ async function mediaRun(j) {
       buf += chunk;
       const lines = buf.split(/\r?\n/); buf = lines.pop();
       for (const l of lines) {
+        if (l.startsWith('KAONFMT:')) { j.formats = l.slice(8).trim().split('+'); j.total = j.formats.length; }
+        const kp = /^KAONPROG\s*([\d.]+)%\|([^|]*)\|([^|]*)\|(.*)$/.exec(l.trim());
+        if (kp) {
+          j.pct = +kp[1]; j.speed = kp[2].trim(); j.eta = kp[3].trim();
+          const i = (j.formats || []).indexOf(kp[4].trim());
+          if (i >= 0) j.step = i + 1;
+          continue;
+        }
         const p = /\[download\]\s+([\d.]+)%(?:.*?at\s+(\S+))?(?:.*?ETA\s+(\S+))?/.exec(l);
         if (p) { j.pct = +p[1]; j.speed = p[2] || ''; j.eta = p[3] || ''; }
         else if (/^\[(Merger|ExtractAudio|FixupM3u8|VideoConvertor)/.test(l)) j.state = 'running', j.speed = 'assemblage…';
@@ -580,6 +599,7 @@ async function mediaRun(j) {
     if (j.state === 'cancelled') return;
     if (exitCode !== 0) throw new Error(last || `yt-dlp s'est arrêté (code ${exitCode})`);
     j.state = 'done'; j.pct = 100; j.speed = ''; j.eta = '';
+    if (j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch(() => {});
   } catch (e) {
     if (j.state !== 'cancelled') { j.state = 'error'; j.error = String(e.message || e).slice(0, 300); }
   } finally {
@@ -603,6 +623,7 @@ async function killTree(proc) {
 async function removeParts(j) {
   // le fichier reste verrouillé un court instant après l'arrêt du processus : quelques essais espacés
   // yt-dlp ne cite pas ses fichiers temporaires (mode --print) : tout ce qui porte le nom unique du téléchargement
+  if (j.tmp) { await IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch(() => {}); } // dossier temporaire du téléchargement
   if (j.dir && j.base) {
     for (const f of await IOUtils.getChildren(j.dir).catch(() => [])) {
       const name = PathUtils.filename(f);
@@ -698,7 +719,7 @@ function cleanTitle(pi, host) {
   const cands = [];
   for (const raw of [pi.og, pi.h1, pi.title, ...(pi.frameTitles || [])]) {
     if (!raw) continue;
-    let parts = raw.split(/\s+[|–—·•]\s+|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+    let parts = raw.split(/\s+[|–—·•/]\s+|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
     if (parts.length > 1) parts = parts.filter((p) => !site || !p.toLowerCase().includes(site));
     let t = parts.sort((a, b) => b.length - a.length)[0] || '';
     t = t.replace(/^(voir|regarder|watch|streaming)\s+(le\s+film\s+|la\s+série\s+|film\s+)?/i, '')
@@ -707,7 +728,13 @@ function cleanTitle(pi, host) {
       .replace(/\s{2,}/g, ' ').trim();
     if (t.length >= 2) cands.push(t);
   }
-  return cands.sort((a, b) => titleScore(b, site) - titleScore(a, site))[0] || '';
+  // titre dans l'adresse : /film/spider-man-brand-new-day/vf → « Spider Man Brand New Day »
+  try {
+    const seg = new URL(pi.url).pathname.split('/').filter((x) => /^[a-z0-9]+(-[a-z0-9]+){1,}$/i.test(x) && !/^\d+$/.test(x.replace(/-/g, ''))).sort((a, b) => b.length - a.length)[0];
+    if (seg) cands.push(seg.replace(/-(\d{4})$/, ' ($1)').split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '));
+  } catch {}
+  const best = cands.sort((a, b) => titleScore(b, site) - titleScore(a, site))[0] || '';
+  return titleScore(best, site) > 0 ? best : ''; // un slogan du site ne fait pas un nom
 }
 const pageInfos = new WeakMap(); // navigateur → { url, info }
 async function pageInfo(browser) {
@@ -723,6 +750,7 @@ async function pageInfo(browser) {
       if (f?.videos?.length && pi) pi.frameTitles.push(f.og, f.title);
     }
   } catch {}
+  if (pi) pi.url = url;
   const info = { name: pi ? cleanTitle(pi, browser.currentURI.host || '') : '', image: pi?.img || '' };
   if (pi) pageInfos.set(browser, { url, info });
   return info;
@@ -833,7 +861,7 @@ async function streamThumb(s) {
   })().catch(() => ({ img: '', duration: 0 }));
   thumbs.set(s.url, p);
   return p;
-}const mediaPublic = (j) => ({ id: j.id, kind: j.kind || 'MP4', title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
+}const mediaPublic = (j) => ({ id: j.id, kind: j.kind || 'MP4', thumb: j.thumb || '', step: j.step || 0, total: j.total || 0, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
 // ---------- Bouclier (comme l'ancien Kaon) : compteur de blocages par page et panneau ----------
 // Compte les requêtes bloquées par uBlock (annulées par une extension) et par la protection contre le pistage,
@@ -1344,7 +1372,9 @@ function setupWindow(win, css) {
 
 function placeOnce() {
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
-  if (v >= 1 && v < 8) {
+  if (v >= 1 && v < 9) {
+    // disposition 9 : onglets verticaux retirés de la barre (toujours dans les réglages rapides et la palette Ctrl+K)
+    if (CustomizableUI.getPlacementOfWidget('kaon-vtabs')) CustomizableUI.removeWidgetFromArea('kaon-vtabs');
     // disposition 8 : bouclier juste après la barre d'adresse, comme l'ancien Kaon
     CustomizableUI.addWidgetToArea('kaon-shield', CustomizableUI.AREA_NAVBAR, (CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3) + 1);
     // disposition 7 : la barre d'adresse occupe toute la place (pas d'espaces vides de part et d'autre)
@@ -1357,10 +1387,10 @@ function placeOnce() {
     // disposition 3 : « Détacher une zone » prend la place de l'outil de capture d'écran (toujours dans le menu)
     const p = CustomizableUI.getPlacementOfWidget('screenshot-button');
     if (p) { CustomizableUI.removeWidgetFromArea('screenshot-button'); CustomizableUI.moveWidgetWithinArea('kaon-zone', p.position); }
-    Services.prefs.setIntPref('kaon.ui.layout', 8);
+    Services.prefs.setIntPref('kaon.ui.layout', 9);
   }
   // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 8) return;
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 9) return;
   for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
     if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
   }
@@ -1512,6 +1542,8 @@ this.kaon = class extends ExtensionAPI {
           if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
           if (name) job.title = name;
           job.kind = preset === 'audio' ? 'MP3' : 'MP4';
+          // image de la vidéo, affichée dans la liste des téléchargements
+          job.thumb = (!stream && (await analyzePage(win, b.currentURI.spec, b).catch(() => ({})))?.thumb) || (await pageInfo(b)).image || '';
           return id;
         },
         async mediaThumb(tabId, url) {
@@ -1567,6 +1599,17 @@ this.kaon = class extends ExtensionAPI {
           if (action === 'stop') await captureStop(b);
           const st = capture.byBrowser.get(b);
           return { on: !!st?.on, bytes: st?.bytes || 0 };
+        },
+        // ---- icônes de la barre, au choix (réglages rapides) ----
+        async getToolbarItems() {
+          return TOOLBAR_CHOICES.map(([id, label]) => ({ id, label, on: CustomizableUI.getPlacementOfWidget(id)?.area === CustomizableUI.AREA_NAVBAR }));
+        },
+        async setToolbarItem(id, on) {
+          if (!TOOLBAR_CHOICES.some(([x]) => x === id)) return;
+          if (!on) return CustomizableUI.removeWidgetFromArea(id);
+          // remise à sa place habituelle : avant le panneau de réglages rapides
+          const qs = CustomizableUI.getPlacementOfWidget(QS)?.position;
+          CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, qs ?? undefined);
         },
         async getTor() {
           const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));

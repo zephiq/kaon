@@ -81,11 +81,21 @@ async function renderJobs() {
   const jobs = (await K.mediaInfo(tabId)).jobs;
   $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
-    const detail = j.state === 'error' ? j.error : j.state === 'running' ? [Math.round(j.pct) + ' %', j.speed, j.eta && 'reste ' + j.eta].filter(Boolean).join(' · ') : STATE[j.state];
-    const btn = (label, action, prim) => Object.assign(el('button', { className: prim ? 'prim' : '', textContent: label }), { onclick: () => K.mediaAction(j.id, action).then(renderJobs) });
-    return el('div', { className: 'job' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
-      el('div', { className: 'row2' }, el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail }),
-        el('span', {}, ...(live ? [btn('Annuler', 'cancel')] : j.state === 'done' ? [btn('Ouvrir', 'open', true), btn('Dossier', 'reveal')] : j.state === 'error' ? [btn('Réessayer', 'retry', true)] : []))),
+    // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
+    const step = j.total > 1 && j.state === 'running' ? `${Math.min(j.step || 1, j.total)}/${j.total}` : '';
+    const detail = j.state === 'error' ? j.error : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, j.eta && 'reste ' + j.eta].filter(Boolean).join(' · ') : STATE[j.state];
+    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => K.mediaAction(j.id, action).then(renderJobs); return b; };
+    const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+    const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+    const RETRY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+    const actions = live ? [icon(STOP, 'Annuler', 'cancel')] : j.state === 'done' ? [icon(PLAY, 'Lire la vidéo', 'open', true), icon(FOLDER, 'Afficher dans le dossier', 'reveal')] : j.state === 'error' ? [icon(RETRY, 'Réessayer', 'retry', true)] : [];
+    const pic = j.thumb ? el('img', { className: 'job-thumb', src: j.thumb, alt: '' }) : el('span', { className: 'job-thumb' });
+    return el('div', { className: 'job' },
+      el('div', { className: 'job-main' }, pic,
+        el('div', { className: 'job-info' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
+          el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail })),
+        el('span', { className: 'job-act' }, ...actions)),
       live ? el('div', { className: 'bar' }, Object.assign(el('i'), { style: `width:${j.pct || 0}%` })) : '');
   }) : [el('div', { className: 'mp-note', textContent: 'Aucun téléchargement.' })]));
 }

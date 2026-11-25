@@ -3,6 +3,8 @@
     "namespace": "kaon",
     "description": "Fonctions privilégiées de Kaon (interface, réglages rapides).",
     "functions": [
+      { "name": "getToolbarItems", "type": "function", "async": true, "parameters": [] },
+      { "name": "setToolbarItem", "type": "function", "async": true, "parameters": [{ "name": "id", "type": "string" }, { "name": "on", "type": "boolean" }] },
       { "name": "mediaRefresh", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
       { "name": "mediaCapture", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }, { "name": "action", "type": "string" }] },
       { "name": "getProxy", "type": "function", "async": true, "parameters": [] },
