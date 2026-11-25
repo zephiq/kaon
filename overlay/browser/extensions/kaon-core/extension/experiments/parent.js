@@ -4,6 +4,7 @@ Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa']); // pour lire la p
 // Partie privilégiée de Kaon : thème et boutons dans chaque fenêtre, réglages rapides.
 const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs');
 const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+const { ExtensionUtils } = ChromeUtils.importESModule('resource://gre/modules/ExtensionUtils.sys.mjs');
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs');
 // Firefox 153 : le service de recherche n'est plus dans Services.search
 const { SearchService } = ChromeUtils.importESModule('moz-src:///toolkit/components/search/SearchService.sys.mjs');
@@ -15,7 +16,7 @@ const PREFS = new Set([
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
-  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
@@ -163,7 +164,7 @@ function addShortcuts(win) {
 // arrêté quand plus aucune ne l'utilise. Ports aléatoires, accessibles uniquement en local.
 // Le trafic des fenêtres privées en mode Tor passe par Tor (résolution DNS comprise) ; si Tor n'est pas prêt, il est bloqué.
 const { Subprocess } = ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs');
-const { setTimeout, clearTimeout } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+const { setTimeout, clearTimeout, setInterval } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
 const { FileUtils } = ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs');
 const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs');
 const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
@@ -611,6 +612,67 @@ async function removeParts(j) {
   }
   j.parts = [];
 }
+// ---------- Capture en direct (comme l'ancien Kaon) ----------
+// Pour les lecteurs non détectés : pendant la capture, les morceaux que la page donne à son lecteur (MediaSource) sont
+// écrits piste par piste dans des fichiers temporaires, puis réunis par ffmpeg dans Téléchargements.
+const capture = { byBrowser: new WeakMap() };
+function registerCapture(rootURI) {
+  try {
+    ChromeUtils.registerWindowActor('KaonCapture', {
+      parent: { esModuleURI: rootURI + 'capture-parent.mjs' },
+      child: { esModuleURI: rootURI + 'capture-child.mjs', events: { DOMWindowCreated: {} } },
+      allFrames: true, // la vidéo est souvent dans un cadre intégré
+    });
+  } catch {} // déjà enregistré
+  ChromeUtils.importESModule(rootURI + 'capture-parent.mjs').KaonCapture.handler = (browser, name, data) => {
+    const st = capture.byBrowser.get(browser);
+    if (name === 'active') return !!st?.on;
+    if (name !== 'chunk' || !st?.on || !data?.bytes?.byteLength) return;
+    let t = st.tracks.get(data.id);
+    if (!t) st.tracks.set(data.id, (t = { file: PathUtils.join(PathUtils.tempDir, `kaon-capture-${st.stamp}-${data.id}.bin`), mime: data.mime, size: 0, queue: Promise.resolve() }));
+    if (data.mime && !t.mime) t.mime = data.mime;
+    t.size += data.bytes.byteLength; st.bytes += data.bytes.byteLength;
+    t.queue = t.queue.then(() => IOUtils.write(t.file, data.bytes, { mode: 'appendOrCreate' })).catch((e) => Cu.reportError(e));
+  };
+}
+function captureFrames(browser, name) {
+  for (const bc of browser.browsingContext?.getAllBrowsingContextsInSubtree() || []) {
+    try { bc.currentWindowGlobal?.getActor('KaonCapture').sendAsyncMessage(name); } catch {}
+  }
+}
+function captureStart(win, browser, title) {
+  if (capture.byBrowser.get(browser)?.on) return;
+  capture.byBrowser.set(browser, { on: true, tracks: new Map(), bytes: 0, title, stamp: Date.now(), priv: PrivateBrowsingUtils.isWindowPrivate(win), tor: !!win.__kaonTor });
+  captureFrames(browser, 'start');
+}
+async function captureStop(browser) {
+  const st = capture.byBrowser.get(browser);
+  if (!st?.on) return null;
+  st.on = false;
+  captureFrames(browser, 'stop');
+  capture.byBrowser.delete(browser);
+  const job = { id: media.nextId++, kind: 'Capture', title: st.title || 'Capture', state: 'running', pct: 0, speed: 'assemblage…', eta: '', file: '', error: '', priv: st.priv, tor: st.tor };
+  media.jobs.unshift(job);
+  const tracks = [...st.tracks.values()].filter((t) => t.size > 0);
+  try {
+    await Promise.all(tracks.map((t) => t.queue));
+    if (!tracks.length) throw new Error('rien n\'a été capturé : lancez la lecture de la vidéo pendant la capture');
+    await mediaReady(false);
+    const dir = await Downloads.getPreferredDownloadsDirectory();
+    const ext = tracks.every((t) => /webm/i.test(t.mime)) ? '.webm' : tracks.every((t) => /mp4/i.test(t.mime) || !t.mime) ? '.mp4' : '.mkv';
+    const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(job.title), [ext])) + ext);
+    const args = ['-hide_banner', '-nostats', ...tracks.flatMap((t) => ['-i', t.file]), ...tracks.flatMap((_, i) => ['-map', String(i)]), '-c', 'copy', '-y', out];
+    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
+    if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
+    Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
+  } catch (e) {
+    Object.assign(job, { state: 'error', speed: '', error: String(e.message || e).slice(0, 300) });
+  } finally {
+    for (const t of tracks.length ? tracks : st.tracks.values()) IOUtils.remove(t.file, { ignoreAbsent: true });
+  }
+  return job.id;
+}
 const thumbs = new Map();
 // Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
 // qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
@@ -932,9 +994,13 @@ function setupTorBox(win, tries = 0) {
 // Pages d'accueil de Firefox (about:home, about:privatebrowsing) remplacées par la page Kaon dès qu'elles s'affichent
 function kaonStartPage(win) {
   if (!win.gBrowser) return;
-  const swap = (browser) => browser.loadURI(Services.io.newURI(win.AboutNewTab.newTabURL), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY });
-  const FIREFOX_PAGES = /^about:(privatebrowsing|home|welcome)(#|\?|$)/;
-  for (const b of win.gBrowser.browsers) if (FIREFOX_PAGES.test(b.currentURI.spec)) swap(b);
+  // adresse de la page Kaon elle-même : au démarrage, Firefox ne sait pas encore que Kaon remplace sa page Nouvel onglet
+  const kaonPage = WebExtensionPolicy.getByID('kaon-core@kaon.local')?.getURL('newtab.html') || win.AboutNewTab.newTabURL;
+  const swap = (browser) => browser.loadURI(Services.io.newURI(kaonPage), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY });
+  const FIREFOX_PAGES = /^about:(privatebrowsing|home|welcome|newtab)(#|\?|$)/; // about:newtab : page Firefox affichée avant que Kaon soit prêt
+  const scan = () => { for (const b of win.gBrowser.browsers) if (FIREFOX_PAGES.test(b.currentURI.spec)) swap(b); };
+  scan();
+  for (const ms of [500, 1500, 4000]) win.setTimeout(scan, ms); // la première page peut se charger juste après le démarrage de Kaon
   win.gBrowser.addTabsProgressListener({
     onLocationChange(browser, progress, request, location) {
       if (progress.isTopLevel && FIREFOX_PAGES.test(location.spec)) win.setTimeout(() => swap(browser), 0);
@@ -1103,6 +1169,33 @@ function placePills(win) {
   d.documentElement.toggleAttribute('kaon-vtabs', vt);
 }
 
+// ---------- Couleur d'accent (comme l'ancien Kaon) : préférence kaon.accent, appliquée à toutes les fenêtres ----------
+function applyAccent(win) {
+  const c = /^#[0-9a-f]{6}$/i.test(Services.prefs.getStringPref('kaon.accent', '')) ? Services.prefs.getStringPref('kaon.accent') : '#8b7bff';
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const light = `rgb(${[r, g, b].map((v) => Math.round(v + (255 - v) * 0.35)).join(', ')})`; // teinte claire pour les états actifs
+  const root = win.document.documentElement;
+  root.style.setProperty('--k-accent', c);
+  root.style.setProperty('--k-accent2', light);
+}
+
+// ---------- Mise en veille des onglets inactifs (comme l'ancien Kaon) ----------
+// Toutes les minutes : un onglet non affiché depuis kaon.sleep.minutes est déchargé (sa page est rechargée au retour).
+// Jamais l'onglet affiché, un onglet épinglé, qui joue du son, en incrustation vidéo ou en écran partagé.
+function sleepTabs() {
+  if (!Services.prefs.getBoolPref('kaon.sleep.enabled', true)) return;
+  const limit = Date.now() - Math.max(1, Services.prefs.getIntPref('kaon.sleep.minutes', 30)) * 60000;
+  for (const w of Services.wm.getEnumerator('navigator:browser')) {
+    const g = Cu.waiveXrays(w).gBrowser;
+    if (!g) continue;
+    for (const t of g.tabs) {
+      if (t.selected || t.pinned || !t.linkedPanel || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy')) continue;
+      if ((t.lastAccessed || Date.now()) > limit) continue;
+      try { g.discardBrowser(t); } catch (e) { Cu.reportError(e); }
+    }
+  }
+}
+
 function paint(win) {
   const d = win.document, root = d.documentElement;
   const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
@@ -1114,6 +1207,12 @@ function setupWindow(win, css) {
   if (win.document.documentElement.getAttribute('windowtype') !== 'navigator:browser' || win.__kaon) return;
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
+  applyAccent(win);
+  // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
+  win.document.addEventListener('click', (e) => {
+    const x = e.target.closest?.('.popup-notification-closebutton');
+    if (x) x.closest('panel')?.hidePopup();
+  }, true);
   // les raccourcis de Firefox ne sont tous en place qu'après le démarrage complet de la fenêtre
   // chaque étape isolée : une erreur dans l'une n'empêche pas les autres
   (win.delayedStartupPromise || Promise.resolve()).then(() => {
@@ -1202,6 +1301,18 @@ this.kaon = class extends ExtensionAPI {
     pps.registerChannelFilter(torFilter, 0);
     Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
     Services.obs.addObserver(shieldObserver, 'http-on-stop-request');
+    // « Une extension, Kaon, a modifié la page… » : messages de Firefox sur Kaon lui-même, marqués comme déjà acceptés
+    (async () => {
+      const { ExtensionSettingsStore } = ChromeUtils.importESModule('resource://gre/modules/ExtensionSettingsStore.sys.mjs');
+      await ExtensionSettingsStore.initialize();
+      for (const type of ['newTabNotification', 'homepageNotification', 'tabHideNotification']) {
+        if (!ExtensionSettingsStore.getSetting(type, this.extension.id)?.value) await ExtensionSettingsStore.addSetting(this.extension.id, type, this.extension.id, true, () => false);
+      }
+    })().catch((e) => Cu.reportError(e));
+    // modules de la capture : adresse resource:// (seule acceptée pour du code privilégié) ; une erreur ici ne bloque pas Kaon
+    try { registerCapture('resource://builtin-addons/kaon-core/'); } catch (e) { Cu.reportError(e); }
+    Services.prefs.addObserver('kaon.accent', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); });
+    setInterval(sleepTabs, 60000);
     // position du bouton d'incrustation vidéo, déplacé par l'utilisateur dans une page (mémorisée pour toutes les vidéos)
     Services.ppmm.addMessageListener('Kaon:PipToggleOffset', ({ data }) => {
       if (Number.isFinite(data?.x) && Number.isFinite(data?.y)) Services.prefs.setStringPref('kaon.pip.toggleOffset', `${Math.round(data.x)},${Math.round(data.y)}`);
@@ -1273,7 +1384,38 @@ this.kaon = class extends ExtensionAPI {
           if (action === 'retry' && j.state === 'error') { j.state = 'queued'; j.error = ''; mediaPump(); } // reprend le fichier partiel
           if (action === 'open' && j.file) new FileUtils.File(j.file).launch();
           if (action === 'reveal' && j.file) new FileUtils.File(j.file).reveal();
-        },        async getTor() {
+        },        // ---- proxy (comme l'ancien Kaon) : aucun, celui du système, ou un proxy SOCKS5 / HTTP choisi (les fenêtres Tor passent toujours par Tor) ----
+        async getProxy() {
+          const type = Services.prefs.getIntPref('network.proxy.type', 5);
+          const socks = Services.prefs.getStringPref('network.proxy.socks', '');
+          return { mode: type === 1 ? 'manual' : type === 0 ? 'none' : 'system', kind: socks ? 'socks' : 'http',
+            host: socks || Services.prefs.getStringPref('network.proxy.http', ''),
+            port: socks ? Services.prefs.getIntPref('network.proxy.socks_port', 0) : Services.prefs.getIntPref('network.proxy.http_port', 0) };
+        },
+        async setProxy({ mode, kind, host, port }) {
+          const P = Services.prefs;
+          if (mode === 'none') return P.setIntPref('network.proxy.type', 0);
+          if (mode !== 'manual') return P.setIntPref('network.proxy.type', 5);
+          host = String(host || '').trim(); port = parseInt(port, 10);
+          if (!/^[a-z0-9.\-:\[\]]+$/i.test(host) || !(port > 0 && port < 65536)) throw new ExtensionUtils.ExtensionError('Adresse ou port du proxy invalide'); // message transmis au panneau
+          for (const k of ['socks', 'http', 'ssl']) { P.setStringPref(`network.proxy.${k}`, ''); P.setIntPref(`network.proxy.${k}_port`, 0); }
+          if (kind === 'socks') {
+            P.setStringPref('network.proxy.socks', host); P.setIntPref('network.proxy.socks_port', port);
+            P.setIntPref('network.proxy.socks_version', 5); P.setBoolPref('network.proxy.socks_remote_dns', true); // DNS par le proxy aussi
+          } else {
+            for (const k of ['http', 'ssl']) { P.setStringPref(`network.proxy.${k}`, host); P.setIntPref(`network.proxy.${k}_port`, port); }
+          }
+          P.setIntPref('network.proxy.type', 1);
+        },
+        // ---- capture en direct ----
+        async mediaCapture(tabId, action) {
+          const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
+          if (action === 'start') captureStart(win, b, tab.label);
+          if (action === 'stop') await captureStop(b);
+          const st = capture.byBrowser.get(b);
+          return { on: !!st?.on, bytes: st?.bytes || 0 };
+        },
+        async getTor() {
           const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
           return { private: !!win && PrivateBrowsingUtils.isWindowPrivate(win), on: !!win?.__kaonTor, state: tor.state, pct: tor.pct, message: tor.message };
         },        async getPrefs(names) {

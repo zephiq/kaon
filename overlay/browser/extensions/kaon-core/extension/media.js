@@ -95,3 +95,22 @@ async function renderJobs() {
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
   setInterval(async () => { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (n.items.length !== info.items.length) { info = n; renderStreams(); } renderJobs(); }, 1000);
 })();
+
+// Capture en direct : démarrer, suivre la taille capturée, arrêter et enregistrer
+(async () => {
+  while (tabId === undefined) await new Promise((r) => setTimeout(r, 50));
+  const btn = document.getElementById('rec');
+  const paintRec = (st) => {
+    btn.classList.toggle('on', st.on);
+    btn.textContent = st.on ? `■ Arrêter et enregistrer · ${size(st.bytes) || '0 Ko'}` : '● Démarrer la capture';
+  };
+  paintRec(await K.mediaCapture(tabId, 'status'));
+  btn.onclick = async () => {
+    const st = await K.mediaCapture(tabId, 'status');
+    btn.disabled = true;
+    paintRec(await K.mediaCapture(tabId, st.on ? 'stop' : 'start'));
+    btn.disabled = false;
+    renderJobs();
+  };
+  setInterval(async () => paintRec(await K.mediaCapture(tabId, 'status')), 1000);
+})();

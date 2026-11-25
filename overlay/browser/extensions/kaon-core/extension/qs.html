@@ -35,13 +35,25 @@
     </select></div>
 
   <h2>Interface</h2>
+  <div class="row"><div><b>Couleur d'accent</b></div><div id="accents" class="swatches"></div></div>
   <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
   <label class="row"><div><b>Onglets verticaux</b></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
   <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
   <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
   <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
+  <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs ; ils se rechargent quand vous y revenez</small></div><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
+  <div class="row"><div><b>Mettre en veille après</b></div><select id="sleepMin"><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 heure</option><option value="120">2 heures</option></select></div>
   <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
   <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
+
+  <h2>Proxy</h2>
+  <div class="row"><div><b>Connexion</b><small>Les fenêtres Tor passent toujours par Tor</small></div>
+    <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
+  <div id="pxManual" hidden>
+    <div class="row"><select id="pxKind"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
+      <input id="pxHost" class="txt" placeholder="adresse" spellcheck="false"><input id="pxPort" class="txt port" placeholder="port" inputmode="numeric"></div>
+    <div class="row"><small id="pxMsg"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
+  </div>
 
   <div class="links">
     <button data-run="passwords">Mots de passe</button>

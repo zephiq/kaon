@@ -48,3 +48,31 @@ for (const b of document.querySelectorAll('[data-run]')) {
     : t.state === 'error' ? `Tor indisponible : ${t.message}` : `${t.message || 'Connexion à Tor…'} ${t.pct ? t.pct + ' %' : ''}`;
   on.onchange = () => { K.run('torToggle'); window.close(); };
 })();
+// Couleur d'accent (couleurs de l'ancien Kaon), mise en veille, proxy
+const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
+(async () => {
+  const p = await K.getPrefs(['kaon.accent', 'kaon.sleep.minutes']);
+  const box = document.getElementById('accents');
+  const paintAccent = (c) => { document.documentElement.style.setProperty('--accent', c); for (const b of box.children) b.classList.toggle('on', b.dataset.c === c); };
+  for (const c of ACCENTS) {
+    const b = document.createElement('button');
+    b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c;
+    b.onclick = () => { K.setPref('kaon.accent', c); paintAccent(c); };
+    box.append(b);
+  }
+  paintAccent(p['kaon.accent'] || ACCENTS[0]);
+  const sm = document.getElementById('sleepMin');
+  sm.value = String(p['kaon.sleep.minutes'] || 30);
+  sm.onchange = () => K.setPref('kaon.sleep.minutes', +sm.value);
+  const px = await K.getProxy(), $ = (id) => document.getElementById(id);
+  $('pxMode').value = px.mode; $('pxKind').value = px.kind; $('pxHost').value = px.host; $('pxPort').value = px.port || '';
+  $('pxManual').hidden = px.mode !== 'manual';
+  $('pxMode').onchange = async () => {
+    $('pxManual').hidden = $('pxMode').value !== 'manual';
+    if ($('pxMode').value !== 'manual') { await K.setProxy({ mode: $('pxMode').value }); }
+  };
+  $('pxSave').onclick = async () => {
+    try { await K.setProxy({ mode: 'manual', kind: $('pxKind').value, host: $('pxHost').value, port: $('pxPort').value }); $('pxMsg').textContent = 'Proxy appliqué.'; }
+    catch (e) { $('pxMsg').textContent = e.message.replace(/^Error: /, ''); }
+  };
+})();

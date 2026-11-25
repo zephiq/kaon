@@ -16,3 +16,10 @@ input[type=checkbox]:checked { background: var(--accent); } input[type=checkbox]
 .links { margin-top: 12px; } .links button { font-size: 12px; }
 .danger { width: 100%; margin-top: 6px; background: rgba(248,113,113,.15); color: var(--red); } .danger:hover { background: rgba(248,113,113,.28); }
 .act.wide { width: 100%; margin-top: 6px; flex: none; }
+.swatches { display: flex; gap: 6px; }
+.sw-c { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.sw-c.on { border-color: var(--text); }
+.txt { height: 28px; border: 0; border-radius: 8px; background: var(--s3); padding: 0 8px; min-width: 0; flex: 1; }
+.txt.port { flex: none; width: 64px; }
+#pxManual .row { gap: 6px; }
+#pxMsg { color: var(--muted); flex: 1; }
