@@ -179,3 +179,11 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 :root:not([kaon-vtabs]) #sidebar-container, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }
 /* demandes d'autorisation (notifications, position…) : toujours une croix pour fermer sans choisir */
 .popup-notification-closebutton { display: flex !important; visibility: visible !important; }
+
+/* Bibliothèque (historique, téléchargements, favoris) aux couleurs de Kaon */
+#placesToolbox, #placesToolbar { background: var(--k-bg) !important; color: var(--k-text) !important; border: 0 !important; }
+#placesView, #placesList, #placeContent, #downloadsListBox, #placesView > splitter { background: var(--k-bg) !important; color: var(--k-text) !important; border: 0 !important; }
+#placesList { background: var(--k-s1) !important; }
+#placesList treechildren::-moz-tree-row(selected), #downloadsListBox richlistitem[selected] { background: var(--k-s3) !important; }
+#searchFilter { background: var(--k-s1) !important; border: 1px solid var(--k-line) !important; border-radius: 9px !important; color: var(--k-text) !important; }
+:root[windowtype="Places:Organizer"] { background: var(--k-bg) !important; }
