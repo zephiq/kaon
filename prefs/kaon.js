@@ -131,3 +131,4 @@ pref("kaon.accent", "#8b7bff");        // couleur d'accent de l'interface (régl
 pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
+pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)

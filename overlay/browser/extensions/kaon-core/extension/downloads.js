@@ -1,0 +1,40 @@
+'use strict';
+// Page des téléchargements de vidéos : toutes les vidéos téléchargées par Kaon, avec image, progression et actions.
+const K = browser.kaon;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== '')); return e; };
+const STATE = { queued: 'En attente', preparing: 'Préparation…', running: 'Téléchargement', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
+const SVG = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+  retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
+};
+const btn = (kind, title, action, id, prim) => { const b = el('button', { className: 'ib' + (prim ? ' prim' : ''), title }); b.innerHTML = SVG[kind]; b.onclick = () => K.mediaAction(id, action).then(render); return b; };
+
+async function render() {
+  const jobs = await K.mediaJobs();
+  const list = document.getElementById('list');
+  if (!jobs.length) return list.replaceChildren(el('div', { className: 'empty', textContent: 'Aucun téléchargement de vidéo pour le moment. Ouvrez une page avec une vidéo et utilisez le bouton de téléchargement de la barre d\'adresse.' }));
+  list.replaceChildren(...jobs.map((j) => {
+    const live = ['running', 'preparing', 'queued'].includes(j.state);
+    const final = j.state === 'running' && j.pct >= 100; // étape finale : assemblage des pistes
+    const step = j.total > 1 && j.state === 'running' && !final ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
+    const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
+    const detail = j.state === 'error' ? j.error : final ? 'Assemblage final (priorité basse, votre PC reste utilisable)…'
+      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
+    const actions = live ? [btn('stop', 'Annuler', 'cancel', j.id)] : j.state === 'done' ? [btn('play', 'Lire la vidéo', 'open', j.id, true), btn('folder', 'Afficher dans le dossier', 'reveal', j.id)] : j.state === 'error' ? [btn('retry', 'Réessayer', 'retry', j.id, true)] : [];
+    const bar = live ? el('div', { className: 'bar' + (final || j.state !== 'running' ? ' busy' : '') }, Object.assign(el('i'), { style: `width:${j.pct || 0}%` })) : '';
+    return el('div', { className: 'card' },
+      j.thumb ? el('img', { className: 'thumb', src: j.thumb, alt: '' }) : el('div', { className: 'thumb' }),
+      el('div', { className: 'info' }, el('div', { className: 'title', title: j.title }, el('span', { className: 'badge', textContent: j.kind }), j.title),
+        el('div', { className: 'status' + (j.state === 'done' ? ' ok' : j.state === 'error' ? ' err' : ''), textContent: (j.tor ? 'Tor · ' : '') + detail }), bar),
+      el('div', { className: 'act' }, ...actions));
+  }));
+}
+document.getElementById('folder').onclick = () => K.mediaAction(0, 'folder');
+document.getElementById('clear').onclick = () => K.mediaAction(0, 'clear').then(render);
+render();
+setInterval(render, 1000);
+
+// couleur d'accent de Kaon
+K.getPrefs(['kaon.accent']).then((p) => { if (/^#[0-9a-f]{6}$/i.test(p['kaon.accent'] || '')) document.documentElement.style.setProperty('--accent', p['kaon.accent']); });
