@@ -35,5 +35,8 @@ h4 { margin: 12px 4px 6px; font-size: 11.5px; font-weight: 600; text-transform: 
 details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: pointer; color: var(--muted); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 4px; }
 .redetect { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--s2); color: var(--text); cursor: pointer; font-size: 15px; }
 .redetect:hover { background: var(--s3); }
-.redetect.spin { animation: kspin 1s linear infinite; }
+.redetect { display: grid; place-items: center; padding: 0; }
+.redetect svg { width: 15px; height: 15px; }
+/* seule l'icône tourne, sur son centre ; le bouton reste fixe */
+.redetect.spin svg { animation: kspin .9s linear infinite; transform-origin: 50% 50%; }
 @keyframes kspin { to { transform: rotate(360deg); } }
