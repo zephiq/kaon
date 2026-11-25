@@ -540,15 +540,19 @@ async function mediaRun(j) {
     }
 
     const args = ['--newline', '--progress', '--no-playlist', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
-      '--cookies', cookies, '-f', j.lang ? (j.preset === 'audio' ? `ba[language^=${j.lang}]/ba` : `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+ba[language^=${j.lang}]/bv*+ba/b`) // piste audio de la langue choisie
+      '--cookies', cookies, '-f', j.stream && j.preset !== 'audio'
+        // flux (HLS/DASH) : toutes les pistes de son (VF, VO…) dans le même fichier, le lecteur laisse choisir la langue
+        ? `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+mergeall[vcodec=none]/bv*+mergeall[vcodec=none]/b`
         : PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
+      ...(j.stream && j.preset !== 'audio' ? ['--audio-multistreams'] : []),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
       '--continue', '--retries', '10', '--fragment-retries', '10', // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
       // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
       '-o', PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm', '.mp4.part'])).replace(/%/g, '%%') + '.%(ext)s')];
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
-    if (j.subs) args.push('--sub-langs', j.stream ? 'all' : 'fr.*,en.*', '--embed-subs'); // flux : tous les sous-titres annoncés // sous-titres incrustés, aucun fichier .vtt laissé à côté
+    // tous les sous-titres disponibles, intégrés à la vidéo (pas de fichier à côté ; jamais le fil de discussion en direct)
+    if (j.preset !== 'audio') args.push('--sub-langs', 'all,-live_chat', '--embed-subs'); // sous-titres incrustés, aucun fichier .vtt laissé à côté
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     for (const [k, v] of Object.entries(j.headers || {})) if (v) args.push('--add-header', `${k}:${v}`);

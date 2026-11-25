@@ -33,11 +33,10 @@ function renderPage() {
   if (a.error || !a.heights) return box.replaceChildren(el('div', { className: 'mp-note', textContent: 'Site non reconnu. Lancez la lecture : la vidéo apparaîtra dans les flux repérés.' }));
   // qualités connues ; sinon (fichier vidéo simple) la meilleure disponible
   const sel = options([...(a.heights.length ? a.heights.map((h) => [String(h), h + 'p']) : [['best', 'Meilleure qualité']]), ['audio', 'Audio MP3']]);
-  const subs = a.subs ? el('input', { type: 'checkbox' }) : null;
   box.replaceChildren(row({ thumb: (!a.generic && a.thumb) || info.image || a.thumb, badge: a.generic ? 'PAGE' : (a.site || 'SITE').slice(0, 10).toUpperCase(), name: 'Image + son',
     sub: [a.heights.length ? `jusqu'à ${a.heights[0]}p` : '', a.uploader ? 'par ' + a.uploader : '', a.via ? 'via ' + a.via : ''].filter(Boolean).join(' · '), select: sel,
-    onGo: (preset) => K.mediaDownload(tabId, { preset, subs: !!subs?.checked, title: !a.generic && a.title ? [a.uploader, a.title].filter(Boolean).join(' - ') : info.name || '' }).then(renderJobs) }),
-  subs ? el('label', { className: 'mp-subs' }, subs, 'Inclure les sous-titres (français, anglais)') : '');
+    onGo: (preset) => K.mediaDownload(tabId, { preset, title: !a.generic && a.title ? [a.uploader, a.title].filter(Boolean).join(' - ') : info.name || '' }).then(renderJobs) }),
+  a.subs ? el('div', { className: 'mp-note', textContent: 'Sous-titres disponibles : ils sont inclus dans la vidéo.' }) : '');
 }
 
 // Une image sans son + un son de même durée = une vidéo complète ; les qualités d'une même vidéo sur une seule ligne
@@ -70,17 +69,11 @@ function renderStreams() {
     const langs = (m.audios || []).map((a) => a.name || a.lang), stl = (m.subs || []).map((a) => a.name || a.lang);
     const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : '',
       langs.length ? 'Audio : ' + langs.join(', ') : '', stl.length ? `Sous-titres : ${stl.length > 3 ? stl.length : stl.join(', ')}` : ''].filter(Boolean).join(' · ');
-    const langSel = (m.audios || []).length > 1 ? options(m.audios.map((a) => [a.lang, a.name || a.lang])) : null;
-    if (langSel) langSel.title = 'Langue audio';
-    const subsBox = (m.subs || []).length ? el('input', { type: 'checkbox' }) : null;
     const r = row({ thumb: (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
       const s = stream || v === 'audio' || v === 'best' ? m : g.list[+v] || m;
-      K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '', lang: langSel?.value || '', subs: !!subsBox?.checked }).then(renderJobs);
+      K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs); // toutes les langues et tous les sous-titres inclus
     } });
-    if (langSel) r.insertBefore(langSel, r.lastChild);
-    if (!subsBox) return r;
-    const wrap = el('div', {}, r, el('label', { className: 'mp-subs' }, subsBox, `Inclure les sous-titres (${stl.join(', ')})`));
-    return wrap;
+    return r;
   }));
 }
 
