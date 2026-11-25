@@ -22,10 +22,12 @@ function row({ thumb, icon = '🎞', badge, name, sub, select, onGo }) {
 const options = (list) => { const s = el('select'); for (const [v, l] of list) s.add(new Option(l, v)); return s; };
 
 function renderPage() {
-  const a = analysis, title = a?.title || info.title || host(info.url);
+  // nom : celui du site de vidéos s'il est reconnu, sinon le titre nettoyé de la page (« Voir … en streaming — Site » → titre)
+  const a = analysis, title = (a && !a.generic && a.title) || info.name || info.title || host(info.url);
   $('htitle').textContent = title;
   $('hsub').textContent = [a?.uploader && 'par ' + a.uploader, host(info.url), dur(a?.duration)].filter(Boolean).join(' · ');
-  if (a?.thumb) { $('hthumb').src = a.thumb; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; }
+  const pic = (a && !a.generic && a.thumb) || info.image || a?.thumb;
+  if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; }
   const box = $('page');
   if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: '⟳ Analyse de la vidéo en cours…' }));
   if (a.error || !a.heights) return box.replaceChildren(el('div', { className: 'mp-note', textContent: 'Site non reconnu. Lancez la lecture : la vidéo apparaîtra dans les flux repérés.' }));
@@ -34,7 +36,7 @@ function renderPage() {
   const subs = a.subs ? el('input', { type: 'checkbox' }) : null;
   box.replaceChildren(row({ thumb: a.thumb, badge: a.generic ? 'PAGE' : (a.site || 'SITE').slice(0, 10).toUpperCase(), name: 'Image + son',
     sub: [a.heights.length ? `jusqu'à ${a.heights[0]}p` : '', a.uploader ? 'par ' + a.uploader : ''].filter(Boolean).join(' · '), select: sel,
-    onGo: (preset) => K.mediaDownload(tabId, { preset, subs: !!subs?.checked, title: [a.uploader, a.title].filter(Boolean).join(' - ') }).then(renderJobs) }),
+    onGo: (preset) => K.mediaDownload(tabId, { preset, subs: !!subs?.checked, title: !a.generic && a.title ? [a.uploader, a.title].filter(Boolean).join(' - ') : info.name || '' }).then(renderJobs) }),
   subs ? el('label', { className: 'mp-subs' }, subs, 'Inclure les sous-titres (français, anglais)') : '');
 }
 
@@ -59,11 +61,12 @@ function renderStreams() {
     const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Son seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
     const stream = m.type === 'HLS' || m.type === 'DASH';
     const sizeOf = (s) => (s.size || 0) + (pair?.size || 0);
-    const sel = stream ? options([['best', 'Meilleure qualité'], ['2160', '4K max'], ['1440', '1440p max'], ['1080', '1080p max'], ['720', '720p max'], ['480', '480p max'], ['360', '360p max'], ['audio', 'Audio MP3']])
+    const sel = stream && m.heights?.length ? options([...m.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']]) // qualités lues dans la liste HLS
+      : stream ? options([['best', 'Meilleure qualité'], ['2160', '4K max'], ['1440', '1440p max'], ['1080', '1080p max'], ['720', '720p max'], ['480', '480p max'], ['360', '360p max'], ['audio', 'Audio MP3']])
       : content === 'Son seul' ? options([['best', 'Original'], ['audio', 'MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
     const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : ''].filter(Boolean).join(' · ');
-    return row({ thumb: analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
+    return row({ thumb: (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
       const s = stream || v === 'audio' || v === 'best' ? m : g.list[+v] || m;
       K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs);
     } });
@@ -93,7 +96,7 @@ async function renderJobs() {
   renderPage(); renderStreams(); renderJobs();
   K.mediaThumb(tabId).then((a) => { analysis = a; renderPage(); renderStreams(); });
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
-  setInterval(async () => { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (n.items.length !== info.items.length) { info = n; renderStreams(); } renderJobs(); }, 1000);
+  setInterval(async () => { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); } renderJobs(); }, 1000);
 })();
 
 // Capture en direct : démarrer, suivre la taille capturée, arrêter et enregistrer
