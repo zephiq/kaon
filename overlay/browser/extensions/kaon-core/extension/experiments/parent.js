@@ -1202,6 +1202,10 @@ this.kaon = class extends ExtensionAPI {
     pps.registerChannelFilter(torFilter, 0);
     Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
     Services.obs.addObserver(shieldObserver, 'http-on-stop-request');
+    // position du bouton d'incrustation vidéo, déplacé par l'utilisateur dans une page (mémorisée pour toutes les vidéos)
+    Services.ppmm.addMessageListener('Kaon:PipToggleOffset', ({ data }) => {
+      if (Number.isFinite(data?.x) && Number.isFinite(data?.y)) Services.prefs.setStringPref('kaon.pip.toggleOffset', `${Math.round(data.x)},${Math.round(data.y)}`);
+    });
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
     Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
