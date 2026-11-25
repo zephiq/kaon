@@ -84,7 +84,8 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 pref("messaging-system.askForFeedback", false);
-pref("browser.messaging-system.whatsNewPanel.enabled", false);pref("sidebar.main.tools", "history,bookmarks"); // barre latérale : outils utiles seulement (pas de chatbot)
+pref("browser.messaging-system.whatsNewPanel.enabled", false);
+pref("sidebar.main.tools", "history,bookmarks"); // barre latérale : outils utiles seulement (pas de chatbot)
 pref("browser.ml.linkPreview.enabled", false);
 pref("browser.ml.enable", false);
 pref("browser.tabs.groups.smart.userEnabled", false);
@@ -111,11 +112,13 @@ pref("browser.startup.upgradeDialog.enabled", false);
 pref("startup.homepage_welcome_url", "");
 pref("startup.homepage_welcome_url.additional", "");
 pref("browser.startup.homepage_override.mstone", "ignore"); // pas de page « Quoi de neuf »
-pref("app.update.auto", false);pref("browser.preferences.experimental", false);           // pas de Firefox Labs
+pref("app.update.auto", false);
+pref("browser.preferences.experimental", false);           // pas de Firefox Labs
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.settings-redesign.promo.dismissed", true);
 pref("extensions.getAddons.showPane", false);              // pas de page « Recommandations » dans les extensions
-pref("browser.backup.preferences.ui.enabled", true);pref("extensions.ui.lastCategory", "addons://list/extension"); // la page Extensions s'ouvre sur la liste installée
+pref("browser.backup.preferences.ui.enabled", true);
+pref("extensions.ui.lastCategory", "addons://list/extension"); // la page Extensions s'ouvre sur la liste installée
 
 // --- Fenêtres privées avec Tor (options d'anonymat, réglables dans les réglages rapides) ---
 pref("kaon.tor.utc", true);       // fuseau horaire UTC, comme tous les utilisateurs de Tor
@@ -127,3 +130,4 @@ pref("kaon.pip.toggleOffset", "0,0");    // position du bouton d'incrustation vi
 pref("kaon.accent", "#8b7bff");        // couleur d'accent de l'interface (réglages rapides)
 pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
+pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
