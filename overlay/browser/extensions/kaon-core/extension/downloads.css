@@ -19,7 +19,7 @@ main { max-width: 980px; margin: 0 auto; padding: 12px 24px 48px; display: flex;
 .bar.busy i { width: 35% !important; animation: slide 1.2s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .act { display: flex; gap: 6px; flex: none; }
-.ib { width: 38px; height: 38px; border: 0; border-radius: 10px; background: var(--s2); color: var(--text); cursor: pointer; display: grid; place-items: center; }
+.ib { width: 38px; height: 38px; border: 0; border-radius: 10px; background: var(--s2); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; }
 .ib svg { width: 17px; height: 17px; }
 .ib:hover { background: var(--s3); }
 .ib.prim { background: var(--accent); color: #fff; }

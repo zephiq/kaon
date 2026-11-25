@@ -1,4 +1,4 @@
-/* Panneau du téléchargeur, mise en page de l'ancien Kaon */
+﻿/* Panneau du téléchargeur, mise en page de l'ancien Kaon */
 body { width: 440px; }
 .mp-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .mp-head > div { flex: 1; min-width: 0; }
@@ -13,7 +13,7 @@ h4 { margin: 12px 4px 6px; font-size: 11.5px; font-weight: 600; text-transform: 
 .mp-info b { font-weight: 500; font-size: 12.5px; } .mp-info small { color: var(--muted); font-size: 11.5px; }
 .badge { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px; border-radius: 4px; background: rgba(139,123,255,.2); color: #b4a9ff; margin-right: 4px; vertical-align: 1px; }
 .mp-row select { height: 28px; font-size: 12px; max-width: 128px; }
-.go { width: 30px; height: 28px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; display: grid; place-items: center; flex: none; }
+.go { width: 30px; height: 28px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; display: grid; place-items: center; flex: none; padding: 0; }
 .go:hover { filter: brightness(1.1); }
 .go svg { width: 16px; height: 16px; }
 .mp-subs { display: flex; align-items: center; gap: 6px; margin: -2px 10px 6px; font-size: 12px; color: var(--muted); }
