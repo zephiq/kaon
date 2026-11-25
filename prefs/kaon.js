@@ -132,3 +132,11 @@ pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
+pref("kaon.version", "1.0.0");   // version de Kaon (comparée au fichier de mises à jour)
+pref("kaon.update.url", "");      // adresse du fichier de version (https), vide = pas de vérification
+// Pas de résolution DNS ni de connexion anticipées : en fenêtre Tor, elles sortiraient hors de Tor (comme le Tor Browser)
+pref("network.dns.disablePrefetch", true);
+pref("network.dns.disablePrefetchFromHTTPS", true);
+pref("network.prefetch-next", false);
+pref("network.predictor.enabled", false);
+pref("network.http.speculative-parallel-limit", 0);

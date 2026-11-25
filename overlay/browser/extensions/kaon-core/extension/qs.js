@@ -103,3 +103,35 @@ const TB_ICONS = {
   };
   paintItems();
 })();
+
+// Mises à jour et import de l'ancien Kaon
+(async () => {
+  const msg = document.getElementById('updMsg'), b = document.getElementById('updBtn');
+  msg.textContent = 'Version ' + ((await K.getPrefs(['kaon.version']))['kaon.version'] || '1.0.0');
+  b.onclick = async () => {
+    if (b.dataset.install) { b.disabled = true; msg.textContent = 'Téléchargement de la mise à jour…'; return K.installUpdate().catch((e) => { msg.textContent = e.message; b.disabled = false; }); }
+    b.disabled = true; msg.textContent = 'Recherche…';
+    try {
+      const u = await K.checkUpdate();
+      msg.textContent = u.state === 'available' ? `Kaon ${u.version} est disponible` : u.state === 'nourl' ? `Version ${u.version} · aucune source de mises à jour configurée` : u.state === 'portable' ? `Version ${u.version} · version portable : remplacez le dossier pour la mettre à jour` : `Version ${u.version} · Kaon est à jour`;
+      if (u.state === 'available') { b.textContent = 'Installer'; b.dataset.install = '1'; }
+    } catch (e) { msg.textContent = e.message; }
+    b.disabled = false;
+  };
+})();
+document.getElementById('impBtn').onclick = async (ev) => {
+  const b = ev.currentTarget, msg = document.getElementById('impMsg');
+  b.disabled = true; msg.textContent = 'Import en cours…';
+  try {
+    const r = await K.importOld();
+    if (!r.found) msg.textContent = 'Ancien Kaon introuvable sur ce PC.';
+    else {
+      const s = await browser.storage.local.get(['ntpPins', 'apps']);
+      const merge = (old, add) => { const a = Array.isArray(old) ? old : []; for (const p of add) if (!a.some((x) => x.url === p.url)) a.push(p); return a; };
+      const pins = merge(s.ntpPins, r.pins), apps = r.apps.length && Array.isArray(s.apps) ? merge(s.apps, r.apps) : s.apps; // liste par défaut gardée si jamais personnalisée
+      await browser.storage.local.set(apps ? { ntpPins: pins, apps } : { ntpPins: pins });
+      msg.textContent = `Importé : ${r.history} pages d'historique, ${r.bookmarks} favoris, ${r.pins.length} raccourcis, ${r.settings} réglages.`;
+    }
+  } catch (e) { msg.textContent = 'Échec : ' + e.message; }
+  b.disabled = false;
+};
