@@ -4,7 +4,7 @@ const K = browser.kaon;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== '')); return e; };
 const STATE = { queued: 'En attente', preparing: 'Préparation…', running: 'Téléchargement', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
 const SVG = {
-  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
   retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
@@ -13,6 +13,7 @@ const btn = (kind, title, action, id, prim) => { const b = el('button', { classN
 
 async function render() {
   const jobs = await K.mediaJobs();
+  const key = JSON.stringify(jobs); if (key === render.key) return; render.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
   const list = document.getElementById('list');
   if (!jobs.length) return list.replaceChildren(el('div', { className: 'empty', textContent: 'Aucun téléchargement de vidéo pour le moment. Ouvrez une page avec une vidéo et utilisez le bouton de téléchargement de la barre d\'adresse.' }));
   list.replaceChildren(...jobs.map((j) => {

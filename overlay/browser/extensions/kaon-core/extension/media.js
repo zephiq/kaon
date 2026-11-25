@@ -79,6 +79,7 @@ function renderStreams() {
 
 async function renderJobs() {
   const jobs = (await K.mediaInfo(tabId)).jobs;
+  const key = JSON.stringify(jobs); if (key === renderJobs.key) return; renderJobs.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
   $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
@@ -87,7 +88,7 @@ async function renderJobs() {
     const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final (priorité basse)…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
     const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => K.mediaAction(j.id, action).then(renderJobs); return b; };
-    const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+    const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';
     const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
     const STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
     const RETRY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
@@ -136,6 +137,7 @@ async function renderJobs() {
 // « Autres éléments détectés » : tout ce qui a été écarté, replié en bas du panneau (téléchargeable quand même)
 function renderOthers() {
   const list = info.others || [];
+  const key = JSON.stringify(list); if (key === renderOthers.key) return; renderOthers.key = key;
   document.getElementById('othersBox').hidden = !list.length;
   document.getElementById('othersTitle').textContent = `Autres éléments détectés (${list.length})`;
   document.getElementById('others').replaceChildren(...list.map((s) => row({ badge: s.type, name: s.url.split('?')[0].split('/').slice(-2).join('/'), sub: size(s.size),
