@@ -45,7 +45,7 @@ const ACTIONS = {
   'kaon-split': (win) => (win.gBrowser.selectedTab.splitview ? win.BrowserCommands.separateTabSplitView() : win.BrowserCommands.addTabSplitView()),
   'kaon-vtabs': () => Services.prefs.setBoolPref('sidebar.verticalTabs', !Services.prefs.getBoolPref('sidebar.verticalTabs', false)),
   'kaon-ontop': (win) => { const on = !win.document.documentElement.hasAttribute('kaon-ontop'); win.document.documentElement.toggleAttribute('kaon-ontop', on); topmost(win, on); paint(win); },
-  'kaon-compact': (win) => { win.document.documentElement.toggleAttribute('kaon-compact'); paint(win); },
+  'kaon-compact': (win) => toggleCompact(win),
   'kaon-zone': (win) => selectZone(win),
   'kaon-shield': (win) => openShield(win),
   'kaon-tor': (win) => setTor(win, !win.__kaonTor),
@@ -55,7 +55,7 @@ const LABELS = {
 };
 const TIPS = {
   'kaon-split': 'Écran partagé : afficher deux onglets côte à côte (Ctrl+Maj+S)', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
-  'kaon-ontop': 'Garder cette fenêtre au premier plan (Ctrl+Maj+P)', 'kaon-compact': 'Mode compact : cacher les barres, survolez le haut pour les voir (Ctrl+Maj+K)',
+  'kaon-ontop': 'Garder cette fenêtre au premier plan (Ctrl+Maj+P)', 'kaon-compact': 'Mode compact : seule une fine bande reste en haut (Ctrl+Maj+K)',
   'kaon-zone': 'Détacher une zone de la page dans une mini-fenêtre qui reste au premier plan',
 };
 
@@ -537,6 +537,7 @@ async function mediaRun(j) {
       j.state = 'running'; j.speed = 'téléchargement et assemblage…';
       const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), stderr: 'stdout',
         arguments: ['-hide_banner', '-nostats', ...hdr(j.video), '-i', j.video.url, ...hdr(j.audio), '-i', j.audio.url, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
+      lowPriority(proc);
       let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
       const { exitCode } = await proc.wait();
       if (j.state === 'cancelled') return;
@@ -559,7 +560,8 @@ async function mediaRun(j) {
       ...(j.stream && j.preset !== 'audio' ? ['--audio-multistreams'] : []),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
-      '--continue', '--retries', '10', '--fragment-retries', '10', // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
+      '--continue', '--retries', '10', '--fragment-retries', '10',
+      '--postprocessor-args', 'ffmpeg:-threads 2', // assemblage : 2 cœurs au plus, le reste du PC reste libre // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
       // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
       '-o', (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm'])).replace(/%/g, '%%') + '.%(ext)s'];
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
@@ -572,6 +574,7 @@ async function mediaRun(j) {
     args.push(j.url);
     j.state = 'running';
     const proc = j.proc = await Subprocess.call({ command: YTDLP(), arguments: args, stderr: 'stdout', environment: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, environmentAppend: true });
+    lowPriority(proc);
     let buf = '', last = '';
     for (;;) {
       const chunk = await proc.stdout.readString().catch(() => '');
@@ -589,7 +592,7 @@ async function mediaRun(j) {
         }
         const p = /\[download\]\s+([\d.]+)%(?:.*?at\s+(\S+))?(?:.*?ETA\s+(\S+))?/.exec(l);
         if (p) { j.pct = +p[1]; j.speed = p[2] || ''; j.eta = p[3] || ''; }
-        else if (/^\[(Merger|ExtractAudio|FixupM3u8|VideoConvertor)/.test(l)) j.state = 'running', j.speed = 'assemblage…';
+        else if (/^\[(Merger|ExtractAudio|FixupM3u8|VideoConvertor|EmbedSubtitle|Metadata)/.test(l)) { j.state = 'running'; j.pct = 100; j.speed = 'assemblage…'; }
         if (l.startsWith('KAONFILE:')) j.file = l.slice(9).trim();
         const dest = /^\[download\] Destination: (.+)$/.exec(l) || /^\[Merger\] Merging formats into "(.+)"$/.exec(l);
         if (dest) (j.parts ??= []).push(dest[1].trim());
@@ -610,6 +613,22 @@ async function mediaRun(j) {
     if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     mediaPump();
   }
+}
+// Priorité basse (Windows « inactive ») pour yt-dlp et ffmpeg : le PC sert d'abord vos autres programmes.
+// Héritée par les programmes qu'ils lancent (l'assemblage par ffmpeg compris).
+let setPrio = null;
+function lowPriority(proc) {
+  try {
+    if (!setPrio) {
+      const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
+      const k32 = ctypes.open('kernel32.dll');
+      const open = k32.declare('OpenProcess', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.uint32_t, ctypes.int32_t, ctypes.uint32_t);
+      const prio = k32.declare('SetPriorityClass', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
+      const close = k32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t);
+      setPrio = (pid) => { const h = open(0x0200 | 0x1000, 0, pid); if (!h.isNull()) { prio(h, 0x40 /* IDLE_PRIORITY_CLASS */); close(h); } };
+    }
+    setPrio(proc.pid);
+  } catch (e) { Cu.reportError(e); }
 }
 // yt-dlp.exe lance un second processus qui continuerait seul : on arrête tout l'arbre (taskkill /T)
 async function killTree(proc) {
@@ -692,6 +711,7 @@ async function captureStop(browser) {
     const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(job.title), [ext])) + ext);
     const args = ['-hide_banner', '-nostats', ...tracks.flatMap((t) => ['-i', t.file]), ...tracks.flatMap((_, i) => ['-map', String(i)]), '-c', 'copy', '-y', out];
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    lowPriority(proc);
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
     Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
@@ -1357,9 +1377,37 @@ function sleepTabs() {
   }
 }
 
+// ---------- Mode compact (comme l'ancien Kaon) ----------
+// Toutes les barres disparaissent ; une fine bande en haut (qui sert à déplacer la fenêtre) garde 4 boutons :
+// quitter le mode compact, toujours au premier plan, détacher une zone, fermer la fenêtre.
+function toggleCompact(win) {
+  const d = win.document, root = d.documentElement, on = !root.hasAttribute('kaon-compact');
+  if (on && !d.getElementById('kaon-compactbar')) {
+    const bar = d.createXULElement('hbox');
+    bar.id = 'kaon-compactbar';
+    bar.style.setProperty('-moz-window-dragging', 'drag'); // la bande déplace la fenêtre (posé en style direct)
+    const sp = d.createXULElement('spacer'); sp.setAttribute('flex', '1');
+    bar.append(sp);
+    for (const [id, tip, fn] of [
+      ['kaon-cb-exit', 'Quitter le mode compact (Ctrl+Maj+K)', () => toggleCompact(win)],
+      ['kaon-cb-top', 'Toujours au premier plan (Ctrl+Maj+P)', () => ACTIONS['kaon-ontop'](win)],
+      ['kaon-cb-zone', 'Détacher une zone', () => selectZone(win)],
+      ['kaon-cb-close', 'Fermer la fenêtre', () => win.BrowserCommands?.tryToCloseWindow ? win.BrowserCommands.tryToCloseWindow() : win.close()],
+    ]) {
+      const b = d.createXULElement('toolbarbutton');
+      b.id = id; b.className = 'kaon-cb'; b.setAttribute('tooltiptext', tip);
+      b.addEventListener('command', fn);
+      bar.append(b);
+    }
+    d.getElementById('navigator-toolbox').before(bar);
+  }
+  root.toggleAttribute('kaon-compact', on);
+  paint(win);
+}
+
 function paint(win) {
   const d = win.document, root = d.documentElement;
-  const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact') };
+  const state = { 'kaon-vtabs': Services.prefs.getBoolPref('sidebar.verticalTabs', false), 'kaon-ontop': root.hasAttribute('kaon-ontop'), 'kaon-compact': root.hasAttribute('kaon-compact'), 'kaon-cb-top': root.hasAttribute('kaon-ontop') };
   for (const [id, on] of Object.entries(state)) d.getElementById(id)?.toggleAttribute('checked', on);
 }
 
@@ -1369,6 +1417,7 @@ function setupWindow(win, css) {
   win.__kaon = true;
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   applyAccent(win);
+  win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
   // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
   win.document.addEventListener('click', (e) => {
     const x = e.target.closest?.('.popup-notification-closebutton');
@@ -1474,6 +1523,8 @@ this.kaon = class extends ExtensionAPI {
     })().catch((e) => Cu.reportError(e));
     // modules de la capture : adresse resource:// (seule acceptée pour du code privilégié) ; une erreur ici ne bloque pas Kaon
     try { registerCapture('resource://builtin-addons/kaon-core/'); } catch (e) { Cu.reportError(e); }
+    const extBtn = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false)); };
+    Services.prefs.addObserver('kaon.ui.extensionsButton', extBtn);
     Services.prefs.addObserver('kaon.accent', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); });
     setInterval(sleepTabs, 60000);
     // position du bouton d'incrustation vidéo, déplacé par l'utilisateur dans une page (mémorisée pour toutes les vidéos)
@@ -1607,6 +1658,10 @@ this.kaon = class extends ExtensionAPI {
           }
           P.setIntPref('network.proxy.type', 1);
         },
+        // ---- page des téléchargements de vidéos : ceux de la même sorte de fenêtre (privée ou non) ----
+        async mediaJobs() {
+          return media.jobs.filter((j) => !!j.priv === !!context.incognito).map(mediaPublic);
+        },
         // ---- relancer la détection (bouton ⟳ du panneau) : nouvelle analyse, nom, qualités et aperçus recalculés ----
         async mediaRefresh(tabId) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, url = b.currentURI.spec;
@@ -1625,10 +1680,12 @@ this.kaon = class extends ExtensionAPI {
         },
         // ---- icônes de la barre, au choix (réglages rapides) ----
         async getToolbarItems() {
-          return TOOLBAR_CHOICES.map(([id, label]) => ({ id, label, on: CustomizableUI.getPlacementOfWidget(id)?.area === CustomizableUI.AREA_NAVBAR }));
+          return TOOLBAR_CHOICES.map(([id, label]) => ({ id, label, on: id === 'unified-extensions-button' ? Services.prefs.getBoolPref('kaon.ui.extensionsButton', false) : CustomizableUI.getPlacementOfWidget(id)?.area === CustomizableUI.AREA_NAVBAR }));
         },
         async setToolbarItem(id, on) {
           if (!TOOLBAR_CHOICES.some(([x]) => x === id)) return;
+          // le bouton Extensions de Firefox ne peut pas être retiré : il est masqué ou affiché
+          if (id === 'unified-extensions-button') return Services.prefs.setBoolPref('kaon.ui.extensionsButton', !!on);
           if (!on) return CustomizableUI.removeWidgetFromArea(id);
           // remise à sa place habituelle : avant le panneau de réglages rapides
           const qs = CustomizableUI.getPlacementOfWidget(QS)?.position;

@@ -83,7 +83,9 @@ async function renderJobs() {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
     const step = j.total > 1 && j.state === 'running' ? `${Math.min(j.step || 1, j.total)}/${j.total}` : '';
-    const detail = j.state === 'error' ? j.error : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, j.eta && 'reste ' + j.eta].filter(Boolean).join(' · ') : STATE[j.state];
+    const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
+    const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final (priorité basse)…'
+      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
     const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => K.mediaAction(j.id, action).then(renderJobs); return b; };
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
     const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
@@ -152,3 +154,5 @@ document.getElementById('redetect').onclick = async () => {
   renderPage(); renderStreams();
   btn.classList.remove('spin');
 };
+// page complète des téléchargements de vidéos, dans un onglet
+document.getElementById('allDl').onclick = () => { browser.tabs.create({ url: browser.runtime.getURL('downloads.html') }); window.close(); };

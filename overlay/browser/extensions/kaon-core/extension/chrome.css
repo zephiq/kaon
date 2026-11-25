@@ -49,8 +49,21 @@
 #kaon-core_kaon_local-browser-action { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E") !important; }
 
 /* Mode compact : barres cachées, elles réapparaissent au survol du haut de la fenêtre */
-:root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) > :is(#nav-bar, #TabsToolbar, #PersonalToolbar) { visibility: collapse; }
-:root[kaon-compact] #navigator-toolbox:not(:hover, :focus-within) { min-height: 6px; }
+/* Mode compact : barres masquées, fine bande en haut avec 4 boutons (comme l'ancien Kaon) */
+#kaon-compactbar { display: none; }
+:root[kaon-compact] #navigator-toolbox { visibility: collapse !important; }
+:root[kaon-compact] #kaon-compactbar { display: flex; align-items: center; height: 22px; padding-inline: 6px 4px; gap: 2px; background: var(--k-bg); }
+.kaon-cb { appearance: none !important; width: 22px; height: 18px; min-width: 0; padding: 2px; margin: 0; border-radius: 5px; -moz-window-dragging: no-drag;
+  list-style-image: var(--kcb-ico); -moz-context-properties: fill; }
+.kaon-cb > .toolbarbutton-icon { width: 13px; height: 13px; }
+.kaon-cb > .toolbarbutton-text { display: none; }
+.kaon-cb:hover { background: var(--k-s2); }
+.kaon-cb[checked] { background: var(--k-s3); }
+#kaon-cb-close:hover { background: #c42b1c; }
+#kaon-cb-exit { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E"); }
+#kaon-cb-top { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
+#kaon-cb-zone { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
+#kaon-cb-close { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
 
 /* Retrait des éléments Mozilla inutiles (compte, IA, promotions, aide Mozilla) — le reste du menu est conservé */
 #appMenu-fxa-status2, #appMenu-fxa-separator, #appMenu-new-ai-window-button, #appMenu-new-classic-window-button,
@@ -186,4 +199,5 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 #placesList { background: var(--k-s1) !important; }
 #placesList treechildren::-moz-tree-row(selected), #downloadsListBox richlistitem[selected] { background: var(--k-s3) !important; }
 #searchFilter { background: var(--k-s1) !important; border: 1px solid var(--k-line) !important; border-radius: 9px !important; color: var(--k-text) !important; }
-:root[windowtype="Places:Organizer"] { background: var(--k-bg) !important; }
+:root[windowtype="Places:Organizer"] { background: var(--k-bg) !important; }/* bouton Extensions de Firefox : masqué sauf si choisi dans « Icônes de la barre » (uBlock reste accessible par le bouclier) */
+:root:not([kaon-extbtn]) #unified-extensions-button { display: none !important; }
