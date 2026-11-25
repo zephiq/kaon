@@ -624,6 +624,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
       case "mousedown":
       case "pointerup":
       case "mouseup": {
+        if (this.kaonDragUp && event.type !== "mousedown") { const up = this.kaonDragUp; this.kaonDragUp = null; up(event); } // Kaon : fin du clic ou du glisser
         this.onMouseButtonEvent(event);
         break;
       }
@@ -1163,7 +1164,6 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
       };
       const up = (e) => {
         win.removeEventListener("pointermove", move, true);
-        win.removeEventListener("pointerup", up, true);
         if (moved) {
           e.stopImmediatePropagation();
           Services.cpmm.sendAsyncMessage("Kaon:PipToggleOffset", kaonOffset);
@@ -1172,7 +1172,8 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
         }
       };
       win.addEventListener("pointermove", move, true);
-      win.addEventListener("pointerup", up, true);
+      // le relâchement est intercepté plus haut par Firefox : il est transmis à « up » depuis handleEvent
+      this.kaonDragUp = up;
     }
   }
 
