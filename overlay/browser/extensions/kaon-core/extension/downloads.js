@@ -38,3 +38,4 @@ setInterval(render, 1000);
 
 // couleur d'accent de Kaon
 K.getPrefs(['kaon.accent']).then((p) => { if (/^#[0-9a-f]{6}$/i.test(p['kaon.accent'] || '')) document.documentElement.style.setProperty('--accent', p['kaon.accent']); });
+browser.runtime.onMessage.addListener((m) => { if (m?.accent) document.documentElement.style.setProperty('--accent', m.accent); });
