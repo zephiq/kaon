@@ -56,7 +56,9 @@ export class KaonCaptureChild extends JSWindowActorChild {
     const video = [...d.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
     let img = meta('og:image', 'og:image:url', 'twitter:image') || video?.poster || '';
     try { img = img ? new URL(img, d.baseURI).href : ''; } catch { img = ''; }
-    return { og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
+    // vidéos présentes dans ce cadre : adresse directe si elle existe (pas blob:), taille affichée, lecture en cours
+    const videos = [...d.querySelectorAll('video')].map((v) => ({ src: /^https?:/.test(v.currentSrc || '') ? v.currentSrc : '', area: v.clientWidth * v.clientHeight, playing: !v.paused && !v.ended, duration: Number.isFinite(v.duration) ? v.duration : 0 }));
+    return { frame: d.location.href, videos, og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
   }
 
   stop() {

@@ -705,6 +705,18 @@ async function pageInfo(browser) {
 }
 // identité du navigateur, rejouée vers les sites de vidéos (certains refusent les requêtes qui ne viennent pas d'un navigateur)
 const BROWSER_UA = () => Cc['@mozilla.org/network/protocol;1?name=http'].getService(Ci.nsIHttpProtocolHandler).userAgent;
+// Vidéos réellement présentes dans la page et ses cadres intégrés (le lecteur des sites de streaming est souvent dans un cadre)
+async function pageVideos(browser) {
+  const out = [];
+  for (const bc of browser.browsingContext?.getAllBrowsingContextsInSubtree() || []) {
+    try {
+      const pi = await Promise.race([bc.currentWindowGlobal?.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 1000))]);
+      for (const v of pi?.videos || []) out.push({ ...v, frame: pi.frame, top: bc === browser.browsingContext });
+    } catch {}
+  }
+  // la vidéo principale d'abord : celle qui joue, puis la plus grande
+  return out.sort((a, b) => (b.playing - a.playing) || b.area - a.area);
+}
 // Qualités réelles d'une liste HLS principale (lignes EXT-X-STREAM-INF), lues une fois avec les en-têtes du lecteur
 async function hlsHeights(s, win) {
   if (s.type !== 'HLS' || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
@@ -719,7 +731,27 @@ const thumbs = new Map();
 // Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
 // qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
 const analyses = new Map();
-function analyzePage(win, url) {
+// Analyse de la vidéo de la page : la page elle-même, puis (si elle n'est pas reconnue) le lecteur intégré qui contient la vidéo
+function analyzePage(win, url, browser) {
+  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
+  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + 'page|' + url;
+  if (analyses.has(key)) return analyses.get(key);
+  const p = (async () => {
+    const first = await analyzeUrl(win, url);
+    if (!first.error && first.heights?.length && !first.generic) return { ...first, target: url };
+    // lecteurs intégrés contenant une vidéo (hors page elle-même), le principal d'abord
+    const frames = [...new Set((browser ? await pageVideos(browser) : []).filter((v) => !v.top && /^https?:/.test(v.frame)).map((v) => v.frame))];
+    for (const f of frames.slice(0, 3)) {
+      const a = await analyzeUrl(win, f, url);
+      if (!a.error && a.heights?.length) return { ...a, target: f, via: new URL(f).hostname.replace(/^www\./, '') };
+    }
+    return first.error ? first : { ...first, target: url };
+  })();
+  analyses.set(key, p);
+  p.then((r) => { if (r.error) analyses.delete(key); });
+  return p;
+}
+function analyzeUrl(win, url, referer) {
   if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
   const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + url; // analyses privées séparées
   if (analyses.has(key)) return analyses.get(key);
@@ -727,7 +759,7 @@ function analyzePage(win, url) {
     await mediaReady(win);
     const cookies = await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win));
     try {
-      const args = ['-J', '--no-playlist', '--no-warnings', '--cookies', cookies, url];
+      const args = ['-J', '--no-playlist', '--no-warnings', '--cookies', cookies, ...(referer ? ['--referer', referer] : []), url]; // lecteur intégré : il vérifie la page d'origine
       if (win.__kaonTor) args.unshift('--proxy', `socks5h://127.0.0.1:${tor.socks}`);
       const proc = await Subprocess.call({ command: YTDLP(), arguments: args, stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
       let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
@@ -1404,6 +1436,13 @@ this.kaon = class extends ExtensionAPI {
             if (dirs.has(dir)) { hidden.push(s); return false; }
             dirs.add(dir); return true;
           });
+          // vidéo directe d'un lecteur (adresse http) pas encore vue passer sur le réseau : ajoutée
+          for (const v of await pageVideos(b)) {
+            if (!v.src || list.some((s) => s.url === v.src)) continue;
+            const s = { url: v.src, type: (v.src.match(/\.(mp4|webm|m3u8|mpd|mov|mkv)(\?|$)/i)?.[1] || 'vidéo').toUpperCase().replace('M3U8', 'HLS').replace('MPD', 'DASH'), size: 0, headers: { Referer: v.frame } };
+            let fl = media.found.get(b); if (!fl) media.found.set(b, (fl = new Map()));
+            fl.set(v.src, s); list.push(s);
+          }
           list.forEach((s) => hlsHeights(s, win));
           // une liste principale (avec ses qualités) couvre tout ce qui est rangé sous son dossier : sous-listes, pistes, morceaux
           const masters = list.filter((s) => s.heights?.length).map((s) => s.url.split('?')[0].replace(/[^/]*$/, ''));
@@ -1421,7 +1460,8 @@ this.kaon = class extends ExtensionAPI {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
           if (stream && !s) throw new Error('flux introuvable');
-          const id = await mediaStart(win, b, { url: stream ? s.url : b.currentURI.spec, preset, headers: stream ? s.headers : {}, title: (await pageInfo(b)).name || tab.label });
+          const target = stream ? s.url : (await analyzePage(win, b.currentURI.spec, b)).target || b.currentURI.spec; // page ou lecteur intégré reconnu
+          const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: b.currentURI.spec } : {}, title: (await pageInfo(b)).name || tab.label });
           const job = media.jobs.find((j) => j.id === id);
           job.subs = !!subs;
           if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
@@ -1431,7 +1471,7 @@ this.kaon = class extends ExtensionAPI {
         },
         async mediaThumb(tabId, url) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
-          if (!url) return analyzePage(win, b.currentURI.spec);
+          if (!url) return analyzePage(win, b.currentURI.spec, b);
           if (win.__kaonTor) return { img: '', duration: 0 }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
           return s ? streamThumb(s) : { img: '', duration: 0 };

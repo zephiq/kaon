@@ -34,8 +34,8 @@ function renderPage() {
   // qualités connues ; sinon (fichier vidéo simple) la meilleure disponible
   const sel = options([...(a.heights.length ? a.heights.map((h) => [String(h), h + 'p']) : [['best', 'Meilleure qualité']]), ['audio', 'Audio MP3']]);
   const subs = a.subs ? el('input', { type: 'checkbox' }) : null;
-  box.replaceChildren(row({ thumb: a.thumb, badge: a.generic ? 'PAGE' : (a.site || 'SITE').slice(0, 10).toUpperCase(), name: 'Image + son',
-    sub: [a.heights.length ? `jusqu'à ${a.heights[0]}p` : '', a.uploader ? 'par ' + a.uploader : ''].filter(Boolean).join(' · '), select: sel,
+  box.replaceChildren(row({ thumb: (!a.generic && a.thumb) || info.image || a.thumb, badge: a.generic ? 'PAGE' : (a.site || 'SITE').slice(0, 10).toUpperCase(), name: 'Image + son',
+    sub: [a.heights.length ? `jusqu'à ${a.heights[0]}p` : '', a.uploader ? 'par ' + a.uploader : '', a.via ? 'via ' + a.via : ''].filter(Boolean).join(' · '), select: sel,
     onGo: (preset) => K.mediaDownload(tabId, { preset, subs: !!subs?.checked, title: !a.generic && a.title ? [a.uploader, a.title].filter(Boolean).join(' - ') : info.name || '' }).then(renderJobs) }),
   subs ? el('label', { className: 'mp-subs' }, subs, 'Inclure les sous-titres (français, anglais)') : '');
 }
