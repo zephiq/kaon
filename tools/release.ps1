@@ -1,0 +1,46 @@
+﻿# Fabrique une version distribuable de Kaon à partir de la dernière compilation + « mach package » :
+#   C:\kaon-build\release\Kaon-<version>-setup.exe      installateur (sans droits administrateur)
+#   C:\kaon-build\release\Kaon-<version>-portable.zip   version portable (clé USB) : Kaon.exe + App\ + Profil\
+# Usage : .\tools\mach.ps1 package ; .\tools\release.ps1
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$base = Get-Content (Join-Path $root 'base.json') -Raw | ConvertFrom-Json
+$dist = Join-Path $base.objdir 'dist'
+$ver = [regex]::Match((Get-Content (Join-Path $root 'prefs\kaon.js') -Raw), 'pref\("kaon\.version",\s*"([\d.]+)"').Groups[1].Value
+if (-not $ver) { throw 'kaon.version introuvable dans prefs\kaon.js' }
+$zip = Get-ChildItem $dist -Filter 'kaon-*.win64.zip' | Where-Object Name -notmatch 'xpt' | Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $zip) { throw 'Paquet introuvable : lancez d''abord .\tools\mach.ps1 package' }
+$out = 'C:\kaon-build\release'
+$work = Join-Path $out 'work'
+if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+New-Item -ItemType Directory -Force $work | Out-Null
+
+# 1. programme : paquet de Firefox + dossier distribution de Kaon (règles, pack de langue français)
+Expand-Archive $zip.FullName $work
+$app = Join-Path $work 'Kaon'
+# le dossier du paquet s'appelle déjà « kaon » (Windows ignore la casse)
+New-Item -ItemType Directory -Force (Join-Path $app 'distribution\extensions') | Out-Null
+Copy-Item (Join-Path $root 'distribution\policies.json') (Join-Path $app 'distribution') -Force
+Copy-Item (Join-Path $root 'distribution\extensions\*') (Join-Path $app 'distribution\extensions') -Force
+$ico = Join-Path $root 'branding\kaon\firefox.ico'
+
+# 2. installateur
+$setup = Join-Path $out "Kaon-$ver-setup.exe"
+& (Join-Path $base.mozbuild_state 'nsis\makensis.exe') /V2 "/DSRC=$app" "/DVER=$ver" "/DOUT=$setup" "/DICON=$ico" (Join-Path $PSScriptRoot 'kaon-setup.nsi')
+if ($LASTEXITCODE) { throw "makensis a échoué ($LASTEXITCODE)" }
+
+# 3. version portable
+$port = Join-Path $work 'Kaon-portable'
+New-Item -ItemType Directory -Force $port | Out-Null
+Move-Item $app (Join-Path $port 'App')
+# la version portable ne télécharge pas l'installateur : elle se met à jour en remplaçant son dossier
+$pp = Join-Path $port 'App\browser\defaults\preferences'
+New-Item -ItemType Directory -Force $pp | Out-Null
+Set-Content (Join-Path $pp 'kaon-portable.js') 'pref("kaon.portable", true);' -Encoding ascii
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize "/win32icon:$ico" "/out:$(Join-Path $port 'Kaon.exe')" /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'portable-launcher.cs')
+if ($LASTEXITCODE) { throw "compilation du lanceur portable échouée ($LASTEXITCODE)" }
+$pzip = Join-Path $out "Kaon-$ver-portable.zip"
+if (Test-Path $pzip) { Remove-Item $pzip -Force }
+Compress-Archive (Join-Path $port '*') $pzip
+Remove-Item $work -Recurse -Force
+Get-Item $setup, $pzip | Select-Object Name, @{ n = 'Mo'; e = { [math]::Round($_.Length / 1MB) } }

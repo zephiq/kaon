@@ -17,3 +17,6 @@ ac_add_options --with-ccache=sccache
 
 # Marque Kaon (nom, logo, icônes)
 ac_add_options --with-branding=browser/branding/kaon
+
+# Nom interne « Kaon » : profil dans %APPDATA%\Mozilla\Kaon, séparé de celui de Firefox
+ac_add_options --with-app-basename=Kaon
