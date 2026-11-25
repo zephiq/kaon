@@ -42,3 +42,17 @@ details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: poin
 @keyframes kspin { to { transform: rotate(360deg); } }
 .mp-row select + select { max-width: 96px; }
 .mp-info small { white-space: normal; }
+/* liste des téléchargements : image de la vidéo, étape, actions en icônes */
+.job-main { display: flex; align-items: center; gap: 10px; }
+.job-thumb { width: 64px; height: 36px; border-radius: 6px; object-fit: cover; background: var(--s3); flex: none; }
+.job-info { flex: 1; min-width: 0; }
+.job-info b, .job-info small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.job-info small { margin-top: 3px; }
+.job-act { display: flex; gap: 4px; flex: none; }
+.jb { width: 30px; height: 30px; border: 0; border-radius: 8px; background: var(--s3); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; margin: 0; }
+.jb svg { width: 15px; height: 15px; }
+.jb:hover { filter: brightness(1.25); }
+.jb.prim { background: var(--accent); color: #fff; }
+.job-links { display: flex; justify-content: space-between; margin: 4px 6px 0; }
+.lnk { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 4px 2px; }
+.lnk:hover { color: var(--text); text-decoration: underline; }

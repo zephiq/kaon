@@ -22,4 +22,6 @@ input[type=checkbox]:checked { background: var(--accent); } input[type=checkbox]
 .txt { height: 28px; border: 0; border-radius: 8px; background: var(--s3); padding: 0 8px; min-width: 0; flex: 1; }
 .txt.port { flex: none; width: 64px; }
 #pxManual .row { gap: 6px; }
-#pxMsg { color: var(--muted); flex: 1; }
+#pxMsg { color: var(--muted); flex: 1; }.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px 4px; }
+.chip { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 13px; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
