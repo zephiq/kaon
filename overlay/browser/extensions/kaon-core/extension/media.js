@@ -127,3 +127,15 @@ function renderOthers() {
     onGo: () => K.mediaDownload(tabId, { url: s.url, stream: true, preset: 'best' }).then(renderJobs) })));
 }
 setInterval(() => { if (info) renderOthers(); }, 1000);
+// Bouton ⟳ : relance toute la détection de la page
+document.getElementById('redetect').onclick = async () => {
+  const btn = document.getElementById('redetect');
+  btn.classList.add('spin');
+  analysis = null; previews.clear(); renderPage();
+  await K.mediaRefresh(tabId);
+  info = await K.mediaInfo(tabId);
+  renderStreams(); renderPage();
+  analysis = await K.mediaThumb(tabId);
+  renderPage(); renderStreams();
+  btn.classList.remove('spin');
+};

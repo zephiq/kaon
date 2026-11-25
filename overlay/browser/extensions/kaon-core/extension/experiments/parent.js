@@ -1507,6 +1507,14 @@ this.kaon = class extends ExtensionAPI {
           }
           P.setIntPref('network.proxy.type', 1);
         },
+        // ---- relancer la détection (bouton ⟳ du panneau) : nouvelle analyse, nom, qualités et aperçus recalculés ----
+        async mediaRefresh(tabId) {
+          const tab = tabBrowser(tabId), b = tab.linkedBrowser, url = b.currentURI.spec;
+          for (const k of [...analyses.keys()]) if (k.endsWith('|' + url) || k.includes('|page|')) analyses.delete(k);
+          pageInfos.delete(b);
+          for (const s of media.found.get(b)?.values() || []) { delete s.heights; thumbs.delete(s.url); }
+          return true;
+        },
         // ---- capture en direct ----
         async mediaCapture(tabId, action) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
