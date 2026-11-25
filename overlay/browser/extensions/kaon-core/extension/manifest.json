@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Kaon",
   "description": "Interface, page Nouvel onglet et réglages rapides de Kaon.",
-  "version": "1.16.0",
+  "version": "1.16.1",
   "browser_specific_settings": { "gecko": { "id": "kaon-core@kaon.local" } },
   "permissions": ["storage", "search", "tabs"],
   "chrome_url_overrides": { "newtab": "newtab.html" },

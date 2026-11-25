@@ -76,13 +76,27 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
     catch (e) { $('pxMsg').textContent = e.message.replace(/^Error: /, ''); }
   };
 })();
-// Icônes de la barre : chaque pastille affiche ou retire une icône
+// Icônes de la barre : les mêmes icônes que dans la barre ; un clic affiche ou retire, le nom apparaît au survol
+const TB_ICONS = {
+  'kaon-shield': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  'unified-extensions-button': '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6H4V4h3v3a2 2 0 1 0 2 0z"/>',
+  'kaon-split': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
+  'kaon-vtabs': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  'kaon-ontop': '<path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  'kaon-compact': '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+  'kaon-zone': '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+  'downloads-button': '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  'history-panelmenu': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  'bookmarks-menu-button': '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
+  'print-button': '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/>',
+};
 (async () => {
   const box = document.getElementById('tbItems');
   const paintItems = async () => {
     box.replaceChildren(...(await K.getToolbarItems()).map((it) => {
       const b = document.createElement('button');
-      b.className = 'chip' + (it.on ? ' on' : ''); b.textContent = it.label;
+      b.className = 'tbi' + (it.on ? ' on' : ''); b.title = it.label + (it.on ? ' : affiché' : ' : masqué');
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TB_ICONS[it.id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
       b.onclick = async () => { await K.setToolbarItem(it.id, !it.on); paintItems(); };
       return b;
     }));
