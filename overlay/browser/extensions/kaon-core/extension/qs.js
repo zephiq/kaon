@@ -57,7 +57,7 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
   for (const c of ACCENTS) {
     const b = document.createElement('button');
     b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c;
-    b.onclick = () => { K.setPref('kaon.accent', c); paintAccent(c); };
+    b.onclick = () => { K.setPref('kaon.accent', c); paintAccent(c); browser.runtime.sendMessage({ accent: c }).catch(() => {}); };
     box.append(b);
   }
   paintAccent(p['kaon.accent'] || ACCENTS[0]);
