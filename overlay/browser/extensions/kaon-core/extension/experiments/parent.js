@@ -438,6 +438,7 @@ const mediaObserver = {
       if (!browser || ch.responseStatus >= 400) return;
       const url = ch.URI.spec;
       let ct = ''; try { ct = ch.getResponseHeader('Content-Type').split(';')[0].trim(); } catch {}
+      if (/^text\/html/i.test(ct)) return; // une page web n'est pas un flux, même si son adresse cite un .m3u8
       const isList = STREAM_URL.test(url) || /mpegurl|dash\+xml/i.test(ct);
       if (!isList && !STREAM_CT.test(ct)) return;
       if (/\.(ts|m4s|aac)(\?|$)|segment|\/seg-|chunk/i.test(url) && !isList) return; // morceaux d'un flux HLS/DASH
@@ -702,12 +703,14 @@ async function pageInfo(browser) {
   if (pi) pageInfos.set(browser, { url, info });
   return info;
 }
+// identité du navigateur, rejouée vers les sites de vidéos (certains refusent les requêtes qui ne viennent pas d'un navigateur)
+const BROWSER_UA = () => Cc['@mozilla.org/network/protocol;1?name=http'].getService(Ci.nsIHttpProtocolHandler).userAgent;
 // Qualités réelles d'une liste HLS principale (lignes EXT-X-STREAM-INF), lues une fois avec les en-têtes du lecteur
 async function hlsHeights(s, win) {
   if (s.type !== 'HLS' || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
   s.heights = [];
   try {
-    const headers = Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v));
+    const headers = { 'User-Agent': BROWSER_UA(), ...Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v)) };
     const text = await (await fetch(s.url, { credentials: 'omit', headers })).text();
     s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a);
   } catch {}
@@ -746,7 +749,7 @@ async function streamThumb(s) {
   const p = (async () => {
     await mediaReady(false);
     const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
-    const args = ['-hide_banner', ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
+    const args = ['-hide_banner', '-user_agent', BROWSER_UA(), ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     await proc.wait();
@@ -1393,17 +1396,26 @@ this.kaon = class extends ExtensionAPI {
           const title = tab.label || b.contentTitle || '';
           const win = Cu.waiveXrays(b.ownerDocument.defaultView), pi = await pageInfo(b);
           // une même vidéo HLS/DASH arrive en plusieurs listes (une par qualité, dans le même dossier) : une seule ligne
+          // ce qui ne sert pas (doublons, sous-listes, morceaux) n'est pas supprimé : rangé dans « Autres éléments détectés »
+          const hidden = [];
           const dirs = new Set(), list = [...(media.found.get(b)?.values() || [])].filter((s) => {
             if (s.type !== 'HLS' && s.type !== 'DASH') return true;
             const dir = s.url.split('?')[0].replace(/[^/]*$/, '');
-            if (dirs.has(dir)) return false;
+            if (dirs.has(dir)) { hidden.push(s); return false; }
             dirs.add(dir); return true;
           });
           list.forEach((s) => hlsHeights(s, win));
-          const items = list.map((s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], name: pi.name || title }));
+          // une liste principale (avec ses qualités) couvre tout ce qui est rangé sous son dossier : sous-listes, pistes, morceaux
+          const masters = list.filter((s) => s.heights?.length).map((s) => s.url.split('?')[0].replace(/[^/]*$/, ''));
+          for (let i = list.length - 1; i >= 0; i--) {
+            const s = list[i], u = s.url.split('?')[0];
+            if (!s.heights?.length && masters.some((d) => u.startsWith(d))) hidden.push(...list.splice(i, 1));
+          }
+          const view = (s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], name: pi.name || title });
+          const items = list.map(view), others = hidden.map(view);
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
-          return { url: b.currentURI.spec, title, name: pi.name, image: pi.image, items, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
+          return { url: b.currentURI.spec, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);

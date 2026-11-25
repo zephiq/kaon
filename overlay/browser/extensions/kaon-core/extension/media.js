@@ -61,8 +61,9 @@ function renderStreams() {
     const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Son seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
     const stream = m.type === 'HLS' || m.type === 'DASH';
     const sizeOf = (s) => (s.size || 0) + (pair?.size || 0);
-    const sel = stream && m.heights?.length ? options([...m.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']]) // qualités lues dans la liste HLS
-      : stream ? options([['best', 'Meilleure qualité'], ['2160', '4K max'], ['1440', '1440p max'], ['1080', '1080p max'], ['720', '720p max'], ['480', '480p max'], ['360', '360p max'], ['audio', 'Audio MP3']])
+    // seulement les qualités réellement proposées par le site ; sinon celle du flux lui-même
+    const sel = stream && m.heights?.length ? options([...m.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']])
+      : stream ? options([['best', pv?.height ? pv.height + 'p' : 'Qualité du flux'], ['audio', 'Audio MP3']])
       : content === 'Son seul' ? options([['best', 'Original'], ['audio', 'MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
     const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : ''].filter(Boolean).join(' · ');
@@ -117,3 +118,12 @@ async function renderJobs() {
   };
   setInterval(async () => paintRec(await K.mediaCapture(tabId, 'status')), 1000);
 })();
+// « Autres éléments détectés » : tout ce qui a été écarté, replié en bas du panneau (téléchargeable quand même)
+function renderOthers() {
+  const list = info.others || [];
+  document.getElementById('othersBox').hidden = !list.length;
+  document.getElementById('othersTitle').textContent = `Autres éléments détectés (${list.length})`;
+  document.getElementById('others').replaceChildren(...list.map((s) => row({ badge: s.type, name: s.url.split('?')[0].split('/').slice(-2).join('/'), sub: size(s.size),
+    onGo: () => K.mediaDownload(tabId, { url: s.url, stream: true, preset: 'best' }).then(renderJobs) })));
+}
+setInterval(() => { if (info) renderOthers(); }, 1000);
