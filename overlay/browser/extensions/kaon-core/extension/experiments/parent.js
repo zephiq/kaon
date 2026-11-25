@@ -673,6 +673,45 @@ async function captureStop(browser) {
   }
   return job.id;
 }
+// ---------- Nom et image de la vidéo d'après la page ----------
+// « Voir Spider-Man : Brand New Day (2026) en streaming VF — Cinova » → « Spider-Man : Brand New Day (2026) »
+function cleanTitle(pi, host) {
+  const site = (pi.site || host.replace(/^www\./, '').split('.')[0] || '').toLowerCase();
+  for (const raw of [pi.og, pi.h1, pi.title]) {
+    if (!raw) continue;
+    let parts = raw.split(/\s+[|–—·•]\s+|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+    if (parts.length > 1) parts = parts.filter((p) => !site || !p.toLowerCase().includes(site));
+    let t = parts.sort((a, b) => b.length - a.length)[0] || '';
+    t = t.replace(/^(voir|regarder|watch|streaming)\s+(le\s+film\s+|la\s+série\s+|film\s+)?/i, '')
+      .replace(/\s+(en\s+)?(streaming|stream)\b.*$/i, '')
+      .replace(/(\s+|^)(vf|vostfr|vo|hd|full\s*hd|1080p|720p|gratuit|complet|en\s+ligne)\b/gi, ' ')
+      .replace(/\s{2,}/g, ' ').trim();
+    if (t.length >= 2) return t;
+  }
+  return '';
+}
+const pageInfos = new WeakMap(); // navigateur → { url, info }
+async function pageInfo(browser) {
+  const url = browser.currentURI.spec, cached = pageInfos.get(browser);
+  if (cached?.url === url && cached.info) return cached.info;
+  let pi = null;
+  try {
+    pi = await Promise.race([browser.browsingContext.currentWindowGlobal.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 1500))]);
+  } catch {}
+  const info = { name: pi ? cleanTitle(pi, browser.currentURI.host || '') : '', image: pi?.img || '' };
+  if (pi) pageInfos.set(browser, { url, info });
+  return info;
+}
+// Qualités réelles d'une liste HLS principale (lignes EXT-X-STREAM-INF), lues une fois avec les en-têtes du lecteur
+async function hlsHeights(s, win) {
+  if (s.type !== 'HLS' || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
+  s.heights = [];
+  try {
+    const headers = Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v));
+    const text = await (await fetch(s.url, { credentials: 'omit', headers })).text();
+    s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a);
+  } catch {}
+}
 const thumbs = new Map();
 // Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
 // qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
@@ -1352,16 +1391,25 @@ this.kaon = class extends ExtensionAPI {
         async mediaInfo(tabId) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser;
           const title = tab.label || b.contentTitle || '';
-          const items = [...(media.found.get(b)?.values() || [])].map((s, i) => ({ url: s.url, type: s.type, size: s.size, name: `${title || 'Vidéo'} — ${s.type}${i ? ' ' + (i + 1) : ''}` }));
+          const win = Cu.waiveXrays(b.ownerDocument.defaultView), pi = await pageInfo(b);
+          // une même vidéo HLS/DASH arrive en plusieurs listes (une par qualité, dans le même dossier) : une seule ligne
+          const dirs = new Set(), list = [...(media.found.get(b)?.values() || [])].filter((s) => {
+            if (s.type !== 'HLS' && s.type !== 'DASH') return true;
+            const dir = s.url.split('?')[0].replace(/[^/]*$/, '');
+            if (dirs.has(dir)) return false;
+            dirs.add(dir); return true;
+          });
+          list.forEach((s) => hlsHeights(s, win));
+          const items = list.map((s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], name: pi.name || title }));
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
-          return { url: b.currentURI.spec, title, items, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
+          return { url: b.currentURI.spec, title, name: pi.name, image: pi.image, items, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
           if (stream && !s) throw new Error('flux introuvable');
-          const id = await mediaStart(win, b, { url: stream ? s.url : b.currentURI.spec, preset, headers: stream ? s.headers : {}, title: tab.label });
+          const id = await mediaStart(win, b, { url: stream ? s.url : b.currentURI.spec, preset, headers: stream ? s.headers : {}, title: (await pageInfo(b)).name || tab.label });
           const job = media.jobs.find((j) => j.id === id);
           job.subs = !!subs;
           if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
@@ -1410,7 +1458,7 @@ this.kaon = class extends ExtensionAPI {
         // ---- capture en direct ----
         async mediaCapture(tabId, action) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
-          if (action === 'start') captureStart(win, b, tab.label);
+          if (action === 'start') captureStart(win, b, (await pageInfo(b)).name || tab.label);
           if (action === 'stop') await captureStop(b);
           const st = capture.byBrowser.get(b);
           return { on: !!st?.on, bytes: st?.bytes || 0 };

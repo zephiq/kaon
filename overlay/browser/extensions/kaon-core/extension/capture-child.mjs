@@ -9,6 +9,7 @@ export class KaonCaptureChild extends JSWindowActorChild {
   }
 
   receiveMessage(msg) {
+    if (msg.name === 'info') return this.info();
     if (msg.name === 'start') return this.start();
     if (msg.name === 'stop') return this.stop();
     return null;
@@ -45,6 +46,17 @@ export class KaonCaptureChild extends JSWindowActorChild {
       return self.orig.call(this, data);
     }, w);
     return true;
+  }
+
+  // Nom et image de la vidéo d'après la page : titre de partage, grand titre, titre de l'onglet ; affiche ou image de partage
+  info() {
+    const d = this.document;
+    if (!d) return null;
+    const meta = (...names) => { for (const n of names) { const v = d.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content; if (v) return v.trim(); } return ''; };
+    const video = [...d.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+    let img = meta('og:image', 'og:image:url', 'twitter:image') || video?.poster || '';
+    try { img = img ? new URL(img, d.baseURI).href : ''; } catch { img = ''; }
+    return { og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
   }
 
   stop() {
