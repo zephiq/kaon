@@ -40,3 +40,5 @@ details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: poin
 /* seule l'icône tourne, sur son centre ; le bouton reste fixe */
 .redetect.spin svg { animation: kspin .9s linear infinite; transform-origin: 50% 50%; }
 @keyframes kspin { to { transform: rotate(360deg); } }
+.mp-row select + select { max-width: 96px; }
+.mp-info small { white-space: normal; }

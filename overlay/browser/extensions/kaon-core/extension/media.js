@@ -66,11 +66,21 @@ function renderStreams() {
       : stream ? options([['best', pv?.height ? pv.height + 'p' : 'Qualité du flux'], ['audio', 'Audio MP3']])
       : content === 'Son seul' ? options([['best', 'Original'], ['audio', 'MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
-    const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : ''].filter(Boolean).join(' · ');
-    return row({ thumb: (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
+    // langues audio et sous-titres annoncés par le site (VF, VO…)
+    const langs = (m.audios || []).map((a) => a.name || a.lang), stl = (m.subs || []).map((a) => a.name || a.lang);
+    const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : '',
+      langs.length ? 'Audio : ' + langs.join(', ') : '', stl.length ? `Sous-titres : ${stl.length > 3 ? stl.length : stl.join(', ')}` : ''].filter(Boolean).join(' · ');
+    const langSel = (m.audios || []).length > 1 ? options(m.audios.map((a) => [a.lang, a.name || a.lang])) : null;
+    if (langSel) langSel.title = 'Langue audio';
+    const subsBox = (m.subs || []).length ? el('input', { type: 'checkbox' }) : null;
+    const r = row({ thumb: (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
       const s = stream || v === 'audio' || v === 'best' ? m : g.list[+v] || m;
-      K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs);
+      K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '', lang: langSel?.value || '', subs: !!subsBox?.checked }).then(renderJobs);
     } });
+    if (langSel) r.insertBefore(langSel, r.lastChild);
+    if (!subsBox) return r;
+    const wrap = el('div', {}, r, el('label', { className: 'mp-subs' }, subsBox, `Inclure les sous-titres (${stl.join(', ')})`));
+    return wrap;
   }));
 }
 
