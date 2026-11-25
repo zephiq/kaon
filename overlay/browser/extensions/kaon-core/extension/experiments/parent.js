@@ -540,14 +540,15 @@ async function mediaRun(j) {
     }
 
     const args = ['--newline', '--progress', '--no-playlist', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
-      '--cookies', cookies, '-f', PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
+      '--cookies', cookies, '-f', j.lang ? (j.preset === 'audio' ? `ba[language^=${j.lang}]/ba` : `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+ba[language^=${j.lang}]/bv*+ba/b`) // piste audio de la langue choisie
+        : PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
       '--continue', '--retries', '10', '--fragment-retries', '10', // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
       // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
       '-o', PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm', '.mp4.part'])).replace(/%/g, '%%') + '.%(ext)s')];
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
-    if (j.subs) args.push('--sub-langs', 'fr.*,en.*', '--embed-subs'); // sous-titres incrustés, aucun fichier .vtt laissé à côté
+    if (j.subs) args.push('--sub-langs', j.stream ? 'all' : 'fr.*,en.*', '--embed-subs'); // flux : tous les sous-titres annoncés // sous-titres incrustés, aucun fichier .vtt laissé à côté
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     for (const [k, v] of Object.entries(j.headers || {})) if (v) args.push('--add-header', `${k}:${v}`);
@@ -676,9 +677,22 @@ async function captureStop(browser) {
 }
 // ---------- Nom et image de la vidéo d'après la page ----------
 // « Voir Spider-Man : Brand New Day (2026) en streaming VF — Cinova » → « Spider-Man : Brand New Day (2026) »
+// Plusieurs titres possibles (partage, grand titre, onglet, lecteurs intégrés) : on garde le plus « titre de film »,
+// sans le nom du site ni ses slogans (« films & séries », « streaming », « accueil »…)
+const GENERIC = /\b(films?|s[ée]ries?|streaming|accueil|home|regarder|gratuit|vf|vostfr|en ligne|cat[ée]gories?|derniers?|nouveaut[ée]s?)\b/gi;
+function titleScore(t, site) {
+  if (!t || t.length < 2) return -1;
+  let s = Math.min(t.length, 60);
+  s -= (t.match(GENERIC) || []).length * 25;
+  if (site && t.toLowerCase().includes(site)) s -= 40;
+  if (/\(\d{4}\)|\b(19|20)\d{2}\b/.test(t)) s += 10; // une année : souvent un titre de film
+  if (/^[\d\s/&|.-]+$/.test(t)) s -= 50;
+  return s;
+}
 function cleanTitle(pi, host) {
   const site = (pi.site || host.replace(/^www\./, '').split('.')[0] || '').toLowerCase();
-  for (const raw of [pi.og, pi.h1, pi.title]) {
+  const cands = [];
+  for (const raw of [pi.og, pi.h1, pi.title, ...(pi.frameTitles || [])]) {
     if (!raw) continue;
     let parts = raw.split(/\s+[|–—·•]\s+|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
     if (parts.length > 1) parts = parts.filter((p) => !site || !p.toLowerCase().includes(site));
@@ -687,9 +701,9 @@ function cleanTitle(pi, host) {
       .replace(/\s+(en\s+)?(streaming|stream)\b.*$/i, '')
       .replace(/(\s+|^)(vf|vostfr|vo|hd|full\s*hd|1080p|720p|gratuit|complet|en\s+ligne)\b/gi, ' ')
       .replace(/\s{2,}/g, ' ').trim();
-    if (t.length >= 2) return t;
+    if (t.length >= 2) cands.push(t);
   }
-  return '';
+  return cands.sort((a, b) => titleScore(b, site) - titleScore(a, site))[0] || '';
 }
 const pageInfos = new WeakMap(); // navigateur → { url, info }
 async function pageInfo(browser) {
@@ -698,6 +712,12 @@ async function pageInfo(browser) {
   let pi = null;
   try {
     pi = await Promise.race([browser.browsingContext.currentWindowGlobal.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 1500))]);
+    // titres des lecteurs intégrés (souvent le vrai titre de la vidéo)
+    if (pi) pi.frameTitles = [];
+    for (const bc of browser.browsingContext.getAllBrowsingContextsInSubtree().slice(1, 6)) {
+      const f = await Promise.race([bc.currentWindowGlobal?.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 800))]).catch(() => null);
+      if (f?.videos?.length && pi) pi.frameTitles.push(f.og, f.title);
+    }
   } catch {}
   const info = { name: pi ? cleanTitle(pi, browser.currentURI.host || '') : '', image: pi?.img || '' };
   if (pi) pageInfos.set(browser, { url, info });
@@ -718,13 +738,32 @@ async function pageVideos(browser) {
   return out.sort((a, b) => (b.playing - a.playing) || b.area - a.area);
 }
 // Qualités réelles d'une liste HLS principale (lignes EXT-X-STREAM-INF), lues une fois avec les en-têtes du lecteur
+// … et les langues audio et sous-titres annoncés (HLS : EXT-X-MEDIA ; DASH : AdaptationSet)
+const LANG = (code, name) => { try { return name || new Intl.DisplayNames(['fr'], { type: 'language' }).of(code); } catch { return name || code; } };
 async function hlsHeights(s, win) {
-  if (s.type !== 'HLS' || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
-  s.heights = [];
+  if ((s.type !== 'HLS' && s.type !== 'DASH') || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
+  s.heights = []; s.audios = []; s.subs = [];
   try {
     const headers = { 'User-Agent': BROWSER_UA(), ...Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v)) };
     const text = await (await fetch(s.url, { credentials: 'omit', headers })).text();
-    s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a);
+    if (s.type === 'HLS') {
+      s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a);
+      for (const m of text.matchAll(/#EXT-X-MEDIA:([^\n]+)/g)) {
+        const at = (k) => (new RegExp(`${k}="([^"]*)"`).exec(m[1]) || /x/.exec(''))?.[1] || '';
+        const t = /TYPE=(AUDIO|SUBTITLES)/.exec(m[1])?.[1], lang = at('LANGUAGE'), name = at('NAME');
+        const entry = { lang, name: LANG(lang, name) };
+        if (t === 'AUDIO' && !s.audios.some((a) => a.lang === lang && a.name === entry.name)) s.audios.push(entry);
+        if (t === 'SUBTITLES' && !s.subs.some((a) => a.lang === lang && a.name === entry.name)) s.subs.push(entry);
+      }
+    } else {
+      s.heights = [...new Set([...text.matchAll(/<Representation[^>]*\bheight="(\d+)"/gi)].map((m) => +m[1]))].sort((a, b) => b - a);
+      for (const m of text.matchAll(/<AdaptationSet([^>]*)>/gi)) {
+        const lang = /\blang="([^"]+)"/.exec(m[1])?.[1] || '', kind = /contentType="(\w+)"|mimeType="(\w+)\//.exec(m[1]);
+        const t = (kind?.[1] || kind?.[2] || '').toLowerCase();
+        if (lang && t === 'audio' && !s.audios.some((a) => a.lang === lang)) s.audios.push({ lang, name: LANG(lang) });
+        if (lang && (t === 'text' || t === 'application') && !s.subs.some((a) => a.lang === lang)) s.subs.push({ lang, name: LANG(lang) });
+      }
+    }
   } catch {}
 }
 const thumbs = new Map();
@@ -1450,13 +1489,13 @@ this.kaon = class extends ExtensionAPI {
             const s = list[i], u = s.url.split('?')[0];
             if (!s.heights?.length && masters.some((d) => u.startsWith(d))) hidden.push(...list.splice(i, 1));
           }
-          const view = (s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], name: pi.name || title });
+          const view = (s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], audios: s.audios || [], subs: s.subs || [], name: pi.name || title });
           const items = list.map(view), others = hidden.map(view);
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
           return { url: b.currentURI.spec, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
-        async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl }) {
+        async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
           if (stream && !s) throw new Error('flux introuvable');
@@ -1464,6 +1503,8 @@ this.kaon = class extends ExtensionAPI {
           const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: b.currentURI.spec } : {}, title: (await pageInfo(b)).name || tab.label });
           const job = media.jobs.find((j) => j.id === id);
           job.subs = !!subs;
+          job.lang = /^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(lang || '') ? lang : ''; // langue audio choisie
+          job.stream = !!stream;
           if (stream && audioUrl) { const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl); if (a) job.audio = a; job.video = s; } // image + son séparés
           if (name) job.title = name;
           job.kind = preset === 'audio' ? 'MP3' : 'MP4';
