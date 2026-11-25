@@ -542,6 +542,7 @@ async function mediaRun(j) {
       if (j.state === 'cancelled') return;
       if (exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
       j.file = out; j.state = 'done'; j.pct = 100; j.speed = '';
+      addToDownloadsList(j);
       return;
     }
 
@@ -599,6 +600,7 @@ async function mediaRun(j) {
     if (j.state === 'cancelled') return;
     if (exitCode !== 0) throw new Error(last || `yt-dlp s'est arrêté (code ${exitCode})`);
     j.state = 'done'; j.pct = 100; j.speed = ''; j.eta = '';
+    addToDownloadsList(j);
     if (j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch(() => {});
   } catch (e) {
     if (j.state !== 'cancelled') { j.state = 'error'; j.error = String(e.message || e).slice(0, 300); }
@@ -693,6 +695,7 @@ async function captureStop(browser) {
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
     Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
+    addToDownloadsList(job);
   } catch (e) {
     Object.assign(job, { state: 'error', speed: '', error: String(e.message || e).slice(0, 300) });
   } finally {
@@ -861,7 +864,20 @@ async function streamThumb(s) {
   })().catch(() => ({ img: '', duration: 0 }));
   thumbs.set(s.url, p);
   return p;
-}const mediaPublic = (j) => ({ id: j.id, kind: j.kind || 'MP4', thumb: j.thumb || '', step: j.step || 0, total: j.total || 0, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
+}// Téléchargement de vidéo terminé : ajouté à la liste des téléchargements du navigateur (bouton Téléchargements, Bibliothèque)
+async function addToDownloadsList(j) {
+  try {
+    if (!j.file || !(await IOUtils.exists(j.file))) return;
+    const { size } = await IOUtils.stat(j.file);
+    const dl = await Downloads.createDownload({
+      source: { url: /^https?:/.test(j.url || '') ? j.url : 'about:blank', isPrivate: !!j.priv },
+      target: { path: j.file }, succeeded: true, hasProgress: true, totalBytes: size, currentBytes: size, startTime: new Date(),
+      contentType: j.kind === 'MP3' ? 'audio/mpeg' : 'video/mp4',
+    });
+    await (await Downloads.getList(j.priv ? Downloads.PRIVATE : Downloads.PUBLIC)).add(dl);
+  } catch (e) { Cu.reportError(e); }
+}
+const mediaPublic = (j) => ({ id: j.id, kind: j.kind || 'MP4', thumb: j.thumb || '', step: j.step || 0, total: j.total || 0, title: j.title, preset: j.preset, state: j.state, pct: j.pct, speed: j.speed, eta: j.eta, file: j.file, error: j.error, tor: j.tor });
 
 // ---------- Bouclier (comme l'ancien Kaon) : compteur de blocages par page et panneau ----------
 // Compte les requêtes bloquées par uBlock (annulées par une extension) et par la protection contre le pistage,
@@ -1471,6 +1487,13 @@ this.kaon = class extends ExtensionAPI {
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
     Services.obs.addObserver((win) => onWin(win), 'browser-delayed-startup-finished');
+    // autres fenêtres du navigateur (Bibliothèque : historique, téléchargements, favoris…) : mêmes couleurs que Kaon
+    const themeOther = (w) => {
+      const t = w.document?.documentElement?.getAttribute('windowtype') || '';
+      if (!w.__kaonTheme && /^(Places:Organizer|Browser:page-info|Toolkit:PictureInPicture)$/.test(t)) { w.__kaonTheme = true; w.windowUtils.loadSheetUsingURIString(css, w.windowUtils.AUTHOR_SHEET); applyAccent(w); }
+    };
+    for (const w of Services.wm.getEnumerator(null)) themeOther(Cu.waiveXrays(w));
+    Services.ww.registerNotification((subject, topic) => { if (topic === 'domwindowopened') { const w = Cu.waiveXrays(subject); w.addEventListener('load', () => themeOther(w), { once: true }); } });
     // onglets verticaux (bouton ou réglages rapides) : barre latérale seulement dans ce mode, pastilles replacées
     Services.prefs.addObserver('sidebar.verticalTabs', () => {
       Services.prefs.setStringPref('sidebar.visibility', Services.prefs.getBoolPref('sidebar.verticalTabs', false) ? 'always-show' : 'hide-sidebar');
