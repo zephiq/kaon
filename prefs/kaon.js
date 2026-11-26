@@ -129,7 +129,7 @@ pref("kaon.firstrun.done", false); // page de bienvenue affichée une seule fois
 pref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
 pref("ui.key.menuAccessKeyFocuses", false); // la touche Alt n'affiche plus la barre de menus de Firefox
 pref("kaon.pip.toggleOffset", "0,0");    // position du bouton d'incrustation vidéo (déplaçable en le faisant glisser)
-pref("kaon.accent", "#8b7bff");        // couleur d'accent de l'interface (réglages rapides)
+pref("kaon.accent", "");        // couleur d'accent de l'interface (réglages rapides)
 pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
@@ -148,3 +148,7 @@ pref("browser.cache.memory.capacity", 65536);
 // Vidéos figées en fenêtre agrandie (YouTube Shorts) avec les cartes NVIDIA récentes : affichage direct des vidéos coupé par défaut
 // (mesuré : 3 vidéos figées sur 40 avec, 0 sur 30 sans). Réactivable dans les réglages rapides.
 pref("gfx.webrender.dcomp-video-hw-overlay-win", false);
+pref("kaon.theme", "kaon");         // thème (themes.js) ; kaon.accent vide = accent du thème
+pref("kaon.theme.tb", "plain");
+pref("kaon.theme.nt", "theme");
+pref("kaon.theme.radius", 8);

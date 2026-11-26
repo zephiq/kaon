@@ -1,4 +1,5 @@
 'use strict';
+KaonTheme.live(browser.kaon); // couleurs du thème choisi
 // Panneau du téléchargeur (mise en page de l'ancien Kaon) : vidéo de la page analysée par yt-dlp, flux repérés
 // regroupés (qualités d'une même vidéo, image + son séparés), téléchargements en direct.
 const K = browser.kaon;

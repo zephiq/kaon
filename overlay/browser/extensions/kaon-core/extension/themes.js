@@ -1,0 +1,70 @@
+'use strict';
+// Thèmes de Kaon : palettes complètes (fond, surfaces, texte, accent…) et calcul des couleurs à appliquer.
+// Chargé par les pages de Kaon (<script src="themes.js">) et par experiments/parent.js : une seule source pour tout le navigateur.
+// Contrastes vérifiés : texte ≥ 4,5:1 sur le fond et les surfaces, texte sur l'accent ≥ 4,5:1.
+var KAON_THEMES = [{"id":"kaon","name":"Kaon","dark":1,"desc":"Le thème d'origine : nuit violette","bg":"#0d0d11","s1":"#15151b","s2":"#1d1d25","s3":"#272732","line":"#2c2c38","text":"#ececf3","muted":"#9a9ab0","accent":"#8b7bff","accent2":"#b4a9ff","ink":"#111111","tb1":"#15151b","tb2":"#0d0d11","nt":{"kind":"glow","n1":"#8b7bff","n2":"#0d0d11","n3":"#0d0d11"}},
+  {"id":"aube","name":"Aube","dark":0,"desc":"Clair neutre, net et lumineux, bleu franc","bg":"#f4f5f8","s1":"#ffffff","s2":"#eceef3","s3":"#dfe2ea","line":"#cfd4df","text":"#1b1d27","muted":"#555b6d","accent":"#2358d6","accent2":"#5b8cff","ink":"#ffffff","tb1":"#e6ecfb","tb2":"#f4f5f8","nt":{"kind":"mesh","n1":"#dbe6ff","n2":"#f4f5f8","n3":"#e9f3ff"}},
+  {"id":"sable","name":"Sable","dark":0,"desc":"Crème chaude, terre cuite, calme et papier","bg":"#f6efe2","s1":"#fffaf0","s2":"#ede3d0","s3":"#e0d3ba","line":"#d2c3a6","text":"#2e2619","muted":"#665940","accent":"#a8481f","accent2":"#d98a5f","ink":"#ffffff","tb1":"#efe0c4","tb2":"#f6efe2","nt":{"kind":"grad","n1":"#f9e2c0","n2":"#f6efe2","n3":"#f3d9c4"}},
+  {"id":"papier","name":"Papier","dark":0,"desc":"Blanc cassé et encre, sobre, accent vert sapin","bg":"#fbfaf7","s1":"#ffffff","s2":"#f0eee8","s3":"#e4e1d8","line":"#d3cfc2","text":"#1f1f1d","muted":"#5c5c55","accent":"#1c6b50","accent2":"#4aa583","ink":"#ffffff","tb1":"#f0eee8","tb2":"#fbfaf7","nt":{"kind":"grain","n1":"#fbfaf7","n2":"#f3f1ea","n3":"#fbfaf7"}},
+  {"id":"dragee","name":"Dragée","dark":0,"desc":"Pastel rose et menthe, joyeux, dégradé doux","bg":"#fdf0f5","s1":"#fff8fb","s2":"#f8e1ec","s3":"#f1cfe0","line":"#e6b5cd","text":"#3a2230","muted":"#774a61","accent":"#c2255c","accent2":"#2f9e8a","ink":"#ffffff","tb1":"#ffd3e6","tb2":"#cfe8ff","nt":{"kind":"mesh","n1":"#ffd0e4","n2":"#d3f3ea","n3":"#ffe7c9"}},
+  {"id":"latte","name":"Latte","dark":0,"desc":"Catppuccin Latte : clair doux, bleu et rose","bg":"#eff1f5","s1":"#e6e9ef","s2":"#dce0e8","s3":"#ccd0da","line":"#bcc0cc","text":"#3b3e56","muted":"#4a4d66","accent":"#1e5be0","accent2":"#c4479c","ink":"#ffffff","tb1":"#dce0e8","tb2":"#eff1f5","nt":{"kind":"mesh","n1":"#d8e3ff","n2":"#f5dff0","n3":"#eff1f5"}},
+  {"id":"graphite","name":"Graphite","dark":1,"desc":"Gris anthracite neutre, sans violet, accent turquoise","bg":"#17181a","s1":"#1f2124","s2":"#282b2f","s3":"#33373c","line":"#3d4248","text":"#e8eaed","muted":"#a1a7b0","accent":"#3fb6a8","accent2":"#7fd8cc","ink":"#06201c","tb1":"#1f2124","tb2":"#17181a","nt":{"kind":"solid","n1":"#17181a","n2":"#1f2124","n3":"#17181a"}},
+  {"id":"ocean","name":"Océan","dark":1,"desc":"Bleu nuit profond, reflets turquoise","bg":"#0b1a26","s1":"#10212f","s2":"#162b3c","s3":"#1e3a50","line":"#2a4b63","text":"#e4f1f8","muted":"#93b4c8","accent":"#2bb3d6","accent2":"#8fe0f0","ink":"#04202a","tb1":"#12384f","tb2":"#0b1a26","nt":{"kind":"mesh","n1":"#0f3a52","n2":"#0b1a26","n3":"#0a2f3a"}},
+  {"id":"bordeaux","name":"Bordeaux","dark":1,"desc":"Vin sombre, corail et abricot, chaleureux","bg":"#1c1013","s1":"#26161a","s2":"#321d22","s3":"#42272e","line":"#55343d","text":"#f5e8ea","muted":"#c9a0a9","accent":"#e0525f","accent2":"#f2a38c","ink":"#1d0709","tb1":"#3a1620","tb2":"#1c1013","nt":{"kind":"grad","n1":"#4a1a26","n2":"#1c1013","n3":"#3a1e12"}},
+  {"id":"mocha","name":"Mocha","dark":1,"desc":"Catppuccin Mocha : pastel doux sur fond sombre","bg":"#181825","s1":"#1e1e2e","s2":"#313244","s3":"#45475a","line":"#54566b","text":"#cdd6f4","muted":"#b6bdd8","accent":"#89b4fa","accent2":"#f5c2e7","ink":"#11111b","tb1":"#1e1e2e","tb2":"#181825","nt":{"kind":"mesh","n1":"#2a3a5c","n2":"#181825","n3":"#3a2a40"}},
+  {"id":"nord","name":"Nord","dark":1,"desc":"Ardoise polaire, bleu glacier et sauge","bg":"#2e3440","s1":"#3b4252","s2":"#434c5e","s3":"#4c566a","line":"#5a657a","text":"#eceff4","muted":"#cdd5e3","accent":"#88c0d0","accent2":"#a3be8c","ink":"#2e3440","tb1":"#3b4252","tb2":"#2e3440","nt":{"kind":"grad","n1":"#3b4a5e","n2":"#2e3440","n3":"#34493f"}},
+  {"id":"rose","name":"Rosé Pine","dark":1,"desc":"Rosé Pine : fond brun-nuit, rose poudré et écume","bg":"#191724","s1":"#1f1d2e","s2":"#26233a","s3":"#403d52","line":"#4b4864","text":"#e0def4","muted":"#b4b1d0","accent":"#ebbcba","accent2":"#9ccfd8","ink":"#191724","tb1":"#26233a","tb2":"#191724","nt":{"kind":"mesh","n1":"#2c2740","n2":"#191724","n3":"#3a2a36"}},
+  {"id":"gruvbox","name":"Gruvbox","dark":1,"desc":"Gruvbox : café et ambre, rétro, très lisible","bg":"#282828","s1":"#32302f","s2":"#3c3836","s3":"#504945","line":"#665c54","text":"#ebdbb2","muted":"#cfc2a7","accent":"#d79921","accent2":"#8ec07c","ink":"#1d1d1d","tb1":"#3c3836","tb2":"#282828","nt":{"kind":"grain","n1":"#3c3836","n2":"#282828","n3":"#32302f"}},
+  {"id":"tokyo","name":"Tokyo nuit","dark":1,"desc":"Tokyo Night : bleu néon sur nuit urbaine","bg":"#1a1b26","s1":"#1f2335","s2":"#24283b","s3":"#2f3549","line":"#3b4261","text":"#c0caf5","muted":"#9aa5ce","accent":"#7aa2f7","accent2":"#73daca","ink":"#16161e","tb1":"#24283b","tb2":"#1a1b26","nt":{"kind":"mesh","n1":"#22305a","n2":"#1a1b26","n3":"#173a3a"}},
+  {"id":"sousbois","name":"Sous-bois","dark":1,"desc":"Everforest : vert mousse, feuilles et bois","bg":"#2d353b","s1":"#343f44","s2":"#3d484d","s3":"#475258","line":"#56635f","text":"#d3c6aa","muted":"#c0c9b8","accent":"#a7c080","accent2":"#e69875","ink":"#232a2e","tb1":"#3d484d","tb2":"#2d353b","nt":{"kind":"grad","n1":"#3a4a3c","n2":"#2d353b","n3":"#4a3d33"}},
+  {"id":"solarized","name":"Solarized","dark":1,"desc":"Solarized sombre : sarcelle profonde, signature des devs","bg":"#002b36","s1":"#073642","s2":"#0b4250","s3":"#15586a","line":"#1f6a7c","text":"#eee8d5","muted":"#bccaca","accent":"#2fb5aa","accent2":"#d6a21a","ink":"#002b36","tb1":"#073642","tb2":"#002b36","nt":{"kind":"solid","n1":"#002b36","n2":"#073642","n3":"#002b36"}},
+  {"id":"prisme","name":"Prisme","dark":1,"desc":"Chrome en dégradé bleu→turquoise façon Arc, accent corail","bg":"#101828","s1":"#172033","s2":"#1f2a42","s3":"#2a3856","line":"#3a4a70","text":"#f1f5ff","muted":"#aebcdc","accent":"#ff7a59","accent2":"#ffd166","ink":"#2a0b03","tb1":"#1e40af","tb2":"#0e7490","nt":{"kind":"mesh","n1":"#1b3a7a","n2":"#101828","n3":"#0e5a6e"}},
+  {"id":"crepuscule","name":"Crépuscule","dark":1,"desc":"Coucher de soleil : chrome rouge→magenta, ambre","bg":"#1f1411","s1":"#2b1a16","s2":"#38221c","s3":"#4a2d25","line":"#5f392e","text":"#fff1e8","muted":"#d9b6a6","accent":"#ffb347","accent2":"#ff7a9a","ink":"#2b1200","tb1":"#b8321f","tb2":"#8a1f4a","nt":{"kind":"mesh","n1":"#7a2a1c","n2":"#1f1411","n3":"#5a1f3a"}},
+  {"id":"aurore","name":"Aurore","dark":1,"desc":"Aurore boréale : chrome émeraude→azur, menthe vive","bg":"#0a1714","s1":"#10241f","s2":"#163029","s3":"#1f4238","line":"#2b5748","text":"#e8fff6","muted":"#99c9b9","accent":"#5ef2b5","accent2":"#5cc8ff","ink":"#03241a","tb1":"#0b6b5c","tb2":"#1d4f91","nt":{"kind":"mesh","n1":"#0f5a4a","n2":"#0a1714","n3":"#134a7a"}}];
+var KaonTheme = (() => {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const hex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  const mix = (a, b, p) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v * (1 - p) + y[i] * p)); };
+  const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const ink = (h) => (ratio('#ffffff', h) >= ratio('#111111', h) ? '#ffffff' : '#111111'); // texte lisible posé sur une couleur
+  const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
+  // réglages lus : kaon.theme, kaon.accent (vide = accent du thème), kaon.theme.tb, kaon.theme.nt, kaon.theme.radius
+  function tokens(p) {
+    const t = KAON_THEMES.find((x) => x.id === p['kaon.theme']) || KAON_THEMES[0];
+    const acc = isHex(p['kaon.accent']) ? p['kaon.accent'] : t.accent;
+    const k = { ...t, accent: acc, accent2: acc === t.accent ? t.accent2 : mix(acc, '#ffffff', t.dark ? 0.38 : 0.3), ink: ink(acc) };
+    k.s4 = mix(t.s3, t.text, 0.08);
+    const tb = p['kaon.theme.tb'] || 'plain';
+    k.tbFlat = tb === 'tinted' ? mix(t.bg, acc, 0.14) : t.bg; // couleur unie de la barre (unie ou teintée)
+    k.tbImage = tb === 'gradient' ? `linear-gradient(100deg, ${t.tb1}, ${t.tb2})` : 'none';
+    k.ntKind = p['kaon.theme.nt'] && p['kaon.theme.nt'] !== 'theme' ? p['kaon.theme.nt'] : t.nt.kind;
+    k.radius = Number.isInteger(p['kaon.theme.radius']) ? Math.max(0, Math.min(16, p['kaon.theme.radius'])) : 8;
+    k.rgb = rgb(acc).join(' ');
+    return k;
+  }
+  // couleurs d'une page de Kaon (nouvel onglet, réglages, téléchargements…)
+  function applyPage(p, root = document.documentElement) {
+    const k = tokens(p), s = root.style;
+    for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted],
+      ['accent', k.accent], ['accent2', k.accent2], ['accent-ink', k.ink], ['accent-bg', k.accent], ['accent-rgb', k.rgb], ['n1', k.nt.n1], ['n2', k.nt.n2], ['n3', k.nt.n3],
+      ['r-sm', k.radius + 'px'], ['r-md', Math.round(k.radius * 1.5) + 'px'], ['r-lg', k.radius * 2 + 'px']]) s.setProperty('--' + n, v);
+    s.colorScheme = k.dark ? 'dark' : 'light';
+    root.dataset.nt = k.ntKind;
+    return k;
+  }
+  const PREFS = ['kaon.theme', 'kaon.accent', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'kaon.theme.density'];
+  // pages de Kaon : applique le thème, puis à nouveau à chaque changement fait dans les réglages
+  async function live(K, root) {
+    const run = async () => applyPage(await K.getPrefs(PREFS), root);
+    browser.runtime.onMessage.addListener((m) => { if (m?.theme) run(); });
+    return run();
+  }
+  return { tokens, applyPage, live, mix, ink, ratio, PREFS };
+})();
+// self-check (node themes.js) : chaque thème garde un texte lisible
+if (typeof module !== 'undefined' && require.main === module) {
+  let bad = 0;
+  for (const t of KAON_THEMES) for (const s of ['bg', 's1', 's2', 's3']) if (KaonTheme.ratio(t.text, t[s]) < 4.5) { bad++; console.log('contraste faible', t.id, s); }
+  console.log(KAON_THEMES.length, 'thèmes,', bad, 'problème(s)'); process.exit(bad ? 1 : 0);
+}

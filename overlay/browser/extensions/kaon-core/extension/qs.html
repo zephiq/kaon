@@ -7,6 +7,22 @@
     <button class="act" data-run="clear">Effacer les données</button>
   </div>
   <button class="act wide" data-run="tor" id="torOpen">Fenêtre privée avec Tor</button>
+  <h2 class="sec">Interface</h2>
+  <h2>Icônes de la barre</h2>
+  <div id="tbItems" class="chips"></div>
+  <div class="row"><div><b>Couleur d'accent</b></div><div id="accents" class="swatches"></div></div>
+  <details id="moreThemes" class="more-themes">
+    <summary>Plus de thèmes</summary>
+    <div id="themeGrid" class="theme-grid"></div>
+    <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb"></div></div>
+    <div class="row"><div><b>Fond de la page d'accueil</b></div><select id="selNt"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option></select></div>
+    <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR"></div></div>
+    <div class="row"><div><b>Densité</b></div><div class="seg" id="segD"></div></div>
+  </details>
+  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
+  <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
+  <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
+
   <div id="privSec" hidden>
     <h2>Cette fenêtre privée</h2>
     <label class="row"><div><b data-info="Tor fait passer votre connexion par trois ordinateurs bénévoles dans le monde : les sites ne voient pas votre adresse IP (qui indique votre pays, votre ville et votre fournisseur). C'est plus lent.">Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
@@ -39,14 +55,6 @@
     </select></div>
   <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
   <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
-
-  <h2 class="sec">Interface</h2>
-  <div class="row"><div><b>Couleur d'accent</b></div><div id="accents" class="swatches"></div></div>
-  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
-  <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
-  <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
-  <h2>Icônes de la barre</h2>
-  <div id="tbItems" class="chips"></div>
 
   <h2 class="sec">Onglets</h2>
   <label class="row"><div><b>Onglets verticaux</b></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
@@ -85,6 +93,7 @@
     <h2 class="sec">Réinitialisation</h2>
     <div class="row"><div><b>Tout réinitialiser</b><small>Kaon repart de zéro : favoris, historique, mots de passe, cookies, extensions et réglages. Vos anciennes données sont mises de côté dans un dossier à côté du profil.</small></div><button class="danger" id="resetAll" style="flex:none;padding:0 12px">Réinitialiser</button></div>
   </div>
+  <script src="themes.js"></script>
   <script src="qs.js"></script>
 </body>
 </html>

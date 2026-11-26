@@ -1,10 +1,7 @@
 'use strict';
 // Page de premier lancement : import, navigateur par défaut, présentation des réglages rapides.
 const K = browser.kaon;
-(async () => {
-  const c = (await K.getPrefs(['kaon.accent']))['kaon.accent'];
-  if (c) document.documentElement.style.setProperty('--accent', c);
-})();
+KaonTheme.live(K);
 for (const b of document.querySelectorAll('[data-run]')) b.onclick = () => K.run(b.dataset.run);
 
 const defBtn = document.getElementById('defBtn'), defMsg = document.getElementById('defMsg');

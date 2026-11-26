@@ -71,16 +71,44 @@ for (const t of document.querySelectorAll('b[data-info]')) {
 // Couleur d'accent (couleurs de l'ancien Kaon), mise en veille, proxy
 const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
 (async () => {
-  const p = await K.getPrefs(['kaon.accent', 'kaon.sleep.minutes']);
+  const p = await K.getPrefs(['kaon.sleep.minutes', 'browser.uidensity', ...KaonTheme.PREFS]);
+  // thème : ce panneau, les pages ouvertes et les fenêtres changent tout de suite
+  const changed = async (name, value) => { await K.setPref(name, value); p[name] = value; KaonTheme.applyPage(p); paintThemeUI(); browser.runtime.sendMessage({ theme: 1 }).catch(() => {}); };
   const box = document.getElementById('accents');
-  const paintAccent = (c) => { document.documentElement.style.setProperty('--accent', c); for (const b of box.children) b.classList.toggle('on', b.dataset.c === c); };
   for (const c of ACCENTS) {
     const b = document.createElement('button');
     b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c;
-    b.onclick = () => { K.setPref('kaon.accent', c); paintAccent(c); browser.runtime.sendMessage({ accent: c }).catch(() => {}); };
+    b.onclick = () => changed('kaon.accent', c);
     box.append(b);
   }
-  paintAccent(p['kaon.accent'] || ACCENTS[0]);
+  const grid = document.getElementById('themeGrid');
+  for (const t of KAON_THEMES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'theme-chip'; b.dataset.id = t.id; b.title = t.desc;
+    const dot = document.createElement('i'); dot.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
+    b.append(dot, t.name);
+    // nouveau thème : son propre accent (le choix d'accent précédent est oublié)
+    b.onclick = async () => { await K.setPref('kaon.accent', null); delete p['kaon.accent']; changed('kaon.theme', t.id); };
+    grid.append(b);
+  }
+  const seg = (id, items, name, conv = (v) => v) => {
+    const el = document.getElementById(id);
+    for (const [v, label] of items) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = label; b.onclick = () => changed(name, conv(v)); el.append(b); }
+  };
+  seg('segTb', [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], 'kaon.theme.tb');
+  seg('segR', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond']], 'kaon.theme.radius', Number);
+  seg('segD', [['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], 'browser.uidensity', Number);
+  const nt = document.getElementById('selNt');
+  nt.onchange = () => changed('kaon.theme.nt', nt.value);
+  function paintThemeUI() {
+    const k = KaonTheme.tokens(p);
+    for (const b of box.children) b.classList.toggle('on', b.dataset.c === k.accent);
+    for (const b of grid.children) b.classList.toggle('on', b.dataset.id === k.id);
+    const pick = (id, v) => { for (const b of document.getElementById(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
+    pick('segTb', p['kaon.theme.tb'] || 'plain'); pick('segR', k.radius); pick('segD', p['browser.uidensity'] ?? 0);
+    nt.value = p['kaon.theme.nt'] || 'theme';
+  }
+  KaonTheme.applyPage(p); paintThemeUI();
   const sm = document.getElementById('sleepMin');
   sm.value = String(p['kaon.sleep.minutes'] || 30);
   sm.onchange = () => K.setPref('kaon.sleep.minutes', +sm.value);
