@@ -78,7 +78,7 @@ function renderStreams() {
 }
 
 async function renderJobs() {
-  const jobs = (await K.mediaInfo(tabId)).jobs;
+  const jobs = await K.mediaJobs(); // léger : pas d'analyse de la page
   const key = JSON.stringify(jobs); if (key === renderJobs.key) return; renderJobs.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
   $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
@@ -113,7 +113,9 @@ async function renderJobs() {
   renderPage(); renderStreams(); renderJobs();
   K.mediaThumb(tabId).then((a) => { analysis = a; renderPage(); renderStreams(); });
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
-  setInterval(async () => { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); } renderJobs(); }, 1000);
+  // rappel seulement après la réponse précédente : jamais d'appels qui s'empilent sur une page lourde (YouTube)
+  const tick = async () => { try { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); } await renderJobs(); } finally { setTimeout(tick, 1500); } };
+  tick();
 })();
 
 // Capture en direct : démarrer, suivre la taille capturée, arrêter et enregistrer
@@ -132,7 +134,8 @@ async function renderJobs() {
     btn.disabled = false;
     renderJobs();
   };
-  setInterval(async () => paintRec(await K.mediaCapture(tabId, 'status')), 1000);
+  const recTick = async () => { try { paintRec(await K.mediaCapture(tabId, 'status')); } finally { setTimeout(recTick, 1000); } };
+  recTick();
 })();
 // « Autres éléments détectés » : tout ce qui a été écarté, replié en bas du panneau (téléchargeable quand même)
 function renderOthers() {

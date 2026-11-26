@@ -135,3 +135,4 @@ pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la ba
 pref("kaon.version", "1.0.1");   // version de Kaon (comparée au fichier de mises à jour)
 pref("kaon.update.url", "");      // adresse du fichier de version (https), vide = pas de vérification
 // Résolutions DNS anticipées : coupées seulement pendant une session Tor (torGlobals), le reste du temps la navigation reste rapide
+pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
