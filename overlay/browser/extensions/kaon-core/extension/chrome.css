@@ -254,3 +254,8 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 /* Arrondis du thème : barre d'adresse (Bulle = pilule), menus et panneaux */
 #urlbar, #searchbar { --urlbar-background-border-radius: var(--k-r-md) !important; }
 :root { --arrowpanel-border-radius: var(--k-r-md) !important; --panel-border-radius: var(--k-r-md) !important; }
+/* Rond et Bulle : la page devient une carte arrondie, détachée du bord (comme Arc ou Zen) */
+:root[kaon-round] #tabbrowser-tabbox { margin: 0 6px 6px !important; }
+:root[kaon-round] .browserStack, :root[kaon-round] #tabbrowser-tabpanels { border-radius: var(--k-r-md) !important; overflow: hidden !important; }
+:root[kaon-round][sizemode="maximized"] #tabbrowser-tabbox, :root[kaon-round][inFullscreen] #tabbrowser-tabbox { margin: 0 !important; }
+:root[kaon-round][inFullscreen] .browserStack, :root[kaon-round][inFullscreen] #tabbrowser-tabpanels { border-radius: 0 !important; }
