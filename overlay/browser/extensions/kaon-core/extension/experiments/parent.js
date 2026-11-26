@@ -59,7 +59,10 @@ function windowApi() {
   const setRgn = user32.declare('SetWindowRgn', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.voidptr_t, ctypes.int32_t);
   const roundRgn = gdi32.declare('CreateRoundRectRgn', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t);
   const set = (hwnd, attr, value) => { const v = ctypes.uint32_t(value); dwmSet(ctypes.UInt64(hwnd), attr, v.address(), 4); };
+  const releaseCapture = user32.declare('ReleaseCapture', ctypes.winapi_abi, ctypes.int32_t);
+  const post = user32.declare('PostMessageW', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.uint32_t, ctypes.uintptr_t, ctypes.intptr_t);
   winApi = {
+    resize: (hwnd, ht, x, y) => { releaseCapture(); post(ctypes.UInt64(hwnd), 0xA1, ht, (x & 0xFFFF) | ((y & 0xFFFF) << 16)); }, // WM_NCLBUTTONDOWN : Windows lance le redimensionnement
     corner: (hwnd, pref) => set(hwnd, 33, pref), // DWMWA_WINDOW_CORNER_PREFERENCE
     border: (hwnd, colorref) => set(hwnd, 34, colorref), // DWMWA_BORDER_COLOR ; 0xFFFFFFFE = aucun contour
     shape: (hwnd, d) => { // forme arrondie (diamètre en pixels réels) ; 0 = forme normale
@@ -73,13 +76,37 @@ function windowApi() {
   };
   return winApi;
 }
+// La découpe exclut les bordures invisibles de Windows, où se trouvent les zones de redimensionnement :
+// on les remplace par de fines zones transparentes dans la fenêtre, qui rendent la main à Windows au clic.
+// [nom, code HT de Windows, curseur, style de position]
+const EDGES = [
+  ['l', 10, 'ew-resize', 'left:0;top:20px;bottom:20px;width:5px'], ['r', 11, 'ew-resize', 'right:0;top:20px;bottom:20px;width:5px'],
+  ['b', 15, 'ns-resize', 'bottom:0;left:20px;right:20px;height:5px'],
+  // coins du bas : plus grands, car l'extrême coin est hors de la forme arrondie (le haut reste géré par Windows)
+  ['bl', 16, 'nesw-resize', 'left:0;bottom:0;width:20px;height:20px'], ['br', 17, 'nwse-resize', 'right:0;bottom:0;width:20px;height:20px'],
+];
+function resizeEdges(win, api, hwnd, on) {
+  const d = win.document;
+  for (const [id, ht, cursor, pos] of EDGES) {
+    const old = d.getElementById('kaon-edge-' + id);
+    if (!on) { old?.remove(); continue; }
+    if (old) continue;
+    const e = d.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    e.id = 'kaon-edge-' + id;
+    e.style.cssText = `position:fixed;${pos};z-index:2147483647;cursor:${cursor};-moz-window-dragging:no-drag`;
+    e.addEventListener('mousedown', (ev) => { if (ev.button !== 0) return; ev.preventDefault(); api.resize(hwnd, ht, Math.round(ev.screenX * win.devicePixelRatio), Math.round(ev.screenY * win.devicePixelRatio)); });
+    d.documentElement.append(e);
+  }
+}
 function windowCorners(win, radius, line) {
   // reprises d'abord : au lancement la fenêtre n'est pas encore prête et le premier essai peut échouer
   if (!win.__kaonShape) {
     win.__kaonShape = true;
     let t = 0;
     const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, k.line); }, delay); };
-    for (const ev of ['resize', 'sizemodechange', 'activate']) win.addEventListener(ev, () => again());
+    for (const ev of ['sizemodechange', 'activate']) win.addEventListener(ev, () => again());
+    // pendant un redimensionnement la découpe doit suivre tout de suite (sinon l'ancienne taille rogne la fenêtre)
+    win.addEventListener('resize', () => { const k = themeTokens(); windowCorners(win, k.radius, k.line); again(120); });
     for (const ms of [300, 1000, 2500, 5000]) win.setTimeout(() => again(0), ms);
   }
   try {
@@ -90,6 +117,7 @@ function windowCorners(win, radius, line) {
     const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
     api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
     api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
+    resizeEdges(win, api, hwnd, big);
   } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
 }
 
