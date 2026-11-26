@@ -1292,6 +1292,12 @@ function setupTorBox(win, tries = 0) {
 }
 
 // Pages d'accueil de Firefox (about:home, about:privatebrowsing) remplacées par la page Kaon dès qu'elles s'affichent
+// « Afficher tous les téléchargements » (bouton, Ctrl+J, menu) : dans un onglet, comme une page web, plutôt que la fenêtre Bibliothèque.
+// Les vidéos téléchargées par Kaon y figurent aussi (ajoutées à la liste de Firefox).
+function downloadsInTab(win) {
+  if (!win.BrowserCommands) return;
+  win.BrowserCommands.downloadsUI = () => win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+}
 function kaonStartPage(win) {
   if (!win.gBrowser) return;
   // adresse de la page Kaon elle-même : au démarrage, Firefox ne sait pas encore que Kaon remplace sa page Nouvel onglet
@@ -1562,7 +1568,7 @@ function setupWindow(win, css) {
   (win.delayedStartupPromise || Promise.resolve()).then(() => {
     // fenêtre privée ouverte depuis une fenêtre Tor (lien, fenêtre surgissante…) : en Tor aussi, sinon elle révélerait votre adresse
     if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) { try { setTor(win, true); } catch (err) { Cu.reportError(err); } }
-    for (const step of [addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu]) {
+    for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu]) {
       try { step(win); } catch (err) { Cu.reportError(err); }
     }
   });
