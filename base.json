@@ -1,11 +1,11 @@
 {
   "comment": "Version de Firefox sur laquelle Kaon est construit. Mettre à jour à chaque correctif ESR (voir tools/).",
   "product": "firefox",
-  "version": "153.7.0esr",
-  "url": "https://archive.mozilla.org/pub/firefox/releases/153.7.0esr/source/firefox-153.7.0esr.source.tar.xz",
-  "sha256": "7f8715ee7de2cf36a156216a9b1c7f26d1653010e65793bb2fce66e12edb6ea0",
-  "sha256_source": "https://archive.mozilla.org/pub/firefox/releases/153.7.0esr/SHA256SUMS",
-  "srcdir": "C:/kaon-build/src/firefox-153.7.0",
+  "version": "153.8.0esr",
+  "url": "https://archive.mozilla.org/pub/firefox/releases/153.8.0esr/source/firefox-153.8.0esr.source.tar.xz",
+  "sha256": "824d5e0bbcae30825ee4ec3267d21018b01d33ac2fda50065de8c41153d4ec85",
+  "sha256_source": "https://archive.mozilla.org/pub/firefox/releases/153.8.0esr/SHA256SUMS",
+  "srcdir": "C:/kaon-build/src/firefox-153.8.0",
   "objdir": "C:/kaon-build/obj",
   "mozbuild_state": "C:/kaon-build/mozbuild"
 }
