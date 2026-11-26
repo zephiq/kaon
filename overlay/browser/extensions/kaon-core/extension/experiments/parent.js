@@ -17,6 +17,7 @@ const PREFS = new Set([
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
@@ -138,6 +139,7 @@ const SHORTCUTS = [
   { key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // fenêtre privée (Firefox : rouvrir une fenêtre)
   { key: ',', mods: 'accel', run: (w) => w.openPreferences() },                    // paramètres
   { key: 'K', mods: 'accel', run: (w) => openPalette(w) },                         // palette (Firefox : recherche web)
+  { key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') },           // recherche d'onglets (Firefox : extensions, aussi dans les réglages rapides)
   { key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() }, // incrustation vidéo
   { keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },  // mode lecture
 ];
@@ -329,6 +331,9 @@ function torFP(win) {
     if (!bc) continue;
     try { if (bc.timezoneOverride !== (utc ? 'UTC' : '')) bc.timezoneOverride = utc ? 'UTC' : ''; } catch (e) { Cu.reportError(e); }
     try { if (bc.languageOverride !== (lang ? 'en-US' : '')) bc.languageOverride = lang ? 'en-US' : ''; } catch (e) { Cu.reportError(e); }
+    // niveau « le plus sûr » : JavaScript coupé dans cet onglet (le réglage global toucherait aussi les fenêtres normales)
+    const js = !(on && Services.prefs.getBoolPref('kaon.tor.safest', false));
+    try { if (bc.allowJavascript !== js) bc.allowJavascript = js; } catch (e) { Cu.reportError(e); }
   }
   letterbox(win, on && torOpt('letterbox'));
 }
@@ -407,6 +412,11 @@ function torGlobals(open) {
   const mine = Services.prefs.getStringPref(k, '').split(',').filter((t) => t && !TOR_FPP.includes(t)); // réglages de l'utilisateur gardés
   const v = (open ? [...mine, ...TOR_FPP] : mine).join(',');
   if (v) Services.prefs.setStringPref(k, v); else Services.prefs.clearUserPref(k);
+  // WebRTC entièrement coupé pendant une session Tor (option) ; rétabli seulement si c'est Kaon qui l'a coupé
+  const rtc = 'media.peerconnection.enabled', mark = 'kaon.tor.webrtcSet';
+  if (open && Services.prefs.getBoolPref('kaon.tor.nowebrtc', false)) {
+    if (Services.prefs.getBoolPref(rtc, true)) { Services.prefs.setBoolPref(rtc, false); Services.prefs.setBoolPref(mark, true); }
+  } else if (Services.prefs.getBoolPref(mark, false)) { Services.prefs.clearUserPref(rtc); Services.prefs.clearUserPref(mark); }
 }
 // Taille d'affichage arrondie : les sites voient une taille commune (multiple de 100 px), comme le Tor Browser
 function letterbox(win, on) {
@@ -1135,6 +1145,7 @@ function paletteActions(win) {
     ['Nouvelle fenêtre privée', 'Ctrl+Maj+N', () => win.OpenBrowserWindow({ private: true })],
     ['Nouvelle fenêtre privée avec Tor', '', () => { const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })); w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); }],
     ['Nouvel espace de travail', '', () => addSpace(win)],
+    ['Rechercher un onglet (ouverts et fermés récemment)', 'Ctrl+Maj+A', () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
     ['Écran partagé', 'Ctrl+Maj+S', () => ACTIONS['kaon-split'](win)],
     ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win)],
     ['Toujours au premier plan', 'Ctrl+Maj+P', () => ACTIONS['kaon-ontop'](win)],
@@ -1174,13 +1185,14 @@ async function placesMatches(words) {
   }
   return out;
 }
-function openPalette(win) {
-  const d = win.document;
+// mode « tabs » (Ctrl+Maj+A) : seulement les onglets ouverts (tous les espaces) et les onglets fermés récemment
+function openPalette(win, mode) {
+  const d = win.document, tabsOnly = mode === 'tabs';
   if (d.getElementById('kaon-cmdk')) return d.getElementById('kaon-cmdk-in').focus();
   const H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
   const back = H('div'); back.id = 'kaon-cmdk';
   const box = H('div', 'kcmd-box');
-  const input = H('input', 'kcmd-in'); input.id = 'kaon-cmdk-in'; input.placeholder = 'Rechercher un onglet, une action, un favori ou sur le web…';
+  const input = H('input', 'kcmd-in'); input.id = 'kaon-cmdk-in'; input.placeholder = tabsOnly ? 'Rechercher un onglet ouvert ou fermé récemment…' : 'Rechercher un onglet, une action, un favori ou sur le web…';
   const list = H('div', 'kcmd-list');
   box.append(input, list); back.append(box);
   d.documentElement.append(back);
@@ -1209,6 +1221,16 @@ function openPalette(win) {
       const u = t.linkedBrowser.currentURI.spec;
       if (t.closing || /^about:(newtab|home|blank)/.test(u) || !hit(t.label, u)) continue;
       next.push({ kind: 'Onglet', kindId: 'tab', title: t.label, sub: host(u), icon: t.image || '', run: () => { if (t.__kaonSpace && t.__kaonSpace !== curSpace(win)) switchSpace(win, t.__kaonSpace); win.gBrowser.selectedTab = t; } });
+    }
+    if (tabsOnly) {
+      let closed = [];
+      try { closed = win.SessionStore.getClosedTabDataForWindow(win); } catch (e) { Cu.reportError(e); }
+      for (const c of closed) {
+        const e = c.state?.entries?.[(c.state.index || 1) - 1], u = e?.url || '';
+        if (!u || !hit(c.title, u)) continue;
+        next.push({ kind: 'Fermé', kindId: 'hist', title: c.title || u, sub: host(u), run: () => win.SessionStore.undoCloseById(c.closedId, true, win) });
+      }
+      items = next.slice(0, 60); sel = 0; return paint();
     }
     for (const [label, kbd, fn] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Action', kindId: 'act', title: label, sub: kbd, run: fn });
     if (q) {
@@ -1415,7 +1437,7 @@ function setupSpaces(win, tries = 0) {
   if (ctx && !PrivateBrowsingUtils.isWindowPrivate(win)) {
     const menu = d.createXULElement('menu'); menu.id = 'kaon-move-space'; menu.setAttribute('label', 'Déplacer vers l\'espace');
     const pop = d.createXULElement('menupopup'); menu.append(pop);
-    ctx.querySelector('#context_moveTabOptions')?.before(menu) ?? ctx.prepend(menu);
+    const at = ctx.querySelector('#context_moveTabOptions'); if (at) at.before(menu); else ctx.prepend(menu); // before() renvoie undefined : pas de ??
     ctx.addEventListener('popupshowing', (e) => {
       if (e.target !== ctx) return;
       const tab = win.TabContextMenu.contextTab, others = spacesList().filter((s) => s.id !== tabSpace(tab, 0));
@@ -1432,6 +1454,18 @@ function setupSpaces(win, tries = 0) {
 }
 
 // Pastilles (espaces, Tor) : barre d'onglets en mode horizontal, barre de navigation en mode vertical (la barre d'onglets y est masquée)
+// menu clic droit d'un onglet : « Ouvrir dans une fenêtre privée » (comme l'ancien Kaon), absent des fenêtres privées
+function privateTabMenu(win) {
+  const d = win.document, ctx = d.getElementById('tabContextMenu');
+  if (!ctx || d.getElementById('kaon-tab-private') || PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  const m = d.createXULElement('menuitem'); m.id = 'kaon-tab-private'; m.setAttribute('label', 'Ouvrir dans une fenêtre privée');
+  const at = d.getElementById('context_openTabInWindow'); if (at) at.after(m); else ctx.prepend(m);
+  ctx.addEventListener('popupshowing', (e) => {
+    if (e.target !== ctx) return;
+    m.hidden = !/^https?:/i.test(win.TabContextMenu.contextTab?.linkedBrowser.currentURI.spec || '');
+  });
+  m.addEventListener('command', () => win.openTrustedLinkIn(win.TabContextMenu.contextTab.linkedBrowser.currentURI.spec, 'window', { private: true }));
+}
 function placePills(win) {
   const d = win.document, vt = Services.prefs.getBoolPref('sidebar.verticalTabs', false);
   const spaces = d.getElementById('kaon-spaces'), torbox = d.getElementById('kaon-torbox');
@@ -1528,7 +1562,7 @@ function setupWindow(win, css) {
   (win.delayedStartupPromise || Promise.resolve()).then(() => {
     // fenêtre privée ouverte depuis une fenêtre Tor (lien, fenêtre surgissante…) : en Tor aussi, sinon elle révélerait votre adresse
     if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) { try { setTor(win, true); } catch (err) { Cu.reportError(err); } }
-    for (const step of [addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield]) {
+    for (const step of [addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu]) {
       try { step(win); } catch (err) { Cu.reportError(err); }
     }
   });
@@ -1583,6 +1617,59 @@ function brandFirst(path) {
     new L10nFileSource('kaon-brand', id, [lang], path),
   ]);
 }
+// ---------- uBlock Origin manquant ----------
+// Installé par la règle ExtensionSettings (ou fourni dans distribution\extensions) ; sans réseau au premier lancement, il peut manquer.
+const UBLOCK = 'uBlock0@raymondhill.net';
+const UBLOCK_URL = 'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi'; // même adresse que policies.json
+async function checkUblock() {
+  if (await AddonManager.getAddonByID(UBLOCK)) return; // installé ; désactivé = choix de l'utilisateur
+  const w = Services.wm.getMostRecentWindow('navigator:browser'), win = w && Cu.waiveXrays(w);
+  if (!win || win.__kaonTor) return; // pas de téléchargement hors de Tor depuis une fenêtre Tor
+  const box = win.gNotificationBox;
+  if (box.getNotificationWithValue('kaon-ublock')) return;
+  await box.appendNotification('kaon-ublock', { label: 'Le bloqueur de pubs (uBlock Origin) n\'est pas installé : vous n\'êtes pas protégé contre les publicités et les traqueurs.', priority: box.PRIORITY_WARNING_MEDIUM }, [{
+    label: 'Réessayer l\'installation',
+    callback: () => {
+      (async () => {
+        const inst = await AddonManager.getInstallForURL(UBLOCK_URL, { telemetryInfo: { source: 'enterprise-policy' } });
+        await inst.install();
+      })().catch((e) => { Cu.reportError(e); setTimeout(() => checkUblock().catch(() => {}), 1000); }); // échec : le message revient
+    },
+  }]);
+}
+
+// ---------- Export / import des réglages ----------
+// Fichier JSON : préférences autorisées (PREFS + espaces) et données de la page d'accueil. À l'import, seules ces clés,
+// avec le bon type, sont acceptées ; le reste du fichier est ignoré.
+const EXPORT_EXTRA = ['kaon.spaces'];
+const STORE_KEYS = ['ntpPins', 'apps', 'appsSuite'];
+const exportable = (n) => (PREFS.has(n) || EXPORT_EXTRA.includes(n)) && n !== 'kaon.version';
+async function pickFile(save) {
+  const win = Services.wm.getMostRecentWindow('navigator:browser');
+  const fp = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker);
+  fp.init(win.browsingContext, save ? 'Exporter mes réglages' : 'Importer des réglages', save ? Ci.nsIFilePicker.modeSave : Ci.nsIFilePicker.modeOpen);
+  fp.appendFilter('Réglages Kaon (*.json)', '*.json');
+  if (save) { fp.defaultString = 'reglages-kaon.json'; fp.defaultExtension = 'json'; }
+  const r = await new Promise((res) => fp.open(res));
+  return r === Ci.nsIFilePicker.returnCancel ? null : fp.file.path;
+}
+const webList = (v) => Array.isArray(v) ? v.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url)).slice(0, 500).map((p) => ({ name: String(p.name || '').slice(0, 100), url: p.url })) : null;
+function readSettings(data) {
+  const P = Services.prefs, prefs = [], storage = {};
+  for (const [n, v] of Object.entries(data?.prefs && typeof data.prefs === 'object' ? data.prefs : {})) {
+    if (!exportable(n)) continue;
+    const t = P.getPrefType(n);
+    const ok = t === P.PREF_BOOL ? typeof v === 'boolean' : t === P.PREF_INT ? Number.isInteger(v) : t === P.PREF_STRING ? typeof v === 'string' : ['boolean', 'string'].includes(typeof v) || Number.isInteger(v);
+    if (!ok) continue;
+    if (n === 'kaon.spaces') { try { const l = JSON.parse(v); if (!Array.isArray(l) || !l.every((x) => Number.isInteger(x?.id) && typeof x.name === 'string')) continue; } catch { continue; } }
+    prefs.push([n, v]);
+  }
+  const st = data?.storage && typeof data.storage === 'object' ? data.storage : {};
+  for (const k of ['ntpPins', 'apps']) { const l = webList(st[k]); if (l) storage[k] = l; }
+  if (typeof st.appsSuite === 'string' && st.appsSuite.length < 50) storage.appsSuite = st.appsSuite;
+  return { prefs, storage };
+}
+
 let started = false;
 this.kaon = class extends ExtensionAPI {
   onStartup() {
@@ -1627,6 +1714,17 @@ this.kaon = class extends ExtensionAPI {
     Services.prefs.addObserver('kaon.ui.extensionsButton', extBtn);
     Services.prefs.addObserver('kaon.accent', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); });
     setInterval(sleepTabs, 60000);
+    setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
+    // premier lancement : page de bienvenue de Kaon (import, navigateur par défaut, réglages rapides)
+    const firstRun = this.extension.baseURI.resolve('firstrun.html');
+    const openFirstRun = (tries = 0) => {
+      if (Services.prefs.getBoolPref('kaon.firstrun.done', false)) return;
+      const w = Services.wm.getMostRecentWindow('navigator:browser');
+      if (!w) { if (tries < 20) setTimeout(() => openFirstRun(tries + 1), 3000); return; }
+      Services.prefs.setBoolPref('kaon.firstrun.done', true);
+      Cu.waiveXrays(w).openTrustedLinkIn(firstRun, 'tab');
+    };
+    setTimeout(openFirstRun, 3000);
     setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
     IOUtils.getChildren(PathUtils.tempDir).then((l) => { for (const f of l) if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin|kaon-dl-\d+-\d+)$/.test(PathUtils.filename(f))) IOUtils.remove(f, { recursive: true }).catch(() => {}); }).catch(() => {});
@@ -1637,7 +1735,11 @@ this.kaon = class extends ExtensionAPI {
     });
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
-    Services.prefs.addObserver('kaon.tor.', () => { for (const w of torWindows()) torFP(w); });
+    Services.prefs.addObserver('kaon.tor.', (s, t, name) => {
+      if (name === 'kaon.tor.webrtcSet' || name === 'kaon.tor.globalsSet') return;
+      for (const w of torWindows()) torFP(w);
+      if (name === 'kaon.tor.nowebrtc') torGlobals(torWindows().length > 0);
+    });
     Services.obs.addObserver(() => { torStop(); torGlobals(false); for (const j of media.jobs) killTree(j.proc); Services.prefs.setIntPref('kaon.shield.total', shield.total); }, 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     for (const win of Services.wm.getEnumerator('navigator:browser')) onWin(win);
@@ -1747,9 +1849,10 @@ this.kaon = class extends ExtensionAPI {
           const socks = Services.prefs.getStringPref('network.proxy.socks', '');
           return { mode: type === 1 ? 'manual' : type === 0 ? 'none' : 'system', kind: socks ? 'socks' : 'http',
             host: socks || Services.prefs.getStringPref('network.proxy.http', ''),
-            port: socks ? Services.prefs.getIntPref('network.proxy.socks_port', 0) : Services.prefs.getIntPref('network.proxy.http_port', 0) };
+            port: socks ? Services.prefs.getIntPref('network.proxy.socks_port', 0) : Services.prefs.getIntPref('network.proxy.http_port', 0),
+            bypass: Services.prefs.getStringPref('network.proxy.no_proxies_on', '') };
         },
-        async setProxy({ mode, kind, host, port }) {
+        async setProxy({ mode, kind, host, port, bypass }) {
           const P = Services.prefs;
           if (mode === 'none') return P.setIntPref('network.proxy.type', 0);
           if (mode !== 'manual') return P.setIntPref('network.proxy.type', 5);
@@ -1761,6 +1864,11 @@ this.kaon = class extends ExtensionAPI {
             P.setIntPref('network.proxy.socks_version', 5); P.setBoolPref('network.proxy.socks_remote_dns', true); // DNS par le proxy aussi
           } else {
             for (const k of ['http', 'ssl']) { P.setStringPref(`network.proxy.${k}`, host); P.setIntPref(`network.proxy.${k}_port`, port); }
+          }
+          // sites joints sans proxy (séparés par des virgules), ex. « localhost, 192.168.0.0/16, .intranet »
+          if (typeof bypass === 'string') {
+            if (!/^[a-z0-9.*\-:\[\]\/,\s<>]*$/i.test(bypass) || bypass.length > 2000) throw new ExtensionUtils.ExtensionError('Liste d\'exceptions invalide');
+            if (bypass.trim()) P.setStringPref('network.proxy.no_proxies_on', bypass.trim()); else P.clearUserPref('network.proxy.no_proxies_on');
           }
           P.setIntPref('network.proxy.type', 1);
         },
@@ -1871,6 +1979,46 @@ this.kaon = class extends ExtensionAPI {
           r.apps = arr('apps').filter((p) => web(p.url)).map((p) => ({ name: String(p.name || '').slice(0, 100), url: p.url }));
           return r;
         },
+        // ---- export / import des réglages (fichier choisi par l'utilisateur) ----
+        async exportSettings(storage) {
+          const file = await pickFile(true);
+          if (!file) return false;
+          const P = Services.prefs, prefs = {};
+          for (const n of [...PREFS, ...EXPORT_EXTRA]) {
+            if (!exportable(n) || !P.prefHasUserValue(n)) continue; // valeurs par défaut : rien à exporter
+            const t = P.getPrefType(n);
+            prefs[n] = t === P.PREF_BOOL ? P.getBoolPref(n) : t === P.PREF_INT ? P.getIntPref(n) : P.getStringPref(n);
+          }
+          const st = {};
+          for (const k of STORE_KEYS) if (storage && storage[k] !== undefined) st[k] = storage[k];
+          await IOUtils.writeUTF8(file, JSON.stringify({ kaon: 'reglages', version: 1, prefs, storage: st }, null, 2));
+          return true;
+        },
+        // le panneau se ferme souvent pendant le choix du fichier : la partie « page d'accueil » est gardée en attente
+        // (kaon.import.pending) et appliquée par le panneau ou la page Nouvel onglet via takeImported()
+        async importSettings() {
+          const file = await pickFile(false);
+          if (!file) return null;
+          let data;
+          try { data = JSON.parse(await IOUtils.readUTF8(file)); } catch { throw new ExtensionUtils.ExtensionError('Fichier illisible : ce n\'est pas un fichier de réglages Kaon.'); }
+          if (data?.kaon !== 'reglages') throw new ExtensionUtils.ExtensionError('Ce fichier n\'est pas un fichier de réglages Kaon.');
+          const { prefs, storage } = readSettings(data), P = Services.prefs;
+          for (const [n, v] of prefs) {
+            try { if (typeof v === 'boolean') P.setBoolPref(n, v); else if (Number.isInteger(v)) P.setIntPref(n, v); else P.setStringPref(n, v); } catch (e) { Cu.reportError(e); }
+          }
+          if (Object.keys(storage).length) P.setStringPref('kaon.import.pending', JSON.stringify(storage));
+          for (const w of Services.wm.getEnumerator('navigator:browser')) { try { applySpace(Cu.waiveXrays(w)); } catch {} }
+          return { prefs: prefs.length, storage: Object.keys(storage).length };
+        },
+        async takeImported() {
+          const v = Services.prefs.getStringPref('kaon.import.pending', '');
+          if (!v) return null;
+          Services.prefs.clearUserPref('kaon.import.pending');
+          try { return readSettings({ storage: JSON.parse(v) }).storage; } catch { return null; }
+        },
+        async isDefaultBrowser() {
+          try { return Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser')).ShellService.isDefaultBrowser(false, false); } catch { return null; }
+        },
         async checkUpdate() { return checkUpdate(); },
         async installUpdate() { return installUpdate(); },
         async setEngine(name) {
@@ -1901,6 +2049,9 @@ this.kaon = class extends ExtensionAPI {
             case 'privacy': win.openPreferences('privacy'); break;
             case 'passwords': win.openTrustedLinkIn('about:logins', 'tab'); break;
             case 'addons': win.BrowserAddonUI.openAddonsMgr(); break;
+            case 'migrate': win.MigrationUtils.showMigrationWizard(win, { entrypoint: win.MigrationUtils.MIGRATION_ENTRYPOINTS.FILE_MENU }); break;
+            case 'default': await win.ShellService.setDefaultBrowser(false); break; // Windows : ouvre au besoin les Paramètres du système
+            case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) { clearPrivateData(); for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload(); } break;
             case 'reset': { const { ResetProfile } = ChromeUtils.importESModule('resource://gre/modules/ResetProfile.sys.mjs'); ResetProfile.openConfirmationDialog(win); break; }
           }
         },
