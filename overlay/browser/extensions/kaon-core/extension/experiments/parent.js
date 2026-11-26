@@ -56,6 +56,9 @@ function windowApi() {
   const getClient = user32.declare('GetClientRect', ctypes.winapi_abi, ctypes.int32_t, H, RECT.ptr);
   const POINT = new ctypes.StructType('POINT', [{ x: ctypes.int32_t }, { y: ctypes.int32_t }]);
   const toScreen = user32.declare('ClientToScreen', ctypes.winapi_abi, ctypes.int32_t, H, POINT.ptr);
+  const setProp = user32.declare('SetPropW', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.char16_t.ptr, ctypes.uintptr_t);
+  const getProp = user32.declare('GetPropW', ctypes.winapi_abi, ctypes.uintptr_t, H, ctypes.char16_t.ptr);
+  const setPos = user32.declare('SetWindowPos', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.intptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.uint32_t);
   const setRgn = user32.declare('SetWindowRgn', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.voidptr_t, ctypes.int32_t);
   const roundRgn = gdi32.declare('CreateRoundRectRgn', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t);
   const set = (hwnd, attr, value) => { const v = ctypes.uint32_t(value); dwmSet(ctypes.UInt64(hwnd), attr, v.address(), 4); };
@@ -66,6 +69,10 @@ function windowApi() {
     corner: (hwnd, pref) => set(hwnd, 33, pref), // DWMWA_WINDOW_CORNER_PREFERENCE
     border: (hwnd, colorref) => set(hwnd, 34, colorref), // DWMWA_BORDER_COLOR ; 0xFFFFFFFE = aucun contour
     // dessin de Windows autour de la fenêtre (ombre, liseré) : coupé quand Kaon découpe la forme, sinon il suit l'ancien rectangle
+    // recalcul du cadre de la fenêtre (même taille, même place) : le moteur (nsWindow.cpp, marque KaonFrameless) retire alors sa bordure invisible
+    // marque propre à chaque fenêtre, lue par le moteur (nsWindow.cpp) : vrai = fenêtre sans bordure invisible
+    frameless: (hwnd, on) => { const h = ctypes.UInt64(hwnd); if (!!Number(getProp(h, 'KaonFrameless')) === on) return false; setProp(h, 'KaonFrameless', on ? 1 : 0); return true; },
+    reframe: (hwnd) => { const h = ctypes.UInt64(hwnd), r = new RECT(); getRect(h, r.address()); setPos(h, 0, 0, 0, r.right - r.left, r.bottom - r.top, 0x0036); }, // FRAMECHANGED|NOMOVE|NOZORDER|NOACTIVATE
     frame: (hwnd, off) => set(hwnd, 2, off ? 1 : 0), // DWMWA_NCRENDERING_POLICY : 1 = désactivé, 0 = selon la fenêtre
     shape: (hwnd, d) => { // forme arrondie (diamètre en pixels réels) ; 0 = forme normale
       const h = ctypes.UInt64(hwnd);
@@ -118,7 +125,9 @@ function windowCorners(win, radius, line) {
     api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
     const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
     api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
-    api.frame(hwnd, big);
+    api.frame(hwnd, false); // dessin de Windows gardé : le couper empêchait la fenêtre sans bordure de s'afficher
+    // fenêtre découpée : sans bordure invisible (sinon une bande apparaît entre la forme et l'ombre de Windows)
+    if (api.frameless(hwnd, big)) api.reframe(hwnd);
     api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
     resizeEdges(win, api, hwnd, big);
   } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
