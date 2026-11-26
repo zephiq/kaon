@@ -6,11 +6,11 @@
   #category-home, #category-ai-features, #category-experimental,
   a[href*="support.mozilla.org"], moz-support-link, .learnMore, [support-page], #category-more-from-mozilla, #helpButton,
   setting-group:has(#fxaAccountDisabled), setting-group:has(#noFxaAccountGroup) { display: none !important; }
-  :root { --color-accent-primary: #8b7bff !important; --color-accent-primary-hover: #9d8fff !important; --color-accent-primary-active: #7a69f0 !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
+  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--accent) 88%, white) !important; --color-accent-primary-active: color-mix(in srgb, var(--accent) 88%, black) !important; --focus-outline-color: var(--accent) !important; --border-radius-small: 6px !important; --border-radius-medium: 8px !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
 }
 @-moz-document url-prefix("about:addons") {
   #recommended-addons-footer, .discopane-notice, taar-notice, recommended-addon-list, #categories button[name="discover"] { display: none !important; }
-  :root { --color-accent-primary: #8b7bff !important; --background-color-canvas: #0d0d11 !important; }
+  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --focus-outline-color: var(--accent) !important; --background-color-canvas: #0d0d11 !important; }
 }
 /* thème « Alpenglow » de Firefox : retiré de la liste des thèmes */
 @-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
