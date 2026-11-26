@@ -42,6 +42,11 @@ document.getElementById('resetAll').onclick = () => {
   K.run('resetAll');
 };
 // bulles ⓘ : explication des termes techniques, affichée sous le réglage
+let ck = 0;
+for (const lab of document.querySelectorAll('label.row')) {
+  const c = lab.querySelector('input[type=checkbox]');
+  if (c) { c.id ||= 'ck' + ck++; lab.htmlFor = c.id; } // clic sur le texte : bascule le réglage, pas la bulle ni le menu
+}
 for (const t of document.querySelectorAll('b[data-info]')) {
   const i = document.createElement('button');
   i.className = 'info'; i.type = 'button'; i.textContent = 'i'; i.title = "Qu'est-ce que c'est ?"; i.setAttribute('aria-label', 'Explication : ' + t.textContent);
