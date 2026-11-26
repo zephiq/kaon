@@ -152,3 +152,5 @@ pref("kaon.theme", "kaon");         // thème (themes.js) ; kaon.accent vide = a
 pref("kaon.theme.tb", "plain");
 pref("kaon.theme.nt", "theme");
 pref("kaon.theme.radius", 8);
+// bouton d'incrustation des vidéos : toujours la petite icône, sans le texte « Extraire cette vidéo de la page »
+pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
