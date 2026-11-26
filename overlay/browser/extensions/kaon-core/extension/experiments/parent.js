@@ -42,18 +42,46 @@ function topmost(win, on) {
   setTopmost(win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle, on);
 }
 
-// Coins de la fenêtre (Windows 11) : arrondis ou carrés selon le réglage « Arrondis » (DWMWA_WINDOW_CORNER_PREFERENCE)
-let setCorners = null;
+// Coins de la fenêtre : Net = carrés, Doux = petit arrondi de Windows, Rond = arrondi de Windows,
+// Bulle = forme découpée par Kaon avec de grands coins (Windows ne permet pas plus de 8 px par son propre réglage).
+let winApi = null;
+function windowApi() {
+  if (winApi) return winApi;
+  const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
+  const user32 = ctypes.open('user32.dll'), gdi32 = ctypes.open('gdi32.dll'), dwm = ctypes.open('dwmapi.dll');
+  const RECT = new ctypes.StructType('RECT', [{ left: ctypes.int32_t }, { top: ctypes.int32_t }, { right: ctypes.int32_t }, { bottom: ctypes.int32_t }]);
+  const H = ctypes.uintptr_t;
+  const dwmSet = dwm.declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
+  const getRect = user32.declare('GetWindowRect', ctypes.winapi_abi, ctypes.int32_t, H, RECT.ptr);
+  const setRgn = user32.declare('SetWindowRgn', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.voidptr_t, ctypes.int32_t);
+  const roundRgn = gdi32.declare('CreateRoundRectRgn', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t);
+  winApi = {
+    corner: (hwnd, pref) => { const v = ctypes.uint32_t(pref); dwmSet(ctypes.UInt64(hwnd), 33, v.address(), 4); },
+    // forme arrondie (diamètre en pixels réels) ; 0 = forme normale de la fenêtre
+    shape: (hwnd, d) => {
+      const h = ctypes.UInt64(hwnd);
+      if (!d) return setRgn(h, null, 1);
+      const r = new RECT(); getRect(h, r.address());
+      setRgn(h, roundRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, d, d), 1); // la région appartient ensuite à Windows
+    },
+  };
+  return winApi;
+}
 function windowCorners(win, radius) {
   try {
-    if (!setCorners) {
-      const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
-      const fn = ctypes.open('dwmapi.dll').declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, ctypes.uintptr_t, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
-      setCorners = (hwnd, pref) => { const v = ctypes.uint32_t(pref); fn(ctypes.UInt64(hwnd), 33, v.address(), 4); };
+    const api = windowApi(), hwnd = win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle;
+    const bubble = radius >= 18 && win.windowState === win.STATE_NORMAL; // agrandie ou plein écran : coins normaux
+    api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
+    api.shape(hwnd, bubble ? Math.round(radius * 2.4 * win.devicePixelRatio) : 0);
+    // la forme suit la taille de la fenêtre
+    if (!win.__kaonShape) {
+      win.__kaonShape = true;
+      let t = 0;
+      const again = () => { win.clearTimeout(t); t = win.setTimeout(() => windowCorners(win, themeTokens().radius), 60); };
+      win.addEventListener('resize', again);
+      win.addEventListener('sizemodechange', again);
     }
-    // Net : coins carrés ; Doux : petit arrondi ; Rond et Bulle : arrondi standard de Windows (le plus grand permis)
-    setCorners(win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
-  } catch (e) { Cu.reportError(e); } // Windows 10 : réglage sans effet
+  } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
 }
 
 const ACTIONS = {
@@ -1570,11 +1598,13 @@ function applyAccent(win) {
   set('--k-accent', k.accent); set('--k-accent2', k.accent2); set('--k-accent-ink', k.ink); set('--k-accent-bg', k.accent);
   set('--k-r-sm', k.radius + 'px'); set('--k-r-md', Math.round(k.radius * 1.5) + 'px'); set('--k-r-lg', k.radius * 2 + 'px');
   // fenêtres privées : elles gardent leur propre teinte (reconnaissables d'un coup d'œil)
+  root.toggleAttribute('kaon-round', k.radius >= 12);
   if (PrivateBrowsingUtils.isWindowPrivate(win)) { if (win.gBrowser) windowCorners(win, k.radius); return; }
   for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
   if (win.gBrowser) windowCorners(win, k.radius);
+  root.toggleAttribute('kaon-round', k.radius >= 12);
   root.toggleAttribute('kaon-light', !k.dark);
 }
 
