@@ -154,6 +154,3 @@ pref("kaon.theme.nt", "theme");
 pref("kaon.theme.radius", 8);
 // bouton d'incrustation des vidéos : toujours la petite icône, sans le texte « Extraire cette vidéo de la page »
 pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
-// incrustation vidéo : pas de bouton posé sur les vidéos ; le bouton reste en haut, dans la barre d'adresse, quand une vidéo est sur la page
-pref("media.videocontrols.picture-in-picture.video-toggle.enabled", false);
-pref("media.videocontrols.picture-in-picture.urlbar-button.enabled", true);

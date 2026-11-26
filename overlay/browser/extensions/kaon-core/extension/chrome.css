@@ -249,3 +249,5 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 #navigator-toolbox { background-image: var(--k-tb-image, none) !important; }
 :root[kaon-light] { --k-sh-pop: 0 8px 24px rgb(0 0 0 / .14); --k-sh-modal: 0 20px 60px rgb(0 0 0 / .18); }
 :root[kaon-light] .kaon-private { color: #5b21b6; }
+/* « Ajouter l'onglet à la barre des tâches » : retiré de la barre d'adresse (reste dans le clic droit sur l'onglet) */
+#taskbar-tabs-button { display: none !important; }
