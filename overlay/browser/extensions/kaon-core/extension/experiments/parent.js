@@ -53,6 +53,9 @@ function windowApi() {
   const H = ctypes.uintptr_t;
   const dwmSet = dwm.declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
   const getRect = user32.declare('GetWindowRect', ctypes.winapi_abi, ctypes.int32_t, H, RECT.ptr);
+  const getClient = user32.declare('GetClientRect', ctypes.winapi_abi, ctypes.int32_t, H, RECT.ptr);
+  const POINT = new ctypes.StructType('POINT', [{ x: ctypes.int32_t }, { y: ctypes.int32_t }]);
+  const toScreen = user32.declare('ClientToScreen', ctypes.winapi_abi, ctypes.int32_t, H, POINT.ptr);
   const setRgn = user32.declare('SetWindowRgn', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.voidptr_t, ctypes.int32_t);
   const roundRgn = gdi32.declare('CreateRoundRectRgn', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t);
   const set = (hwnd, attr, value) => { const v = ctypes.uint32_t(value); dwmSet(ctypes.UInt64(hwnd), attr, v.address(), 4); };
@@ -62,28 +65,31 @@ function windowApi() {
     shape: (hwnd, d) => { // forme arrondie (diamètre en pixels réels) ; 0 = forme normale
       const h = ctypes.UInt64(hwnd);
       if (!d) return setRgn(h, null, 1);
-      const r = new RECT(); getRect(h, r.address());
-      setRgn(h, roundRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, d, d), 1); // la région appartient ensuite à Windows
+      // zone affichée par Kaon seulement : sans les bordures de redimensionnement (sinon elles apparaissent en blanc)
+      const r = new RECT(), c = new RECT(), p = new POINT(); getRect(h, r.address()); getClient(h, c.address()); toScreen(h, p.address());
+      const x = p.x - r.left, y = Math.max(0, p.y - r.top);
+      setRgn(h, roundRgn(x, y, x + c.right + 1, y + c.bottom + 1, d, d), 1); // la région appartient ensuite à Windows
     },
   };
   return winApi;
 }
 function windowCorners(win, radius, line) {
+  // reprises d'abord : au lancement la fenêtre n'est pas encore prête et le premier essai peut échouer
+  if (!win.__kaonShape) {
+    win.__kaonShape = true;
+    let t = 0;
+    const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, k.line); }, delay); };
+    for (const ev of ['resize', 'sizemodechange', 'activate']) win.addEventListener(ev, () => again());
+    for (const ms of [300, 1000, 2500, 5000]) win.setTimeout(() => again(0), ms);
+  }
   try {
     const api = windowApi(), hwnd = win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle;
+    if (!hwnd || hwnd === '0') return;
     const big = radius >= 12 && win.windowState === win.STATE_NORMAL;
     api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
     const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
     api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
     api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
-    // la forme suit la taille et l'état de la fenêtre, et est reposée après l'ouverture (la fenêtre change encore de taille)
-    if (!win.__kaonShape) {
-      win.__kaonShape = true;
-      let t = 0;
-      const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, k.line); }, delay); };
-      for (const ev of ['resize', 'sizemodechange', 'activate', 'MozAfterPaint']) win.addEventListener(ev, () => again(), ev === 'MozAfterPaint' ? { once: true } : undefined);
-      for (const ms of [500, 1500, 4000]) win.setTimeout(() => again(0), ms);
-    }
   } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
 }
 
@@ -1602,11 +1608,11 @@ function applyAccent(win) {
   set('--k-r-sm', k.radius + 'px'); set('--k-r-md', Math.round(k.radius * 1.5) + 'px'); set('--k-r-lg', k.radius * 2 + 'px');
   // fenêtres privées : elles gardent leur propre teinte (reconnaissables d'un coup d'œil)
   root.toggleAttribute('kaon-round', k.radius >= 12); root.toggleAttribute('kaon-bubble', k.radius >= 18);
-  if (PrivateBrowsingUtils.isWindowPrivate(win)) { if (win.gBrowser) windowCorners(win, k.radius, '#3a2a52'); return; }
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) { if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, '#3a2a52'); return; }
   for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
-  if (win.gBrowser) windowCorners(win, k.radius, k.line);
+  if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, k.line);
   root.toggleAttribute('kaon-round', k.radius >= 12); root.toggleAttribute('kaon-bubble', k.radius >= 18);
   root.toggleAttribute('kaon-light', !k.dark);
 }
