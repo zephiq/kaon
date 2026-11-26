@@ -12,3 +12,5 @@
   #recommended-addons-footer, .discopane-notice, taar-notice, recommended-addon-list, #categories button[name="discover"] { display: none !important; }
   :root { --color-accent-primary: #8b7bff !important; --background-color-canvas: #0d0d11 !important; }
 }
+/* thème « Alpenglow » de Firefox : retiré de la liste des thèmes */
+@-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
