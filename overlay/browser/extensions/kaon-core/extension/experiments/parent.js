@@ -16,7 +16,7 @@ const PREFS = new Set([
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
-  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'layers.acceleration.disabled', 'gfx.webrender.dcomp-video-hw-overlay-win', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'kaon.theme', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'browser.uidensity', 'layers.acceleration.disabled', 'gfx.webrender.dcomp-video-hw-overlay-win', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
   'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
@@ -1537,13 +1537,30 @@ function placePills(win) {
 }
 
 // ---------- Couleur d'accent (comme l'ancien Kaon) : préférence kaon.accent, appliquée à toutes les fenêtres ----------
+// Thème de Kaon (kaon.theme + accent, barre, arrondis), appliqué à chaque fenêtre : voir themes.js
+const THEME_PREFS = ['kaon.theme', 'kaon.accent', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius'];
+let kaonThemeLib = null;
+function themeTokens() {
+  if (!kaonThemeLib) { kaonThemeLib = {}; Services.scriptloader.loadSubScript('resource://builtin-addons/kaon-core/themes.js', kaonThemeLib); }
+  const p = {};
+  for (const n of THEME_PREFS) {
+    const t = Services.prefs.getPrefType(n);
+    // accent : seulement s'il a été choisi (sinon celui du thème)
+    if (n === 'kaon.accent' && !Services.prefs.prefHasUserValue(n)) continue;
+    p[n] = t === Services.prefs.PREF_INT ? Services.prefs.getIntPref(n) : t === Services.prefs.PREF_STRING ? Services.prefs.getStringPref(n) : undefined;
+  }
+  return kaonThemeLib.KaonTheme.tokens(p);
+}
 function applyAccent(win) {
-  const c = /^#[0-9a-f]{6}$/i.test(Services.prefs.getStringPref('kaon.accent', '')) ? Services.prefs.getStringPref('kaon.accent') : '#8b7bff';
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const light = `rgb(${[r, g, b].map((v) => Math.round(v + (255 - v) * 0.35)).join(', ')})`; // teinte claire pour les états actifs
-  const root = win.document.documentElement;
-  root.style.setProperty('--k-accent', c);
-  root.style.setProperty('--k-accent2', light);
+  const k = themeTokens(), root = win.document.documentElement, set = (n, v) => root.style.setProperty(n, v);
+  set('--k-accent', k.accent); set('--k-accent2', k.accent2); set('--k-accent-ink', k.ink); set('--k-accent-bg', k.accent);
+  set('--k-r-sm', k.radius + 'px'); set('--k-r-md', Math.round(k.radius * 1.5) + 'px'); set('--k-r-lg', k.radius * 2 + 'px');
+  // fenêtres privées : elles gardent leur propre teinte (reconnaissables d'un coup d'œil)
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
+  set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
+  root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
+  root.toggleAttribute('kaon-light', !k.dark);
 }
 
 // ---------- Mise en veille des onglets inactifs (comme l'ancien Kaon) ----------
@@ -1767,7 +1784,8 @@ this.kaon = class extends ExtensionAPI {
     try { registerCapture('resource://builtin-addons/kaon-core/'); } catch (e) { Cu.reportError(e); }
     const extBtn = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false)); };
     Services.prefs.addObserver('kaon.ui.extensionsButton', extBtn);
-    Services.prefs.addObserver('kaon.accent', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); });
+    const repaint = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); };
+    for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
     setInterval(sleepTabs, 60000);
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
     // premier lancement : page de bienvenue de Kaon (import, navigateur par défaut, réglages rapides)
@@ -1974,6 +1992,7 @@ this.kaon = class extends ExtensionAPI {
         },
         async setPref(name, value) {
           if (!PREFS.has(name)) throw new Error('Réglage non autorisé : ' + name);
+          if (value === null) return Services.prefs.clearUserPref(name); // retour à la valeur par défaut
           if (typeof value === 'boolean') Services.prefs.setBoolPref(name, value);
           else if (Number.isInteger(value)) Services.prefs.setIntPref(name, value);
           else Services.prefs.setStringPref(name, String(value));

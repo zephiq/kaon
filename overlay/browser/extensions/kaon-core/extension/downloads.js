@@ -38,5 +38,4 @@ const tick = async () => { try { await render(); } finally { setTimeout(tick, 10
 tick();
 
 // couleur d'accent de Kaon
-K.getPrefs(['kaon.accent']).then((p) => { if (/^#[0-9a-f]{6}$/i.test(p['kaon.accent'] || '')) document.documentElement.style.setProperty('--accent', p['kaon.accent']); });
-browser.runtime.onMessage.addListener((m) => { if (m?.accent) document.documentElement.style.setProperty('--accent', m.accent); });
+KaonTheme.live(K);

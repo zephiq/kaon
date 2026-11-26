@@ -8,11 +8,11 @@
   --k-fs-xs: 11px; --k-fs-sm: 12px; --k-fs-md: 13px; --k-fs-lg: 15px; --k-fs-xl: 22px;
   --k-sh-pop: 0 8px 24px rgb(0 0 0 / .45); --k-sh-modal: 0 20px 60px rgb(0 0 0 / .5);
   --k-ease: cubic-bezier(.2,.8,.2,1); --k-t-fast: .12s; --k-t-med: .2s;
-  --toolbox-background-color: var(--k-bg) !important;
-  --toolbox-background-color-inactive: var(--k-bg) !important;
+  --toolbox-background-color: var(--k-toolbox-bg, var(--k-bg)) !important;
+  --toolbox-background-color-inactive: var(--k-toolbox-bg, var(--k-bg)) !important;
   --toolbox-text-color: var(--k-text) !important;
   --toolbox-text-color-inactive: var(--k-muted) !important;
-  --toolbar-background-color: var(--k-bg) !important;
+  --toolbar-background-color: var(--k-toolbar-bg, var(--k-bg)) !important;
   --toolbar-text-color: var(--k-text) !important;
   --toolbar-color: var(--k-text) !important;
   --tab-background-color-selected: var(--k-s2) !important;
@@ -48,11 +48,11 @@
 .toolbarbutton-1[checked] > .toolbarbutton-icon { fill: var(--k-accent2) !important; background-color: color-mix(in srgb, var(--k-accent) 16%, transparent) !important; }
 
 /* Icônes des boutons Kaon (traits, style de l'ancien Kaon) */
-#kaon-split  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M12 4v16'/%3E%3C/svg%3E"); }
-#kaon-vtabs  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); }
-#kaon-ontop  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
-#kaon-compact { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E"); }
-#kaon-core_kaon_local-browser-action { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E") !important; }
+#kaon-split  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M12 4v16'/%3E%3C/svg%3E"); }
+#kaon-vtabs  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); }
+#kaon-ontop  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
+#kaon-compact { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E"); }
+#kaon-core_kaon_local-browser-action { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E") !important; }
 
 /* Mode compact : barres cachées, elles réapparaissent au survol du haut de la fenêtre */
 /* Mode compact : barres masquées, fine bande en haut avec 4 boutons (comme l'ancien Kaon) */
@@ -66,10 +66,10 @@
 .kaon-cb:hover { background: var(--k-s2); }
 .kaon-cb[checked] { background: var(--k-s3); }
 #kaon-cb-close:hover { background: #c42b1c; }
-#kaon-cb-exit { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E"); }
-#kaon-cb-top { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
-#kaon-cb-zone { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
-#kaon-cb-close { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+#kaon-cb-exit { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E"); }
+#kaon-cb-top { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
+#kaon-cb-zone { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
+#kaon-cb-close { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
 
 /* Retrait des éléments Mozilla inutiles (compte, IA, promotions, aide Mozilla) — le reste du menu est conservé */
 #appMenu-fxa-status2, #appMenu-fxa-separator, #appMenu-new-ai-window-button, #appMenu-new-classic-window-button,
@@ -84,14 +84,14 @@
 #identity-box.extensionPage #identity-icon-label { display: none !important; }
 /* pages internes : logo Kaon seul, sans l'étiquette de marque héritée du paquet de langue */
 #identity-box.chromeUI #identity-icon-label { display: none !important; }
-#kaon-zone { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
+#kaon-zone { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
 /* panneau de protection : pas d'illustration Mozilla, carte aux couleurs Kaon */
 #trustpanel-graphic-image { display: none !important; }
 /* panneau Extensions : sans illustration Mozilla ni bouton vers le catalogue Mozilla */
 #unified-extensions-empty-state > img, #unified-extensions-discover-extensions { display: none !important; }
 /* Bouton Tor : seulement dans les fenêtres privées, avec son libellé (Tor, Tor 45 %, Tor !) */
 :root:not([privatebrowsingmode]) #kaon-tor { display: none !important; }
-#kaon-tor { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 5c-2 3-2 13 0 16M12 5c2 3 2 13 0 16M12 5c0-1.5 1-3 3-3'/%3E%3C/svg%3E"); }
+#kaon-tor { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 5c-2 3-2 13 0 16M12 5c2 3 2 13 0 16M12 5c0-1.5 1-3 3-3'/%3E%3C/svg%3E"); }
 #kaon-tor > .toolbarbutton-text { display: flex !important; padding-inline-start: 4px; font-weight: 600; }
 #kaon-tor > .toolbarbutton-icon, #kaon-tor > .toolbarbutton-text { background: none !important; }
 #kaon-tor { border-radius: var(--k-r-pill) !important; padding-inline: 6px !important; }
@@ -110,7 +110,7 @@
 .kaon-pill i { width: 8px; height: 8px; border-radius: 50%; }
 .kaon-private { background: rgba(139, 92, 246, .28); color: #e9d5ff; font-weight: 600; cursor: default; }
 .kaon-torbtn { border: 1px solid var(--k-line); }
-.kaon-torbtn::before { content: ""; width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.kaon-torbtn::before { content: ""; width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .kaon-torbtn.active { background: rgba(56, 189, 248, .15); border-color: rgba(56, 189, 248, .5); color: #7dd3fc; }
 .kaon-torstate { cursor: default; font-weight: 600; }
 .kaon-torstate[data-state="ready"] { background: rgba(74, 222, 128, .14); color: #4ade80; }
@@ -189,7 +189,7 @@ span.kcmd-bm { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 toolbarbutton.kaon-space { gap: 6px; }
 .kaon-space-name { margin: 0 !important; }
 .kaon-space-x { width: 14px; height: 14px; margin: 0 -4px 0 0; border-radius: 50%; opacity: 0; transition: opacity .12s;
-  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7 7 17'/%3E%3C/svg%3E"); }
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='context-fill' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7 7 17'/%3E%3C/svg%3E"); }
 toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 .kaon-space-x:hover { opacity: 1 !important; background-color: rgba(255,255,255,.12); }/* bouton de barre latérale de Firefox : Kaon a son propre bouton d'onglets verticaux */
 #sidebar-button { display: none !important; }
@@ -244,3 +244,8 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 }
 /* bouton Extensions de Firefox : masqué sauf si choisi dans « Icônes de la barre » (uBlock reste accessible par le bouclier) */
 :root:not([kaon-extbtn]) #unified-extensions-button { display: none !important; }
+
+/* Thèmes (themes.js) : barre en dégradé, et réglages propres aux thèmes clairs */
+#navigator-toolbox { background-image: var(--k-tb-image, none) !important; }
+:root[kaon-light] { --k-sh-pop: 0 8px 24px rgb(0 0 0 / .14); --k-sh-modal: 0 20px 60px rgb(0 0 0 / .18); }
+:root[kaon-light] .kaon-private { color: #5b21b6; }

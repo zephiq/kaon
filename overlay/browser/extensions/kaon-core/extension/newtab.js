@@ -185,9 +185,7 @@ addEventListener('drop', (e) => {
 $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim()) go($('search').value, e.altKey); };
 
 (async () => {
-  const paint = (acc) => { if (/^#[0-9a-f]{6}$/i.test(acc || '')) { document.documentElement.style.setProperty('--accent', acc); document.documentElement.style.setProperty('--accent-rgb', [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16)).join(' ')); } };
-  paint((await browser.kaon.getPrefs(['kaon.accent']))['kaon.accent']);
-  browser.runtime.onMessage.addListener((m) => { if (m?.accent) paint(m.accent); }); // changement en direct depuis les réglages rapides
+  await KaonTheme.live(browser.kaon); // thème choisi (couleurs, fond), mis à jour en direct depuis les réglages
   const tab = await browser.tabs.getCurrent();
   if (tab?.incognito) {
     document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée';
