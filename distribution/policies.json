@@ -56,6 +56,12 @@
           "SuggestURLTemplate": "https://search.brave.com/api/suggest?q={searchTerms}",
           "IconURL": "https://search.brave.com/favicon.ico",
           "Alias": "@brave"
+        },
+        {
+          "Name": "Startpage",
+          "URLTemplate": "https://www.startpage.com/sp/search?query={searchTerms}",
+          "IconURL": "https://www.startpage.com/favicon.ico",
+          "Alias": "@startpage"
         }
       ],
       "Default": "Brave"

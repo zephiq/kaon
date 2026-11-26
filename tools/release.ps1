@@ -21,6 +21,7 @@ $app = Join-Path $work 'Kaon'
 # le dossier du paquet s'appelle déjà « kaon » (Windows ignore la casse)
 New-Item -ItemType Directory -Force (Join-Path $app 'distribution\extensions') | Out-Null
 Copy-Item (Join-Path $root 'distribution\policies.json') (Join-Path $app 'distribution') -Force
+# tous les .xpi du dossier : pack de langue et, s'il a été déposé, uBlock0@raymondhill.net.xpi (uBlock sans réseau)
 Copy-Item (Join-Path $root 'distribution\extensions\*') (Join-Path $app 'distribution\extensions') -Force
 $ico = Join-Path $root 'branding\kaon\firefox.ico'
 

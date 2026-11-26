@@ -25,6 +25,10 @@
       { "name": "importOld", "type": "function", "async": true, "parameters": [] },
       { "name": "checkUpdate", "type": "function", "async": true, "parameters": [] },
       { "name": "installUpdate", "type": "function", "async": true, "parameters": [] },
+      { "name": "exportSettings", "type": "function", "async": true, "parameters": [{ "name": "storage", "type": "object", "additionalProperties": { "type": "any" } }] },
+      { "name": "importSettings", "type": "function", "async": true, "parameters": [] },
+      { "name": "takeImported", "type": "function", "async": true, "parameters": [] },
+      { "name": "isDefaultBrowser", "type": "function", "async": true, "parameters": [] },
       { "name": "run", "type": "function", "async": true, "parameters": [{ "name": "command", "type": "string" }] }
     ]
   }

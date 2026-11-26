@@ -1,0 +1,13 @@
+/* Page de premier lancement */
+:root { --accent: #8b7bff; --bg: #f7f7fa; --fg: #1d1d22; --card: #fff; --muted: #6b6b76; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16161b; --fg: #ececf1; --card: #212128; --muted: #9a9aa6; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }
+h1 { font-size: 28px; margin: 0 0 8px; }
+.lead { color: var(--muted); margin: 0 0 24px; }
+.step { display: flex; align-items: center; gap: 16px; background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+.step > div { flex: 1; }
+.step small { display: block; color: var(--muted); }
+button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; flex: none; }
+button:disabled { opacity: .6; }
+.end { text-align: center; margin-top: 24px; }
