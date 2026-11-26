@@ -75,3 +75,7 @@ body.private.tor #private { color: #7dd3fc; }
 .ib:active, .btn:active, .app:active { background: var(--s4); }
 .btn.primary:active { filter: brightness(.9); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* menu de l'en-tête : à la place du titre « Vos favoris » */
+.apps-head .apps-suite { font-size: 14px; font-weight: 600; background: transparent; border-color: transparent; padding: 2px 4px; }
+.apps-head .apps-suite:hover { background: var(--s3); }

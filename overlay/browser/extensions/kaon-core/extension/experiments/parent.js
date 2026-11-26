@@ -16,7 +16,7 @@ const PREFS = new Set([
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
-  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'layers.acceleration.disabled', 'gfx.webrender.dcomp-video-hw-overlay-win', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
   'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);

@@ -3,7 +3,7 @@
 const K = browser.kaon;
 const boxes = [...document.querySelectorAll('input[data-pref]')];
 // Valeur « activée » / « désactivée » : booléen par défaut, sinon data-on / data-off (nombre ou texte)
-const val = (b, on) => { const v = b.dataset[on ? 'on' : 'off']; return v === undefined ? on : /^\d+$/.test(v) ? +v : v; };
+const val = (b, on) => { const v = b.dataset[on ? 'on' : 'off']; return v === undefined ? on : v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; };
 
 (async () => {
   const prefs = await K.getPrefs([...boxes.map((b) => b.dataset.pref), 'network.trr.mode', 'network.trr.uri']);

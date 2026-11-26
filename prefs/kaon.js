@@ -146,3 +146,6 @@ pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
 pref("network.http.request.max-start-delay", 5);
 pref("network.dnsCacheExpiration", 3600);
 pref("browser.cache.memory.capacity", 65536);
+// Vidéos figées en fenêtre agrandie (YouTube Shorts) avec les cartes NVIDIA récentes : affichage direct des vidéos coupé par défaut
+// (mesuré : 3 vidéos figées sur 40 avec, 0 sur 30 sans). Réactivable dans les réglages rapides.
+pref("gfx.webrender.dcomp-video-hw-overlay-win", false);
