@@ -25,7 +25,7 @@ main { display: flex; flex-direction: column; align-items: center; padding-top: 
 .brand-k { width: 46px; height: 52px; margin-bottom: 1px; fill: var(--accent); transition: transform .4s cubic-bezier(.2,.8,.2,1); }
 .brand:hover .brand-k { transform: rotate(-30deg) scale(1.05); } /* le cristal pivote d'un sixième de tour */
 #private { max-width: min(560px, 86%); text-align: center; color: #c4b5fd; font-size: var(--fs-md); line-height: 1.5; margin: -12px 0 0; }
-#search { width: min(580px, 86%); height: 48px; border-radius: 24px; border: 1px solid var(--line); background: var(--s1); padding: 0 22px; outline: none; font-size: var(--fs-lg); }
+#search { width: min(580px, 86%); height: 48px; border-radius: min(24px, calc(var(--r-md, 12px) * 2)); border: 1px solid var(--line); background: var(--s1); padding: 0 22px; outline: none; font-size: var(--fs-lg); }
 #search:focus { border-color: var(--accent); }
 
 #tiles { display: grid; grid-template-columns: repeat(auto-fill, 96px); gap: 14px; width: min(580px, 86%); justify-content: center; }

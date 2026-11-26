@@ -39,7 +39,7 @@ var KaonTheme = (() => {
     k.tbFlat = tb === 'tinted' ? mix(t.bg, acc, 0.14) : t.bg; // couleur unie de la barre (unie ou teintée)
     k.tbImage = tb === 'gradient' ? `linear-gradient(100deg, ${t.tb1}, ${t.tb2})` : 'none';
     k.ntKind = p['kaon.theme.nt'] && p['kaon.theme.nt'] !== 'theme' ? p['kaon.theme.nt'] : t.nt.kind;
-    k.radius = Number.isInteger(p['kaon.theme.radius']) ? Math.max(0, Math.min(16, p['kaon.theme.radius'])) : 8;
+    k.radius = Number.isInteger(p['kaon.theme.radius']) ? Math.max(0, Math.min(20, p['kaon.theme.radius'])) : 8;
     k.rgb = rgb(acc).join(' ');
     return k;
   }

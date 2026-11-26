@@ -42,6 +42,20 @@ function topmost(win, on) {
   setTopmost(win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle, on);
 }
 
+// Coins de la fenêtre (Windows 11) : arrondis ou carrés selon le réglage « Arrondis » (DWMWA_WINDOW_CORNER_PREFERENCE)
+let setCorners = null;
+function windowCorners(win, radius) {
+  try {
+    if (!setCorners) {
+      const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
+      const fn = ctypes.open('dwmapi.dll').declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, ctypes.uintptr_t, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
+      setCorners = (hwnd, pref) => { const v = ctypes.uint32_t(pref); fn(ctypes.UInt64(hwnd), 33, v.address(), 4); };
+    }
+    // Net : coins carrés ; Doux : petit arrondi ; Rond et Bulle : arrondi standard de Windows (le plus grand permis)
+    setCorners(win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
+  } catch (e) { Cu.reportError(e); } // Windows 10 : réglage sans effet
+}
+
 const ACTIONS = {
   'kaon-split': (win) => (win.gBrowser.selectedTab.splitview ? win.BrowserCommands.separateTabSplitView() : win.BrowserCommands.addTabSplitView()),
   'kaon-vtabs': () => Services.prefs.setBoolPref('sidebar.verticalTabs', !Services.prefs.getBoolPref('sidebar.verticalTabs', false)),
@@ -1556,10 +1570,11 @@ function applyAccent(win) {
   set('--k-accent', k.accent); set('--k-accent2', k.accent2); set('--k-accent-ink', k.ink); set('--k-accent-bg', k.accent);
   set('--k-r-sm', k.radius + 'px'); set('--k-r-md', Math.round(k.radius * 1.5) + 'px'); set('--k-r-lg', k.radius * 2 + 'px');
   // fenêtres privées : elles gardent leur propre teinte (reconnaissables d'un coup d'œil)
-  if (PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) { if (win.gBrowser) windowCorners(win, k.radius); return; }
   for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
+  if (win.gBrowser) windowCorners(win, k.radius);
   root.toggleAttribute('kaon-light', !k.dark);
 }
 
