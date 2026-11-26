@@ -42,21 +42,49 @@ function topmost(win, on) {
   setTopmost(win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle, on);
 }
 
-// Coins et contour de la fenêtre (Windows 11) : Net = carrés, Doux = petit arrondi, Rond et Bulle = arrondi de Windows
-// (Windows n'autorise pas plus grand de façon fiable : découper la fenêtre laissait des bords crénelés et un trait blanc).
-// Le contour prend la couleur des traits du thème, au lieu du blanc de Windows.
-let setDwm = null;
+// Coins de la fenêtre : Net = carrés, Doux = petit arrondi de Windows ; Rond et Bulle = vrais grands coins arrondis,
+// découpés par Kaon (Windows seul ne dépasse pas 8 px). Fenêtre agrandie ou plein écran : coins normaux.
+let winApi = null;
+function windowApi() {
+  if (winApi) return winApi;
+  const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
+  const user32 = ctypes.open('user32.dll'), gdi32 = ctypes.open('gdi32.dll'), dwm = ctypes.open('dwmapi.dll');
+  const RECT = new ctypes.StructType('RECT', [{ left: ctypes.int32_t }, { top: ctypes.int32_t }, { right: ctypes.int32_t }, { bottom: ctypes.int32_t }]);
+  const H = ctypes.uintptr_t;
+  const dwmSet = dwm.declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
+  const getRect = user32.declare('GetWindowRect', ctypes.winapi_abi, ctypes.int32_t, H, RECT.ptr);
+  const setRgn = user32.declare('SetWindowRgn', ctypes.winapi_abi, ctypes.int32_t, H, ctypes.voidptr_t, ctypes.int32_t);
+  const roundRgn = gdi32.declare('CreateRoundRectRgn', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t);
+  const set = (hwnd, attr, value) => { const v = ctypes.uint32_t(value); dwmSet(ctypes.UInt64(hwnd), attr, v.address(), 4); };
+  winApi = {
+    corner: (hwnd, pref) => set(hwnd, 33, pref), // DWMWA_WINDOW_CORNER_PREFERENCE
+    border: (hwnd, colorref) => set(hwnd, 34, colorref), // DWMWA_BORDER_COLOR ; 0xFFFFFFFE = aucun contour
+    shape: (hwnd, d) => { // forme arrondie (diamètre en pixels réels) ; 0 = forme normale
+      const h = ctypes.UInt64(hwnd);
+      if (!d) return setRgn(h, null, 1);
+      const r = new RECT(); getRect(h, r.address());
+      setRgn(h, roundRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, d, d), 1); // la région appartient ensuite à Windows
+    },
+  };
+  return winApi;
+}
 function windowCorners(win, radius, line) {
   try {
-    if (!setDwm) {
-      const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
-      const fn = ctypes.open('dwmapi.dll').declare('DwmSetWindowAttribute', ctypes.winapi_abi, ctypes.int32_t, ctypes.uintptr_t, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t);
-      setDwm = (hwnd, attr, value) => { const v = ctypes.uint32_t(value); fn(ctypes.UInt64(hwnd), attr, v.address(), 4); };
+    const api = windowApi(), hwnd = win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle;
+    const big = radius >= 12 && win.windowState === win.STATE_NORMAL;
+    api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
+    const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
+    api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
+    api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
+    // la forme suit la taille et l'état de la fenêtre, et est reposée après l'ouverture (la fenêtre change encore de taille)
+    if (!win.__kaonShape) {
+      win.__kaonShape = true;
+      let t = 0;
+      const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, k.line); }, delay); };
+      for (const ev of ['resize', 'sizemodechange', 'activate', 'MozAfterPaint']) win.addEventListener(ev, () => again(), ev === 'MozAfterPaint' ? { once: true } : undefined);
+      for (const ms of [500, 1500, 4000]) win.setTimeout(() => again(0), ms);
     }
-    const hwnd = win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle;
-    setDwm(hwnd, 33, radius <= 3 ? 1 : radius <= 8 ? 3 : 2); // DWMWA_WINDOW_CORNER_PREFERENCE
-    if (/^#[0-9a-f]{6}$/i.test(line || '')) { const [r, g, b] = [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)); setDwm(hwnd, 34, r | (g << 8) | (b << 16)); } // DWMWA_BORDER_COLOR (COLORREF)
-  } catch (e) { Cu.reportError(e); } // Windows 10 : sans effet
+  } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
 }
 
 const ACTIONS = {
