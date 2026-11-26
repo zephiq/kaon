@@ -24,7 +24,13 @@ const SUITES = {
   'Microsoft': [['Outlook', 'https://outlook.live.com/'], ['OneDrive', 'https://onedrive.live.com/'], ['Office', 'https://www.office.com/'], ['Teams', 'https://teams.live.com/']],
   'Autres': [['DuckDuckGo', 'https://duckduckgo.com/'], ['Startpage', 'https://www.startpage.com/'], ['DeepL', 'https://www.deepl.com/translator'], ['Tuta', 'https://app.tuta.com/']],
 };
-let suite = 'Infomaniak';
+let suite = ''; // '' = vos favoris (modifiables) ; sinon une suite de services
+// suggestions générales, en bas du panneau (Tuta en dernier)
+const APP_SUGGEST = [
+  ['CryptPad', 'https://cryptpad.fr/'], ['Jitsi Meet', 'https://meet.jit.si/'], ['OpenStreetMap', 'https://www.openstreetmap.org/'],
+  ['DeepL', 'https://www.deepl.com/translator'], ['Ente Photos', 'https://web.ente.io/'], ['Element', 'https://app.element.io/'],
+  ['YouTube', 'https://www.youtube.com/'], ['Startpage', 'https://www.startpage.com/'], ['Tuta', 'https://app.tuta.com/'],
+];
 
 let pins = [], apps = [], appsEdit = false, pinEditing = false;
 const save = () => browser.storage.local.set({ ntpPins: pins, apps });
@@ -131,11 +137,21 @@ function appTile(app, mode) {
 
 function renderApps() {
   const mine = el('div', { className: 'apps-grid' }), more = el('div', { className: 'apps-grid' });
-  const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos favoris', textContent: appsEdit ? '✓' : '✎' });
-  edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
-  const fav = el('div', { className: 'apps-fav' }, el('div', { className: 'apps-head' }, el('b', { textContent: 'Vos favoris' }), edit), mine);
-  for (const a of apps) mine.append(appTile(a, appsEdit ? 'remove' : ''));
-  if (appsEdit) {
+  // en-tête : menu pour choisir ce qui s'affiche en haut (vos favoris, Infomaniak, Proton, Google…)
+  const pick = el('select', { className: 'apps-suite', title: 'Choisir les services affichés' });
+  pick.append(el('option', { value: '', textContent: 'Vos favoris', selected: !suite }));
+  for (const k of Object.keys(SUITES)) pick.append(el('option', { value: k, textContent: k, selected: k === suite }));
+  pick.onchange = () => { suite = pick.value; appsEdit = false; browser.storage.local.set({ appsSuite: suite }); renderApps(); };
+  const head = el('div', { className: 'apps-head' }, pick);
+  if (!suite) {
+    const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos favoris', textContent: appsEdit ? '✓' : '✎' });
+    edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
+    head.append(edit);
+  }
+  const fav = el('div', { className: 'apps-fav' }, head, mine);
+  if (suite) for (const [name, url] of SUITES[suite] || []) mine.append(appTile({ name, url }, ''));
+  else for (const a of apps) mine.append(appTile(a, appsEdit ? 'remove' : ''));
+  if (!suite && appsEdit) {
     const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false });
     const add = () => {
       const u = toUrl(inp.value);
@@ -148,13 +164,9 @@ function renderApps() {
     btn.onclick = add;
     fav.append(el('div', { className: 'apps-add' }, inp, btn));
   }
-  for (const [name, url] of SUITES[suite] || []) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, appsEdit ? 'add' : ''));
-  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Tous ces services sont dans vos favoris.' }));
-  // menu déroulant : choisir la suite de services à proposer (Infomaniak, Proton, Google…)
-  const pick = el('select', { className: 'apps-suite', title: 'Suite de services' });
-  for (const k of Object.keys(SUITES)) pick.append(el('option', { value: k, textContent: k, selected: k === suite }));
-  pick.onchange = () => { suite = pick.value; browser.storage.local.set({ appsSuite: suite }); renderApps(); };
-  $('apps').replaceChildren(fav, el('div', { className: 'apps-sub' }, el('span', { textContent: 'Services' }), pick), more);
+  for (const [name, url] of APP_SUGGEST) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, !suite && appsEdit ? 'add' : ''));
+  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos favoris.' }));
+  $('apps').replaceChildren(fav, el('div', { className: 'apps-sub', textContent: 'Autres suggestions' }), more);
 }
 
 $('appsBtn').onclick = () => { const p = $('apps'); if (p.classList.toggle('hidden')) return; appsEdit = false; renderApps(); };
@@ -187,7 +199,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
   }
   { const st = await browser.kaon.takeImported().catch(() => null); if (st) await browser.storage.local.set(st); } // réglages importés en attente
   const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);
-  if (SUITES[s.appsSuite]) suite = s.appsSuite;
+  if (SUITES[s.appsSuite]) suite = s.appsSuite; // vide ou inconnu : vos favoris
   pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];
   apps = Array.isArray(s.apps) ? s.apps : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
   renderTiles();

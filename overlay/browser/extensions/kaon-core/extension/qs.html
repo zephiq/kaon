@@ -58,6 +58,8 @@
   <label class="row"><div><b>Bouton d'incrustation sur les vidéos</b><small>Affiche le bouton pour sortir une vidéo dans une petite fenêtre</small></div><input type="checkbox" data-pref="media.videocontrols.picture-in-picture.video-toggle.enabled"></label>
 
   <h2 class="sec">Avancé</h2>
+  <label class="row"><div><b>Accélération graphique</b><small>Utilise la carte graphique pour l'affichage et les vidéos. À désactiver seulement en cas de problème d'affichage (redémarrage de Kaon nécessaire)</small></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
+  <label class="row"><div><b>Affichage direct des vidéos</b><small>Plus économe, mais peut figer les vidéos affichées en grand avec certaines cartes NVIDIA (redémarrage nécessaire)</small></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
   <div class="row"><div><b>Connexion</b><small>Les fenêtres Tor passent toujours par Tor</small></div>
     <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
   <div id="pxManual" hidden>
