@@ -34,8 +34,8 @@ async function render() {
 }
 document.getElementById('folder').onclick = () => K.mediaAction(0, 'folder');
 document.getElementById('clear').onclick = () => K.mediaAction(0, 'clear').then(render);
-render();
-setInterval(render, 1000);
+const tick = async () => { try { await render(); } finally { setTimeout(tick, 1000); } }; // rappel après la réponse : jamais d'appels empilés
+tick();
 
 // couleur d'accent de Kaon
 K.getPrefs(['kaon.accent']).then((p) => { if (/^#[0-9a-f]{6}$/i.test(p['kaon.accent'] || '')) document.documentElement.style.setProperty('--accent', p['kaon.accent']); });

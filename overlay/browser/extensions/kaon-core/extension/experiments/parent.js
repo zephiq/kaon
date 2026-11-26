@@ -1292,11 +1292,57 @@ function setupTorBox(win, tries = 0) {
 }
 
 // Pages d'accueil de Firefox (about:home, about:privatebrowsing) remplacées par la page Kaon dès qu'elles s'affichent
-// « Afficher tous les téléchargements » (bouton, Ctrl+J, menu) : dans un onglet, comme une page web, plutôt que la fenêtre Bibliothèque.
-// Les vidéos téléchargées par Kaon y figurent aussi (ajoutées à la liste de Firefox).
+// Réinitialisation complète : Kaon se ferme, un petit script Windows attend sa fermeture, déplace TOUT le contenu du profil
+// dans un dossier « <profil>.ancien-<date> » à côté (rien n'est détruit), puis relance Kaon sur le profil vide.
+async function resetAll() {
+  const prof = PathUtils.profileDir;
+  // garde-fous : un vrai profil Kaon (prefs.js présent), jamais un dossier racine ou un dossier personnel entier
+  if (!(await IOUtils.exists(PathUtils.join(prof, 'prefs.js'))) || prof.split(/[\\/]/).filter(Boolean).length < 3) throw new Error('profil introuvable');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const backup = `${prof}.ancien-${stamp}`;
+  const exe = Services.dirsvc.get('XREExeF', Ci.nsIFile).path;
+  const script = PathUtils.join(PathUtils.tempDir, `kaon-reset-${stamp}.ps1`);
+  // chemins passés en arguments (jamais insérés dans le texte du script) : aucun problème d'apostrophes ou d'espaces
+  await IOUtils.writeUTF8(script, [
+    'param([int]$KaonPid, [string]$Prof, [string]$Backup, [string]$Exe)',
+    'try { Wait-Process -Id $KaonPid -Timeout 60 -ErrorAction SilentlyContinue } catch {}',
+    'Start-Sleep -Seconds 2',
+    'New-Item -ItemType Directory -Force -Path $Backup | Out-Null',
+    'Get-ChildItem -LiteralPath $Prof -Force | Move-Item -Destination $Backup -Force',
+    'Start-Process -FilePath $Exe -ArgumentList @("-no-remote", "-profile", "`"$Prof`"")',
+    'Remove-Item -LiteralPath $PSCommandPath -Force',
+  ].join('\r\n'));
+  const ps = new FileUtils.File(PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'));
+  const proc = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess); // processus indépendant : il survit à la fermeture de Kaon
+  proc.init(ps);
+  proc.runw(false, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script, String(Services.appinfo.processID), prof, backup, exe], 10);
+  Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
+}
+// Bibliothèque (historique, téléchargements, étiquettes, marque-pages) dans un onglet plutôt qu'une fenêtre à part :
+// « Afficher tous les téléchargements », Ctrl+J, « Gérer les marque-pages », Ctrl+Maj+H… Les vidéos de Kaon y figurent aussi.
+const LIBRARY = 'chrome://browser/content/places/places.xhtml';
+let kaonCss = '';
+function libraryInTab(win, item) {
+  // fenêtre privée : la page des téléchargements privés (la Bibliothèque montre l'historique normal)
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  let tab = win.gBrowser.tabs.find((t) => t.linkedBrowser.currentURI.spec === LIBRARY);
+  if (!tab) tab = win.gBrowser.addTab(LIBRARY, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  win.gBrowser.selectedTab = tab;
+  // la page se charge dans le processus de Kaon : thème Kaon et rubrique demandée dès qu'elle est prête
+  let tries = 0;
+  const ready = () => {
+    const w = tab.linkedBrowser.contentWindow;
+    if (!w?.PlacesOrganizer?._places) { if (tries++ < 50) win.setTimeout(ready, 100); return; }
+    if (!w.__kaonTheme && kaonCss) { w.__kaonTheme = true; w.windowUtils.loadSheetUsingURIString(kaonCss, w.windowUtils.AUTHOR_SHEET); try { applyAccent(Cu.waiveXrays(w)); } catch {} }
+    if (item) try { w.PlacesOrganizer.selectLeftPaneBuiltIn(item); } catch (e) { Cu.reportError(e); }
+  };
+  ready();
+}
 function downloadsInTab(win) {
-  if (!win.BrowserCommands) return;
-  win.BrowserCommands.downloadsUI = () => win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  if (!win.BrowserCommands || !win.PlacesCommandHook) return;
+  win.BrowserCommands.downloadsUI = () => libraryInTab(win, 'Downloads');
+  win.PlacesCommandHook.showPlacesOrganizer = (item) => libraryInTab(win, typeof item === 'string' ? item : Array.isArray(item) ? item[item.length - 1] : 'AllBookmarks');
+  if (Array.isArray(win.gInitialPages) && !win.gInitialPages.includes(LIBRARY)) win.gInitialPages.push(LIBRARY); // barre d'adresse vide sur cet onglet
 }
 function kaonStartPage(win) {
   if (!win.gBrowser) return;
@@ -1682,6 +1728,7 @@ this.kaon = class extends ExtensionAPI {
     if (started) return;
     started = true;
     const css = this.extension.rootURI.resolve('chrome.css');
+    kaonCss = css;
     for (const id of WIDGETS) {
       try {
         CustomizableUI.createWidget({
@@ -2059,6 +2106,7 @@ this.kaon = class extends ExtensionAPI {
             case 'default': await win.ShellService.setDefaultBrowser(false); break; // Windows : ouvre au besoin les Paramètres du système
             case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) { clearPrivateData(); for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload(); } break;
             case 'reset': { const { ResetProfile } = ChromeUtils.importESModule('resource://gre/modules/ResetProfile.sys.mjs'); ResetProfile.openConfirmationDialog(win); break; }
+            case 'resetAll': resetAll(); break;
           }
         },
       },

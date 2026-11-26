@@ -104,7 +104,8 @@ async function renderJobs() {
 }
 
 (async () => {
-  [{ id: tabId }] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [t] = await browser.tabs.query({ active: true, currentWindow: true });
+  tabId = t ? t.id : null; // sans onglet actif : null (jamais d'attente sans fin)
   if (/[?&]tab=(\d+)/.test(location.search)) tabId = +RegExp.$1; // ouverture directe pour un onglet donné (vérifications)
   $('folder').onclick = () => K.mediaAction(0, 'folder');
   $('clear').onclick = () => K.mediaAction(0, 'clear').then(renderJobs);
@@ -121,6 +122,7 @@ async function renderJobs() {
 // Capture en direct : démarrer, suivre la taille capturée, arrêter et enregistrer
 (async () => {
   while (tabId === undefined) await new Promise((r) => setTimeout(r, 50));
+  if (tabId === null) return;
   const btn = document.getElementById('rec');
   const paintRec = (st) => {
     btn.classList.toggle('on', st.on);

@@ -9,35 +9,36 @@
   <button class="act wide" data-run="tor" id="torOpen">Fenêtre privée avec Tor</button>
   <div id="privSec" hidden>
     <h2>Cette fenêtre privée</h2>
-    <label class="row"><div><b>Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
+    <label class="row"><div><b data-info="Tor fait passer votre connexion par trois ordinateurs bénévoles dans le monde : les sites ne voient pas votre adresse IP (qui indique votre pays, votre ville et votre fournisseur). C'est plus lent.">Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
+  </div>
+  <div id="torSettings" hidden>
     <h2>Réglages de Tor</h2>
-    <label class="row"><div><b>Fuseau horaire standard (UTC)</b><small>Les sites voient le même fuseau que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.utc"></label>
-    <label class="row"><div><b>Langue standard (anglais)</b><small>Les sites voient la même langue que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
-    <label class="row"><div><b>Taille de fenêtre arrondie</b><small>La zone d'affichage est arrondie par paliers de 100 pixels pour ne pas révéler la taille exacte de votre écran.</small></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
-    <div class="row" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
-    <label class="row"><div><b>Niveau le plus sûr</b><small>JavaScript désactivé dans les onglets Tor : beaucoup de sites ne fonctionneront plus, mais bien plus de risques sont écartés.</small></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
-    <label class="row"><div><b>Couper WebRTC</b><small>Appels vidéo et partage d'écran désactivés pendant une session Tor.</small></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
-    <div class="row"><div><b>Effacer cette fenêtre privée</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
+    <label class="row"><div><b data-info="Un site peut lire l'heure de votre ordinateur et en déduire votre pays. En UTC, vous avez la même heure que tous les utilisateurs de Tor.">Fuseau horaire standard (UTC)</b><small>Les sites voient le même fuseau que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.utc"></label>
+    <label class="row"><div><b data-info="Votre langue aide à vous reconnaître parmi d'autres. En anglais, vous ressemblez à la majorité des utilisateurs de Tor.">Langue standard (anglais)</b><small>Les sites voient la même langue que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
+    <label class="row"><div><b data-info="La taille exacte de votre fenêtre est presque unique. Arrondie par paliers de 100 pixels, elle ressemble à celle de beaucoup d'autres personnes.">Taille de fenêtre arrondie</b><small>La zone d'affichage est arrondie par paliers de 100 pixels pour ne pas révéler la taille exacte de votre écran.</small></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
+    <div class="row win-only" id="torNewRow" hidden><div><b data-info="Change de chemin dans le réseau Tor et efface vos cookies : les sites vous voient comme une nouvelle personne.">Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
+    <label class="row"><div><b data-info="JavaScript est le langage qui rend les pages interactives ; c'est aussi par lui que passent la plupart des attaques. Le couper protège beaucoup, mais casse de nombreux sites.">Niveau le plus sûr</b><small>JavaScript désactivé dans les onglets Tor : beaucoup de sites ne fonctionneront plus, mais bien plus de risques sont écartés.</small></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
+    <label class="row"><div><b data-info="WebRTC sert aux appels vidéo dans le navigateur. Il peut parfois révéler votre vraie adresse IP, même par Tor : le couper l'empêche.">Couper WebRTC</b><small>Appels vidéo et partage d'écran désactivés pendant une session Tor.</small></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
+    <div class="row win-only"><div><b data-info="Supprime tout de suite les cookies et les données des fenêtres privées, sans les fermer.">Effacer cette fenêtre privée</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
   </div>
 
   <h2 class="sec">Confidentialité</h2>
-  <label class="row"><div><b>Bloqueur de pubs et traqueurs</b><small>uBlock Origin</small></div><input type="checkbox" data-addon="uBlock0@raymondhill.net"></label>
-  <label class="row"><div><b>Protection contre le pistage</b><small>Mode strict</small></div><input type="checkbox" data-pref="browser.contentblocking.category" data-on="strict" data-off="standard"></label>
-  <label class="row"><div><b>Anti-empreinte</b><small>Rend votre navigateur plus difficile à reconnaître</small></div><input type="checkbox" data-pref="privacy.fingerprintingProtection"></label>
-  <label class="row"><div><b>HTTPS uniquement</b></div><input type="checkbox" data-pref="dom.security.https_only_mode"></label>
-  <label class="row"><div><b>Nettoyer les liens</b><small>Retire les paramètres de pistage des adresses</small></div><input type="checkbox" data-pref="privacy.query_stripping.enabled"></label>
-  <label class="row"><div><b>Protéger l'adresse IP (WebRTC)</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
-  <label class="row"><div><b>Bloquer les fenêtres surgissantes</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
-  <label class="row"><div><b>Protection totale des cookies</b><small>Chaque site garde ses cookies à part : impossible de vous suivre d'un site à l'autre</small></div><input type="checkbox" data-pref="network.cookie.cookieBehavior" data-on="5" data-off="4"></label>
-  <div class="row"><div><b>DNS chiffré</b></div>
+  <label class="row"><div><b data-info="uBlock Origin bloque les publicités et les scripts qui suivent ce que vous faites d'un site à l'autre. Les pages chargent aussi plus vite.">Bloqueur de pubs et traqueurs</b><small>uBlock Origin</small></div><input type="checkbox" data-addon="uBlock0@raymondhill.net"></label>
+  <label class="row"><div><b data-info="Mode strict : bloque les traqueurs connus et les mineurs de cryptomonnaie, et isole les cookies de chaque site pour qu'aucun site ne vous suive ailleurs. Quelques sites peuvent mal fonctionner.">Protection contre le pistage</b><small>Mode strict</small></div><input type="checkbox" data-pref="browser.contentblocking.category" data-on="strict" data-off="standard"></label>
+  <label class="row"><div><b data-info="Une « empreinte » est un portrait de votre navigateur (écran, polices, carte graphique…) qui permet de vous reconnaître sans cookie. Kaon brouille ces informations.">Anti-empreinte</b><small>Rend votre navigateur plus difficile à reconnaître</small></div><input type="checkbox" data-pref="privacy.fingerprintingProtection"></label>
+  <label class="row"><div><b data-info="HTTPS chiffre la connexion avec le site (le cadenas) : personne sur le réseau (Wi-Fi public, fournisseur) ne peut lire ou modifier la page. Kaon refuse les sites non chiffrés sauf si vous acceptez.">HTTPS uniquement</b></div><input type="checkbox" data-pref="dom.security.https_only_mode"></label>
+  <label class="row"><div><b data-info="Beaucoup de liens contiennent un identifiant de pistage (comme « fbclid » ou « utm_ »). Kaon les retire avant d'ouvrir la page.">Nettoyer les liens</b><small>Retire les paramètres de pistage des adresses</small></div><input type="checkbox" data-pref="privacy.query_stripping.enabled"></label>
+  <label class="row"><div><b data-info="Empêche les sites de connaître l'adresse de votre ordinateur sur votre réseau local par WebRTC (la technologie des appels vidéo).">Protéger l'adresse IP (WebRTC)</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
+  <label class="row"><div><b data-info="Empêche les sites d'ouvrir des fenêtres ou des onglets sans que vous ayez cliqué (souvent des publicités).">Bloquer les fenêtres surgissantes</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
+  <div class="row"><div><b data-info="Le DNS traduit un nom de site (exemple.fr) en adresse. Sans chiffrement, votre fournisseur d'accès voit tous les sites que vous visitez. Chiffré, il ne les voit plus.">DNS chiffré</b></div>
     <select id="doh">
       <option value="off">Désactivé</option>
       <option value="https://mozilla.cloudflare-dns.com/dns-query">Cloudflare</option>
       <option value="https://dns.quad9.net/dns-query">Quad9</option>
       <option value="https://dns.mullvad.net/dns-query">Mullvad</option>
     </select></div>
-  <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
-  <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
+  <label class="row"><div><b data-info="Kaon propose de retenir vos mots de passe et les remplit pour vous. Ils restent sur votre ordinateur.">Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
+  <label class="row"><div><b data-info="À chaque fermeture de Kaon : historique, cookies et cache sont effacés. Vous serez déconnecté de tous les sites.">Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
 
   <h2 class="sec">Interface</h2>
   <div class="row"><div><b>Couleur d'accent</b></div><div id="accents" class="swatches"></div></div>
@@ -49,18 +50,17 @@
 
   <h2 class="sec">Onglets</h2>
   <label class="row"><div><b>Onglets verticaux</b></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
-  <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs ; ils se rechargent quand vous y revenez</small></div><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
-  <div class="row"><div><b>Mettre en veille après</b></div><select id="sleepMin"><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 heure</option><option value="120">2 heures</option></select></div>
+  <label class="row"><div><b data-info="Les onglets que vous n'avez pas regardés depuis un moment sont déchargés pour libérer la mémoire ; ils se rechargent quand vous y revenez.">Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs ; ils se rechargent quand vous y revenez</small></div><select id="sleepMin" title="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
   <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
 
   <h2 class="sec">Téléchargements et vidéo</h2>
-  <label class="row"><div><b>Enregistrer sans demander</b><small>Désactivé : Kaon vous demande où enregistrer chaque fichier</small></div><input type="checkbox" data-pref="browser.download.useDownloadDir"></label>
-  <label class="row"><div><b>Bouton d'incrustation sur les vidéos</b><small>Affiche le bouton pour sortir une vidéo dans une petite fenêtre</small></div><input type="checkbox" data-pref="media.videocontrols.picture-in-picture.video-toggle.enabled"></label>
+  <label class="row"><div><b data-info="Activé : les fichiers vont directement dans Téléchargements. Désactivé : Kaon vous demande où enregistrer chaque fichier.">Enregistrer sans demander</b><small>Désactivé : Kaon vous demande où enregistrer chaque fichier</small></div><input type="checkbox" data-pref="browser.download.useDownloadDir"></label>
+  <label class="row"><div><b data-info="Affiche un petit bouton sur les vidéos pour les détacher dans une mini-fenêtre qui reste au-dessus des autres.">Bouton d'incrustation sur les vidéos</b><small>Affiche le bouton pour sortir une vidéo dans une petite fenêtre</small></div><input type="checkbox" data-pref="media.videocontrols.picture-in-picture.video-toggle.enabled"></label>
 
   <h2 class="sec">Avancé</h2>
-  <label class="row"><div><b>Accélération graphique</b><small>Utilise la carte graphique pour l'affichage et les vidéos. À désactiver seulement en cas de problème d'affichage (redémarrage de Kaon nécessaire)</small></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
-  <label class="row"><div><b>Affichage direct des vidéos</b><small>Plus économe, mais peut figer les vidéos affichées en grand avec certaines cartes NVIDIA (redémarrage nécessaire)</small></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
-  <div class="row"><div><b>Connexion</b><small>Les fenêtres Tor passent toujours par Tor</small></div>
+  <label class="row"><div><b data-info="Kaon utilise votre carte graphique pour afficher les pages et les vidéos : plus fluide, et moins de travail pour le processeur. À couper seulement si l'affichage a des bugs.">Accélération graphique</b><small>Utilise la carte graphique pour l'affichage et les vidéos. À désactiver seulement en cas de problème d'affichage (redémarrage de Kaon nécessaire)</small></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
+  <label class="row"><div><b data-info="Les vidéos sont envoyées directement à l'écran par la carte graphique. Plus économe, mais peut figer les vidéos en grand avec certaines cartes NVIDIA.">Affichage direct des vidéos</b><small>Plus économe, mais peut figer les vidéos affichées en grand avec certaines cartes NVIDIA (redémarrage nécessaire)</small></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
+  <div class="row"><div><b data-info="Un proxy est un intermédiaire par lequel passe votre connexion (souvent fourni par un VPN ou une entreprise). « Proxy du système » utilise celui de Windows.">Connexion</b><small>Les fenêtres Tor passent toujours par Tor</small></div>
     <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
   <div id="pxManual" hidden>
     <div class="row"><select id="pxKind"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
@@ -69,18 +69,22 @@
     <div class="row"><small id="pxMsg"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
   </div>
   <div class="row"><div><b>Mises à jour</b><small id="updMsg">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
-  <div class="row"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages. L'ancien Kaon n'est pas modifié.</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
-  <div class="row"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox… : favoris, historique, mots de passe</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
-  <div class="row"><div><b>Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
-  <div class="row"><div><b>Exporter mes réglages</b><small id="expMsg">Réglages de Kaon, espaces et page d'accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
-  <div class="row"><div><b>Importer des réglages</b><small id="setImpMsg">Depuis un fichier exporté par Kaon</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages. L'ancien Kaon n'est pas modifié.</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row full-only"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox… : favoris, historique, mots de passe</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row full-only"><div><b data-info="Le navigateur qui s'ouvre quand vous cliquez sur un lien dans un autre programme (mail, document…).">Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
+  <div class="row full-only"><div><b>Exporter mes réglages</b><small id="expMsg">Réglages de Kaon, espaces et page d'accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
+  <div class="row full-only"><div><b>Importer des réglages</b><small id="setImpMsg">Depuis un fichier exporté par Kaon</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
 
   <div class="links">
     <button data-run="passwords">Mots de passe</button>
     <button data-run="addons">Extensions</button>
     <button data-run="settings">Tous les paramètres</button>
   </div>
-  <button class="danger" data-run="reset">! Réinitialiser Kaon</button>
+  <button class="act wide qs-only" id="more">Plus de réglages</button>
+  <div class="full-only danger-zone">
+    <h2 class="sec">Réinitialisation</h2>
+    <div class="row"><div><b>Tout réinitialiser</b><small>Kaon repart de zéro : favoris, historique, mots de passe, cookies, extensions et réglages. Vos anciennes données sont mises de côté dans un dossier à côté du profil.</small></div><button class="danger" id="resetAll" style="flex:none;padding:0 12px">Réinitialiser</button></div>
+  </div>
   <script src="qs.js"></script>
 </body>
 </html>

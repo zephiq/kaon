@@ -29,24 +29,39 @@ const val = (b, on) => { const v = b.dataset[on ? 'on' : 'off']; return v === un
   eng.onchange = () => K.setEngine(eng.value);
 })();
 
-for (const b of document.querySelectorAll('[data-run]')) {
-  b.onclick = () => {
-    if (b.dataset.run === 'reset' && !confirm('Réinitialiser Kaon ? Extensions, réglages et personnalisations seront remis à zéro. Vos favoris, historique et mots de passe sont conservés.')) return;
-    K.run(b.dataset.run); window.close();
-  };
+// page complète « Réglages de Kaon » (onglet) ou panneau rapide (fenêtre surgissante)
+const FULL = new URLSearchParams(location.search).has('full');
+document.body.classList.toggle('full', FULL);
+if (FULL) document.title = 'Réglages de Kaon';
+const done = () => { if (!FULL) window.close(); }; // le panneau se ferme après une action ; la page complète reste ouverte
+for (const b of document.querySelectorAll('[data-run]')) b.onclick = () => { K.run(b.dataset.run); done(); };
+document.getElementById('more').onclick = () => { browser.tabs.create({ url: browser.runtime.getURL('qs.html?full=1') }); done(); };
+document.getElementById('resetAll').onclick = () => {
+  if (!confirm('Tout réinitialiser ? Kaon va se fermer puis repartir de zéro : favoris, historique, mots de passe, cookies, extensions et réglages.')) return;
+  if (!confirm('Dernière confirmation : vos données actuelles seront mises de côté et Kaon redémarrera vide. Continuer ?')) return;
+  K.run('resetAll');
+};
+// bulles ⓘ : explication des termes techniques, affichée sous le réglage
+for (const t of document.querySelectorAll('b[data-info]')) {
+  const i = document.createElement('button');
+  i.className = 'info'; i.type = 'button'; i.textContent = 'i'; i.title = "Qu'est-ce que c'est ?"; i.setAttribute('aria-label', 'Explication : ' + t.textContent);
+  const p = document.createElement('p'); p.className = 'info-text'; p.hidden = true; p.textContent = t.dataset.info;
+  i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); p.hidden = !p.hidden; i.setAttribute('aria-expanded', String(!p.hidden)); };
+  t.append(i); t.parentElement.append(p); // ⓘ collé au titre, explication sous le réglage
 }
 
 // Tor : section propre à la fenêtre privée courante
 (async () => {
   const t = await K.getTor();
   document.getElementById('torOpen').hidden = t.private;
-  document.getElementById('privSec').hidden = !t.private;
+  document.getElementById('privSec').hidden = !t.private || FULL; // actions sur la fenêtre privée : seulement dans son panneau
+  document.getElementById('torSettings').hidden = !t.private && !FULL; // réglages Tor : panneau d'une fenêtre privée, ou page complète
   const on = document.getElementById('torOn');
   on.checked = t.on;
   document.getElementById('torNewRow').hidden = !(t.on && t.state === 'ready');
   if (t.on) document.getElementById('torState').textContent = t.state === 'ready' ? 'Connecté à Tor : les sites ne voient pas votre adresse IP.'
     : t.state === 'error' ? `Tor indisponible : ${t.message}` : `${t.message || 'Connexion à Tor…'} ${t.pct ? t.pct + ' %' : ''}`;
-  on.onchange = () => { K.run('torToggle'); window.close(); };
+  on.onchange = () => { K.run('torToggle'); done(); };
 })();
 // Couleur d'accent (couleurs de l'ancien Kaon), mise en veille, proxy
 const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
