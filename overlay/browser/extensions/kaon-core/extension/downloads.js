@@ -15,7 +15,7 @@ async function render() {
   const jobs = await K.mediaJobs();
   const key = JSON.stringify(jobs); if (key === render.key) return; render.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
   const list = document.getElementById('list');
-  if (!jobs.length) return list.replaceChildren(el('div', { className: 'empty', textContent: 'Aucun téléchargement de vidéo pour le moment. Ouvrez une page avec une vidéo et utilisez le bouton de téléchargement de la barre d\'adresse.' }));
+  if (!jobs.length) return list.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'Aucun téléchargement de vidéo' }), el('span', { textContent: 'Ouvrez une page avec une vidéo et utilisez le bouton de téléchargement de la barre d\'adresse.' })));
   list.replaceChildren(...jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     const final = j.state === 'running' && j.pct >= 100; // étape finale : assemblage des pistes
