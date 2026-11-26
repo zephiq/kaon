@@ -332,7 +332,7 @@ function torFP(win) {
     try { if (bc.timezoneOverride !== (utc ? 'UTC' : '')) bc.timezoneOverride = utc ? 'UTC' : ''; } catch (e) { Cu.reportError(e); }
     try { if (bc.languageOverride !== (lang ? 'en-US' : '')) bc.languageOverride = lang ? 'en-US' : ''; } catch (e) { Cu.reportError(e); }
     // niveau « le plus sûr » : JavaScript coupé dans cet onglet (le réglage global toucherait aussi les fenêtres normales)
-    const js = !(on && Services.prefs.getBoolPref('kaon.tor.safest', false));
+    const js = !(on && Services.prefs.getBoolPref('kaon.tor.safest', false)) || /^(moz-extension|chrome|about)$/.test(b.currentURI?.scheme || '');
     try { if (bc.allowJavascript !== js) bc.allowJavascript = js; } catch (e) { Cu.reportError(e); }
   }
   letterbox(win, on && torOpt('letterbox'));
@@ -1234,7 +1234,7 @@ function openPalette(win, mode) {
     }
     for (const [label, kbd, fn] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Action', kindId: 'act', title: label, sub: kbd, run: fn });
     if (q) {
-      const p = await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
+      const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
       if (my !== gen) return;
       for (const b of p.bm) next.push({ kind: 'Favori', kindId: 'bm', title: b.title || b.url, sub: host(b.url), run: (nt) => go(b.url, nt) });
       for (const h of p.hist) if (!p.bm.some((b) => b.url === h.url)) next.push({ kind: 'Historique', kindId: 'hist', title: h.title || h.url, sub: host(h.url), run: (nt) => go(h.url, nt) });
@@ -1306,16 +1306,18 @@ async function resetAll() {
   await IOUtils.writeUTF8(script, [
     'param([int]$KaonPid, [string]$Prof, [string]$Backup, [string]$Exe)',
     'try { Wait-Process -Id $KaonPid -Timeout 60 -ErrorAction SilentlyContinue } catch {}',
-    'Start-Sleep -Seconds 2',
+    'if (Get-Process -Id $KaonPid -ErrorAction SilentlyContinue) { exit 1 }', // Kaon toujours ouvert : on ne touche à rien
+    'Start-Sleep -Seconds 3',
     'New-Item -ItemType Directory -Force -Path $Backup | Out-Null',
-    'Get-ChildItem -LiteralPath $Prof -Force | Move-Item -Destination $Backup -Force',
-    'Start-Process -FilePath $Exe -ArgumentList @("-no-remote", "-profile", "`"$Prof`"")',
+    'foreach ($f in Get-ChildItem -LiteralPath $Prof -Force) { for ($i = 0; $i -lt 10; $i++) { try { Move-Item -LiteralPath $f.FullName -Destination $Backup -Force -ErrorAction Stop; break } catch { Start-Sleep -Seconds 1 } } }',
+    'Start-Process -FilePath $Exe -ArgumentList @("-new-instance", "-profile", "`"$Prof`"")',
     'Remove-Item -LiteralPath $PSCommandPath -Force',
   ].join('\r\n'));
   const ps = new FileUtils.File(PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'));
   const proc = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess); // processus indépendant : il survit à la fermeture de Kaon
   proc.init(ps);
-  proc.runw(false, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script, String(Services.appinfo.processID), prof, backup, exe], 10);
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script, String(Services.appinfo.processID), prof, backup, exe];
+  proc.runw(false, args, args.length);
   Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
 }
 // Bibliothèque (historique, téléchargements, étiquettes, marque-pages) dans un onglet plutôt qu'une fenêtre à part :
@@ -1324,9 +1326,9 @@ const LIBRARY = 'chrome://browser/content/places/places.xhtml';
 let kaonCss = '';
 function libraryInTab(win, item) {
   // fenêtre privée : la page des téléchargements privés (la Bibliothèque montre l'historique normal)
-  if (PrivateBrowsingUtils.isWindowPrivate(win)) return win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-  let tab = win.gBrowser.tabs.find((t) => t.linkedBrowser.currentURI.spec === LIBRARY);
-  if (!tab) tab = win.gBrowser.addTab(LIBRARY, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  if (PrivateBrowsingUtils.isWindowPrivate(win) && item === 'Downloads') return win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  let tab = win.gBrowser.tabs.find((t) => t.__kaonLibrary || t.linkedBrowser.currentURI.spec === LIBRARY);
+  if (!tab) (tab = win.gBrowser.addTab(LIBRARY, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })).__kaonLibrary = true;
   win.gBrowser.selectedTab = tab;
   // la page se charge dans le processus de Kaon : thème Kaon et rubrique demandée dès qu'elle est prête
   let tries = 0;
@@ -1334,14 +1336,14 @@ function libraryInTab(win, item) {
     const w = tab.linkedBrowser.contentWindow;
     if (!w?.PlacesOrganizer?._places) { if (tries++ < 50) win.setTimeout(ready, 100); return; }
     if (!w.__kaonTheme && kaonCss) { w.__kaonTheme = true; w.windowUtils.loadSheetUsingURIString(kaonCss, w.windowUtils.AUTHOR_SHEET); try { applyAccent(Cu.waiveXrays(w)); } catch {} }
-    if (item) try { w.PlacesOrganizer.selectLeftPaneBuiltIn(item); } catch (e) { Cu.reportError(e); }
+    if (item) try { w.PlacesOrganizer.selectLeftPaneContainerByHierarchy(item); } catch (e) { Cu.reportError(e); }
   };
   ready();
 }
 function downloadsInTab(win) {
   if (!win.BrowserCommands || !win.PlacesCommandHook) return;
   win.BrowserCommands.downloadsUI = () => libraryInTab(win, 'Downloads');
-  win.PlacesCommandHook.showPlacesOrganizer = (item) => libraryInTab(win, typeof item === 'string' ? item : Array.isArray(item) ? item[item.length - 1] : 'AllBookmarks');
+  win.PlacesCommandHook.showPlacesOrganizer = (item) => libraryInTab(win, item ?? 'AllBookmarks');
   if (Array.isArray(win.gInitialPages) && !win.gInitialPages.includes(LIBRARY)) win.gInitialPages.push(LIBRARY); // barre d'adresse vide sur cet onglet
 }
 function kaonStartPage(win) {
@@ -1554,7 +1556,7 @@ function sleepTabs() {
     const g = Cu.waiveXrays(w).gBrowser;
     if (!g) continue;
     for (const t of g.tabs) {
-      if (t.selected || t.pinned || !t.linkedPanel || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy')) continue;
+      if (t.selected || t.pinned || !t.linkedPanel || t.linkedBrowser.currentURI.spec === LIBRARY || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy')) continue;
       if ((t.lastAccessed || Date.now()) > limit) continue;
       try { g.discardBrowser(t); } catch (e) { Cu.reportError(e); }
     }
@@ -2106,7 +2108,7 @@ this.kaon = class extends ExtensionAPI {
             case 'default': await win.ShellService.setDefaultBrowser(false); break; // Windows : ouvre au besoin les Paramètres du système
             case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) { clearPrivateData(); for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload(); } break;
             case 'reset': { const { ResetProfile } = ChromeUtils.importESModule('resource://gre/modules/ResetProfile.sys.mjs'); ResetProfile.openConfirmationDialog(win); break; }
-            case 'resetAll': resetAll(); break;
+            case 'resetAll': await resetAll(); break;
           }
         },
       },

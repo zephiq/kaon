@@ -65,3 +65,4 @@ body.full .row { padding-top: 10px; padding-bottom: 10px; }
 #sleepMin { margin-inline-end: 8px; }
 #resetAll { width: auto; flex: none; margin: 0; }
 .danger-zone .row > div { flex: 1; min-width: 0; }
+[hidden] { display: none !important; }
