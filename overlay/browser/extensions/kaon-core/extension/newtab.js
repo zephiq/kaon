@@ -272,7 +272,7 @@ function renderThemePanel() {
     head('Couleur d\u2019accent'), acc,
     head('Fond de la page d\u2019accueil'), bgs, imgRow,
     head('Barre d\u2019outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb'),
-    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond']], k.radius, 'kaon.theme.radius', Number),
+    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number),
     head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number),
   );
 }

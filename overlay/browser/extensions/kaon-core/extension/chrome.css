@@ -251,3 +251,6 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 :root[kaon-light] .kaon-private { color: #5b21b6; }
 /* « Ajouter l'onglet à la barre des tâches » : retiré de la barre d'adresse (reste dans le clic droit sur l'onglet) */
 #taskbar-tabs-button { display: none !important; }
+/* Arrondis du thème : barre d'adresse (Bulle = pilule), menus et panneaux */
+#urlbar, #searchbar { --urlbar-background-border-radius: var(--k-r-md) !important; }
+:root { --arrowpanel-border-radius: var(--k-r-md) !important; --panel-border-radius: var(--k-r-md) !important; }

@@ -96,7 +96,7 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
     for (const [v, label] of items) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = label; b.onclick = () => changed(name, conv(v)); el.append(b); }
   };
   seg('segTb', [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], 'kaon.theme.tb');
-  seg('segR', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond']], 'kaon.theme.radius', Number);
+  seg('segR', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], 'kaon.theme.radius', Number);
   seg('segD', [['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], 'browser.uidensity', Number);
   const nt = document.getElementById('selNt');
   nt.onchange = () => changed('kaon.theme.nt', nt.value);
