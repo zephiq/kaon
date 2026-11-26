@@ -389,7 +389,15 @@ async function autoUpdateCheck() {
 // WebRTC uniquement par le proxy, pas de signal GPC (absent du Tor Browser, il distinguerait l'utilisateur),
 // taille d'écran = taille de la page (arrondie par letterbox), comme le Tor Browser.
 const TOR_FPP = ['+ScreenRect', '+ScreenAvailRect', '+WindowOuterSize', '+WindowScreenXY'];
+let torHooks = false;
 function torGlobals(open) {
+  if (open !== torHooks) {
+    torHooks = open;
+    if (open) { pps.registerChannelFilter(torFilter, 0); Services.obs.addObserver(torLangObserver, 'http-on-modify-request'); }
+    else { pps.unregisterChannelFilter(torFilter); Services.obs.removeObserver(torLangObserver, 'http-on-modify-request'); }
+  }
+  // résolutions DNS anticipées : elles sortiraient hors de Tor ; coupées seulement pendant une session Tor
+  if (open) Services.prefs.setBoolPref('network.dns.disablePrefetch', true); else Services.prefs.clearUserPref('network.dns.disablePrefetch');
   Services.prefs.setBoolPref('media.peerconnection.ice.proxy_only', open);
   if (open) Services.prefs.setBoolPref('privacy.globalprivacycontrol.functionality.enabled', false);
   else Services.prefs.clearUserPref('privacy.globalprivacycontrol.functionality.enabled');
@@ -524,6 +532,7 @@ const mediaObserver = {
       let list = media.found.get(browser);
       if (!list) media.found.set(browser, (list = new Map()));
       const key = url.replace(/([?&])(range|bytestart|byteend|start|end)=[^&]*/gi, '$1');
+      if (list.size >= 300) list.delete(list.keys().next().value); // la plus ancienne
       if (!list.has(key)) list.set(key, { url, type: isList ? (/mpd|dash/i.test(url + ct) ? 'DASH' : 'HLS') : (ct.split('/')[1] || 'vidéo').toUpperCase(), size, mime: ct, headers });
     } catch {}
   },
@@ -747,13 +756,14 @@ function registerCapture(rootURI) {
       allFrames: true, // la vidéo est souvent dans un cadre intégré
     });
   } catch {} // déjà enregistré
-  ChromeUtils.importESModule(rootURI + 'capture-parent.mjs').KaonCapture.handler = (browser, name, data) => {
+  ChromeUtils.importESModule(rootURI + 'capture-parent.mjs').KaonCapture.handler = (browser, name, data, frame) => {
     const st = capture.byBrowser.get(browser);
     if (name === 'active') return !!st?.on;
     if (name !== 'chunk' || !st?.on || !data?.bytes?.byteLength) return;
-    if (!Number.isInteger(data.id) || data.id < 1 || data.id > 64) return; // valeur venue de la page : jamais dans un nom de fichier telle quelle
-    let t = st.tracks.get(data.id);
-    if (!t) st.tracks.set(data.id, (t = { file: PathUtils.join(PathUtils.tempDir, `kaon-capture-${st.stamp}-${data.id}.bin`), mime: data.mime, size: 0, queue: Promise.resolve() }));
+    if (!Number.isInteger(data.id) || data.id < 1 || data.id > 64 || st.tracks.size >= 64) return; // valeur venue de la page : jamais dans un nom de fichier
+    const tk = `${frame}:${data.id}`; // chaque cadre numérote ses pistes à partir de 1
+    let t = st.tracks.get(tk);
+    if (!t) st.tracks.set(tk, (t = { file: PathUtils.join(PathUtils.tempDir, `kaon-capture-${st.stamp}-${st.tracks.size + 1}.bin`), mime: data.mime, size: 0, queue: Promise.resolve() }));
     if (data.mime && !t.mime) t.mime = data.mime;
     t.size += data.bytes.byteLength; st.bytes += data.bytes.byteLength;
     t.queue = t.queue.then(() => IOUtils.write(t.file, data.bytes, { mode: 'appendOrCreate' })).catch((e) => Cu.reportError(e));
@@ -946,10 +956,14 @@ function analyzeUrl(win, url, referer) {
   return p;
 }
 // Durée, hauteur et pistes d'un flux repéré, lues par ffmpeg (l'image affichée est la miniature officielle de la page) (une seule fois par flux)
-async function streamThumb(s) {
-  if (thumbs.has(s.url)) return thumbs.get(s.url);
+let thumbSlots = 2; const thumbWait = [];
+async function streamThumb(s, priv) {
+  const tkey = (priv ? 'p|' : 'n|') + s.url;
+  if (thumbs.has(tkey)) return thumbs.get(tkey);
   const p = (async () => {
     await mediaReady(false);
+    if (thumbSlots > 0) thumbSlots--; else await new Promise((r) => thumbWait.push(r)); // jamais plus de 2 ffmpeg en même temps
+    try {
     const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     const args = ['-hide_banner', '-user_agent', BROWSER_UA(), ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
@@ -957,8 +971,9 @@ async function streamThumb(s) {
     await proc.wait();
     const d = /Duration: (\d+):(\d+):(\d+)/.exec(log), hv = /Stream .*Video:.*?, (\d+)x(\d+)/.exec(log);
     return { img: '', duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, height: hv ? +hv[2] : 0, hasVideo: /Stream .*Video:/.test(log), hasAudio: /Stream .*Audio:/.test(log) };
+    } finally { const next = thumbWait.shift(); if (next) next(); else thumbSlots++; }
   })().catch(() => ({ img: '', duration: 0 }));
-  thumbs.set(s.url, p);
+  thumbs.set(tkey, p);
   return p;
 }// Téléchargement de vidéo terminé : ajouté à la liste des téléchargements du navigateur (bouton Téléchargements, Bibliothèque)
 async function addToDownloadsList(j) {
@@ -993,6 +1008,7 @@ const shieldObserver = {
       if (!c) shield.counts.set(browser, (c = { n: 0, hosts: {}, urls: new Set() }));
       // une ressource bloquée compte une fois (Firefox notifie parfois deux fois, le préchargement double les requêtes)
       if (c.urls.has(ch.URI.spec)) return;
+      if (c.urls.size >= 3000) c.urls.clear(); // pages qui ne se rechargent jamais : mémoire bornée
       c.urls.add(ch.URI.spec);
       c.n++;
       const h = ch.URI.host.replace(/^www\./, '');
@@ -1002,7 +1018,7 @@ const shieldObserver = {
       shield.saveTimer = setTimeout(() => Services.prefs.setIntPref('kaon.shield.total', shield.total), 5000);
       // repeint l'onglet visible de la fenêtre (comparer les deux vues d'un même onglet n'est pas fiable)
       const win = Cu.waiveXrays(browser.ownerDocument.defaultView); // ownerGlobal n'est pas visible à travers le filtre
-      if (win.gBrowser) paintShield(win);
+      if (win.gBrowser?.selectedBrowser === browser && !win.__kaonShieldPaint) win.__kaonShieldPaint = win.setTimeout(() => { win.__kaonShieldPaint = 0; paintShield(win); }, 200);
     } catch {}
   },
 };
@@ -1588,8 +1604,6 @@ this.kaon = class extends ExtensionAPI {
     // Kaon autorisé en navigation privée (sa page Nouvel onglet remplace celle de Firefox) : aussi pour les profils existants
     const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs');
     ExtensionPermissions.add(this.extension.id, { permissions: ['internal:privateBrowsingAllowed'], origins: [] }, this.extension).catch((e) => Cu.reportError(e));
-    pps.registerChannelFilter(torFilter, 0);
-    Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
     Services.obs.addObserver(shieldObserver, 'http-on-stop-request');
     // « Une extension, Kaon, a modifié la page… » : messages de Firefox sur Kaon lui-même, marqués comme déjà acceptés
     (async () => {
@@ -1707,7 +1721,7 @@ this.kaon = class extends ExtensionAPI {
           if (!url) return analyzePage(win, b.currentURI.spec, b);
           if (win.__kaonTor) return { img: '', duration: 0 }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
-          return s ? streamThumb(s) : { img: '', duration: 0 };
+          return s ? streamThumb(s, PrivateBrowsingUtils.isWindowPrivate(win)) : { img: '', duration: 0 };
         },        async mediaAction(id, action) {
           if (action === 'folder') return (await Downloads.getPreferredDownloadsDirectory()) && new FileUtils.File(await Downloads.getPreferredDownloadsDirectory()).launch();
           if (action === 'clear') { media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
@@ -1751,7 +1765,7 @@ this.kaon = class extends ExtensionAPI {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, url = b.currentURI.spec;
           for (const k of [...analyses.keys()]) if (k.endsWith('|' + url) || k.includes('|page|')) analyses.delete(k);
           pageInfos.delete(b);
-          for (const s of media.found.get(b)?.values() || []) { delete s.heights; thumbs.delete(s.url); }
+          for (const s of media.found.get(b)?.values() || []) { delete s.heights; thumbs.delete('p|' + s.url); thumbs.delete('n|' + s.url); }
           return true;
         },
         // ---- capture en direct ----
@@ -1776,7 +1790,7 @@ this.kaon = class extends ExtensionAPI {
           CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, qs ?? undefined);
         },
         async getTor() {
-          const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
+          const w = Services.wm.getMostRecentWindow('navigator:browser'), win = w && Cu.waiveXrays(w);
           return { private: !!win && PrivateBrowsingUtils.isWindowPrivate(win), on: !!win?.__kaonTor, state: tor.state, pct: tor.pct, message: tor.message };
         },        async getPrefs(names) {
           const out = {};
