@@ -136,3 +136,10 @@ pref("kaon.version", "1.0.1");   // version de Kaon (comparée au fichier de mis
 pref("kaon.update.url", "");      // adresse du fichier de version (https), vide = pas de vérification
 // Résolutions DNS anticipées : coupées seulement pendant une session Tor (torGlobals), le reste du temps la navigation reste rapide
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
+// Réseau un peu plus rapide sur les pages lourdes (réglages éprouvés de Betterfox/Fastfox, sans effet sur la vie privée)
+pref("network.http.max-connections", 1800);
+pref("network.http.max-persistent-connections-per-server", 10);
+pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
+pref("network.http.request.max-start-delay", 5);
+pref("network.dnsCacheExpiration", 3600);
+pref("browser.cache.memory.capacity", 65536);

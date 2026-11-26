@@ -10,11 +10,21 @@ const APP_DEFAULTS = [
   ['Docs', 'https://docs.proton.me/'], ['Pass', 'https://pass.proton.me/'], ['Lumo', 'https://lumo.proton.me/'],
   ['SimpleLogin', 'https://app.simplelogin.io/'], ['Notes', 'https://app.standardnotes.com/'], ['DuckDuckGo', 'https://duckduckgo.com/'],
 ];
-const APP_SUGGEST = [
-  ['Tuta', 'https://app.tuta.com/'], ['CryptPad', 'https://cryptpad.fr/'], ['Jitsi Meet', 'https://meet.jit.si/'],
-  ['OpenStreetMap', 'https://www.openstreetmap.org/'], ['DeepL', 'https://www.deepl.com/translator'], ['Ente Photos', 'https://web.ente.io/'],
-  ['Element', 'https://app.element.io/'], ['YouTube', 'https://www.youtube.com/'], ['Startpage', 'https://www.startpage.com/'],
-];
+// Suites de services proposées (menu déroulant) : les plus respectueuses de la vie privée en premier
+const SUITES = {
+  'Infomaniak': [['Mail', 'https://mail.infomaniak.com/'], ['kDrive', 'https://kdrive.infomaniak.com/'], ['Agenda', 'https://calendar.infomaniak.com/'],
+    ['Contacts', 'https://contacts.infomaniak.com/'], ['kChat', 'https://kchat.infomaniak.com/'], ['kMeet', 'https://kmeet.infomaniak.com/'], ['SwissTransfer', 'https://www.swisstransfer.com/']],
+  'Proton': [['Proton Mail', 'https://mail.proton.me/'], ['Calendar', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
+    ['Docs', 'https://docs.proton.me/'], ['Pass', 'https://pass.proton.me/'], ['Lumo', 'https://lumo.proton.me/'], ['Wallet', 'https://wallet.proton.me/']],
+  'Libres et chiffrés': [['CryptPad', 'https://cryptpad.fr/'], ['Element', 'https://app.element.io/'], ['Jitsi Meet', 'https://meet.jit.si/'],
+    ['Ente Photos', 'https://web.ente.io/'], ['OpenStreetMap', 'https://www.openstreetmap.org/'], ['SimpleLogin', 'https://app.simplelogin.io/'], ['Notes', 'https://app.standardnotes.com/']],
+  'Mailbox.org': [['Mailbox.org', 'https://login.mailbox.org/'], ['Posteo', 'https://posteo.de/']],
+  'Google': [['Gmail', 'https://mail.google.com/'], ['Drive', 'https://drive.google.com/'], ['Docs', 'https://docs.google.com/'],
+    ['Agenda', 'https://calendar.google.com/'], ['Photos', 'https://photos.google.com/'], ['Maps', 'https://maps.google.com/'], ['YouTube', 'https://www.youtube.com/']],
+  'Microsoft': [['Outlook', 'https://outlook.live.com/'], ['OneDrive', 'https://onedrive.live.com/'], ['Office', 'https://www.office.com/'], ['Teams', 'https://teams.live.com/']],
+  'Autres': [['DuckDuckGo', 'https://duckduckgo.com/'], ['Startpage', 'https://www.startpage.com/'], ['DeepL', 'https://www.deepl.com/translator'], ['Tuta', 'https://app.tuta.com/']],
+};
+let suite = 'Infomaniak';
 
 let pins = [], apps = [], appsEdit = false, pinEditing = false;
 const save = () => browser.storage.local.set({ ntpPins: pins, apps });
@@ -138,9 +148,13 @@ function renderApps() {
     btn.onclick = add;
     fav.append(el('div', { className: 'apps-add' }, inp, btn));
   }
-  for (const [name, url] of [...APP_DEFAULTS, ...APP_SUGGEST]) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, appsEdit ? 'add' : ''));
-  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos favoris.' }));
-  $('apps').replaceChildren(fav, el('div', { className: 'apps-sub', textContent: 'Autres suggestions' }), more);
+  for (const [name, url] of SUITES[suite] || []) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, appsEdit ? 'add' : ''));
+  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Tous ces services sont dans vos favoris.' }));
+  // menu déroulant : choisir la suite de services à proposer (Infomaniak, Proton, Google…)
+  const pick = el('select', { className: 'apps-suite', title: 'Suite de services' });
+  for (const k of Object.keys(SUITES)) pick.append(el('option', { value: k, textContent: k, selected: k === suite }));
+  pick.onchange = () => { suite = pick.value; browser.storage.local.set({ appsSuite: suite }); renderApps(); };
+  $('apps').replaceChildren(fav, el('div', { className: 'apps-sub' }, el('span', { textContent: 'Services' }), pick), more);
 }
 
 $('appsBtn').onclick = () => { const p = $('apps'); if (p.classList.toggle('hidden')) return; appsEdit = false; renderApps(); };
@@ -171,7 +185,8 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
       ? 'Navigation privée avec Tor : votre trafic passe par le réseau Tor et les sites ne voient pas votre adresse IP. Pour un anonymat maximal, utilisez le Tor Browser.'
       : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, en haut à droite, fait passer cette fenêtre par le réseau Tor.';
   }
-  const s = await browser.storage.local.get(['ntpPins', 'apps']);
+  const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);
+  if (SUITES[s.appsSuite]) suite = s.appsSuite;
   pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];
   apps = Array.isArray(s.apps) ? s.apps : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
   renderTiles();

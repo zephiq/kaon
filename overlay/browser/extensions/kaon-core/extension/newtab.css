@@ -52,7 +52,9 @@ main { display: flex; flex-direction: column; align-items: center; padding-top: 
 .app-badge { position: absolute; top: 4px; right: 14px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; line-height: 1; color: #fff; }
 .app-badge.remove { background: var(--red); } .app-badge.add { background: var(--accent); }
 .apps-add { display: flex; gap: 6px; padding: 6px; } .apps-add input { flex: 1; min-width: 0; height: 28px; background: var(--s3); }
-.apps-sub { padding: 12px 10px 4px; font-size: 12px; color: var(--muted); }
+.apps-sub { padding: 12px 10px 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.apps-suite { background: var(--s2); color: var(--text); border: 1px solid var(--line, #ffffff1a); border-radius: 8px; padding: 3px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.apps-suite:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .apps-empty { grid-column: 1 / -1; padding: 6px 10px; color: var(--muted); }
 
 #toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 12px; background: var(--s2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
