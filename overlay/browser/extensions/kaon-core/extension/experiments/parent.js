@@ -65,6 +65,8 @@ function windowApi() {
     resize: (hwnd, ht, x, y) => { releaseCapture(); post(ctypes.UInt64(hwnd), 0xA1, ht, (x & 0xFFFF) | ((y & 0xFFFF) << 16)); }, // WM_NCLBUTTONDOWN : Windows lance le redimensionnement
     corner: (hwnd, pref) => set(hwnd, 33, pref), // DWMWA_WINDOW_CORNER_PREFERENCE
     border: (hwnd, colorref) => set(hwnd, 34, colorref), // DWMWA_BORDER_COLOR ; 0xFFFFFFFE = aucun contour
+    // dessin de Windows autour de la fenêtre (ombre, liseré) : coupé quand Kaon découpe la forme, sinon il suit l'ancien rectangle
+    frame: (hwnd, off) => set(hwnd, 2, off ? 1 : 0), // DWMWA_NCRENDERING_POLICY : 1 = désactivé, 0 = selon la fenêtre
     shape: (hwnd, d) => { // forme arrondie (diamètre en pixels réels) ; 0 = forme normale
       const h = ctypes.UInt64(hwnd);
       if (!d) return setRgn(h, null, 1);
@@ -116,6 +118,7 @@ function windowCorners(win, radius, line) {
     api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
     const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
     api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
+    api.frame(hwnd, big);
     api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
     resizeEdges(win, api, hwnd, big);
   } catch (e) { Cu.reportError(e); } // Windows 10 ou autre : réglage sans effet
