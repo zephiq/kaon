@@ -25,6 +25,7 @@ $dist = Join-Path $base.objdir 'dist\bin\distribution'
 New-Item -ItemType Directory -Force $dist | Out-Null
 Copy-Item "$root\distribution\policies.json" $dist -Force
 # Paquet de langue français fourni avec Kaon (installé au premier démarrage, sans téléchargement)
+# et uBlock Origin si distribution\extensions\uBlock0@raymondhill.net.xpi a été déposé (facultatif : sinon téléchargé par la règle)
 New-Item -ItemType Directory -Force (Join-Path $dist 'extensions') | Out-Null
 Copy-Item "$root\distribution\extensions\*" (Join-Path $dist 'extensions') -Force
 'Fichiers Kaon appliqués.'

@@ -185,6 +185,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
       ? 'Navigation privée avec Tor : votre trafic passe par le réseau Tor et les sites ne voient pas votre adresse IP. Pour un anonymat maximal, utilisez le Tor Browser.'
       : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, en haut à droite, fait passer cette fenêtre par le réseau Tor.';
   }
+  { const st = await browser.kaon.takeImported().catch(() => null); if (st) await browser.storage.local.set(st); } // réglages importés en attente
   const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);
   if (SUITES[s.appsSuite]) suite = s.appsSuite;
   pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];

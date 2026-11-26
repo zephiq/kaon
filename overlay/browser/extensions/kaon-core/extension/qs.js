@@ -65,14 +65,14 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
   sm.value = String(p['kaon.sleep.minutes'] || 30);
   sm.onchange = () => K.setPref('kaon.sleep.minutes', +sm.value);
   const px = await K.getProxy(), $ = (id) => document.getElementById(id);
-  $('pxMode').value = px.mode; $('pxKind').value = px.kind; $('pxHost').value = px.host; $('pxPort').value = px.port || '';
+  $('pxMode').value = px.mode; $('pxKind').value = px.kind; $('pxHost').value = px.host; $('pxPort').value = px.port || ''; $('pxBypass').value = px.bypass || '';
   $('pxManual').hidden = px.mode !== 'manual';
   $('pxMode').onchange = async () => {
     $('pxManual').hidden = $('pxMode').value !== 'manual';
     if ($('pxMode').value !== 'manual') { await K.setProxy({ mode: $('pxMode').value }); }
   };
   $('pxSave').onclick = async () => {
-    try { await K.setProxy({ mode: 'manual', kind: $('pxKind').value, host: $('pxHost').value, port: $('pxPort').value }); $('pxMsg').textContent = 'Proxy appliqué.'; }
+    try { await K.setProxy({ mode: 'manual', kind: $('pxKind').value, host: $('pxHost').value, port: $('pxPort').value, bypass: $('pxBypass').value }); $('pxMsg').textContent = 'Proxy appliqué.'; }
     catch (e) { $('pxMsg').textContent = e.message.replace(/^Error: /, ''); }
   };
 })();
@@ -134,4 +134,29 @@ document.getElementById('impBtn').onclick = async (ev) => {
     }
   } catch (e) { msg.textContent = 'Échec : ' + e.message; }
   b.disabled = false;
+};
+
+// Navigateur par défaut
+(async () => {
+  const b = document.getElementById('defBtn'), msg = document.getElementById('defMsg');
+  if (await K.isDefaultBrowser()) { msg.textContent = 'Kaon est votre navigateur par défaut'; b.hidden = true; }
+  b.onclick = async () => { b.disabled = true; try { await K.run('default'); msg.textContent = 'Demande envoyée : confirmez dans les Paramètres de Windows si besoin.'; } catch (e) { msg.textContent = e.message; } b.disabled = false; };
+})();
+// Export / import des réglages. Le panneau peut se fermer pendant le choix du fichier : les données de la page
+// d'accueil importées sont alors appliquées à la prochaine ouverture (ici ou page Nouvel onglet).
+const applyImported = async () => { const st = await K.takeImported(); if (st) await browser.storage.local.set(st); return st; };
+applyImported();
+document.getElementById('expBtn').onclick = async () => {
+  const msg = document.getElementById('expMsg');
+  try { if (await K.exportSettings(await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']))) msg.textContent = 'Réglages exportés.'; }
+  catch (e) { msg.textContent = 'Échec : ' + e.message; }
+};
+document.getElementById('setImpBtn').onclick = async () => {
+  const msg = document.getElementById('setImpMsg');
+  try {
+    const r = await K.importSettings();
+    if (!r) return;
+    await applyImported();
+    msg.textContent = `Importé : ${r.prefs} réglages${r.storage ? " et la page d'accueil" : ''}.`;
+  } catch (e) { msg.textContent = 'Échec : ' + e.message; }
 };
