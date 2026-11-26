@@ -14,3 +14,13 @@
 }
 /* thème « Alpenglow » de Firefox : retiré de la liste des thèmes */
 @-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
+/* Page des téléchargements (ouverte dans un onglet) : couleurs et mesures Kaon */
+@-moz-document url-prefix("about:downloads") {
+  :root { --in-content-page-background: #0d0d11 !important; --in-content-box-background: #15151b !important; --in-content-item-hover: #1d1d25 !important; --in-content-item-selected: #272732 !important; --in-content-item-selected-text: #ececf3 !important; --in-content-page-color: #ececf3 !important; --focus-outline-color: #8b7bff !important; }
+  body { background: #0d0d11 !important; color: #ececf3 !important; }
+  #downloadsListBox { background: transparent !important; border: 0 !important; max-width: 900px; margin: 24px auto !important; }
+  #downloadsListBox > richlistitem { border-radius: 12px !important; margin: 4px 0 !important; padding: 8px 12px !important; border: 0 !important; }
+  #downloadsListBox > richlistitem:hover { background: #1d1d25 !important; }
+  #downloadsListBox > richlistitem[selected] { background: #272732 !important; }
+  .downloadDetails { color: #9a9ab0 !important; opacity: 1 !important; }
+}
