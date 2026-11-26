@@ -15,6 +15,9 @@
     <label class="row"><div><b>Langue standard (anglais)</b><small>Les sites voient la même langue que tous les utilisateurs de Tor.</small></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
     <label class="row"><div><b>Taille de fenêtre arrondie</b><small>La zone d'affichage est arrondie par paliers de 100 pixels pour ne pas révéler la taille exacte de votre écran.</small></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
     <div class="row" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
+    <label class="row"><div><b>Niveau le plus sûr</b><small>JavaScript désactivé dans les onglets Tor : beaucoup de sites ne fonctionneront plus, mais bien plus de risques sont écartés.</small></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
+    <label class="row"><div><b>Couper WebRTC</b><small>Appels vidéo et partage d'écran désactivés pendant une session Tor.</small></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
+    <div class="row"><div><b>Effacer cette fenêtre privée</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
   </div>
 
   <h2>Icônes de la barre</h2>
@@ -49,18 +52,27 @@
   <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
   <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
 
+  <h2>Téléchargements et vidéo</h2>
+  <label class="row"><div><b>Enregistrer sans demander</b><small>Désactivé : Kaon vous demande où enregistrer chaque fichier</small></div><input type="checkbox" data-pref="browser.download.useDownloadDir"></label>
+  <label class="row"><div><b>Bouton d'incrustation sur les vidéos</b><small>Affiche le bouton pour sortir une vidéo dans une petite fenêtre</small></div><input type="checkbox" data-pref="media.videocontrols.picture-in-picture.video-toggle.enabled"></label>
+
   <h2>Proxy</h2>
   <div class="row"><div><b>Connexion</b><small>Les fenêtres Tor passent toujours par Tor</small></div>
     <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
   <div id="pxManual" hidden>
     <div class="row"><select id="pxKind"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
       <input id="pxHost" class="txt" placeholder="adresse" spellcheck="false"><input id="pxPort" class="txt port" placeholder="port" inputmode="numeric"></div>
+    <div class="row"><input id="pxBypass" class="txt" placeholder="sans proxy : localhost, 192.168.0.0/16, .intranet" spellcheck="false"></div>
     <div class="row"><small id="pxMsg"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
   </div>
 
   <h2>Kaon</h2>
   <div class="row"><div><b>Mises à jour</b><small id="updMsg">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
   <div class="row"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages. L'ancien Kaon n'est pas modifié.</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox… : favoris, historique, mots de passe</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row"><div><b>Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
+  <div class="row"><div><b>Exporter mes réglages</b><small id="expMsg">Réglages de Kaon, espaces et page d'accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
+  <div class="row"><div><b>Importer des réglages</b><small id="setImpMsg">Depuis un fichier exporté par Kaon</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
 
   <div class="links">
     <button data-run="passwords">Mots de passe</button>
