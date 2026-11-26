@@ -125,7 +125,7 @@ function windowCorners(win, radius, line) {
     api.corner(hwnd, radius <= 3 ? 1 : radius <= 8 ? 3 : 2);
     const [r, g, b] = /^#[0-9a-f]{6}$/i.test(line || '') ? [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2), 16)) : [0, 0, 0];
     api.border(hwnd, big ? 0xFFFFFFFE : r | (g << 8) | (b << 16)); // découpe : pas de contour (il ne suivrait pas la forme)
-    api.frame(hwnd, false); // dessin de Windows gardé : le couper empêchait la fenêtre sans bordure de s'afficher
+    api.frame(hwnd, false); // essayé : couper ce dessin ne retire pas l'ombre de Windows
     // fenêtre découpée : sans bordure invisible (sinon une bande apparaît entre la forme et l'ombre de Windows)
     if (api.frameless(hwnd, big)) api.reframe(hwnd);
     api.shape(hwnd, big ? Math.round((radius >= 18 ? 28 : 18) * 2 * win.devicePixelRatio) : 0); // Rond : 18 px, Bulle : 28 px
