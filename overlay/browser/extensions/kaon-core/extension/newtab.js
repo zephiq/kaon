@@ -203,3 +203,87 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
   renderTiles();
   $('search').focus();
 })();
+
+// ---------- Pinceau : thèmes, couleurs et fond de la page d'accueil (mêmes réglages que les réglages rapides) ----------
+const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
+let tp = null, ntImage = '';
+const tpEl = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// image de fond choisie (gardée sur cet ordinateur, jamais envoyée) : affichée seulement avec le fond « Image »
+function applyImage() {
+  const on = document.documentElement.dataset.nt === 'image' && ntImage && !document.body.classList.contains('private');
+  document.body.style.backgroundImage = on ? `linear-gradient(color-mix(in srgb, var(--bg) 35%, transparent), color-mix(in srgb, var(--bg) 35%, transparent)), url("${ntImage}")` : '';
+  document.body.classList.toggle('has-image', !!on);
+}
+async function themeChanged(name, value) {
+  await browser.kaon.setPref(name, value);
+  if (value === null) delete tp[name]; else tp[name] = value;
+  KaonTheme.applyPage(tp); applyImage(); renderThemePanel();
+  browser.runtime.sendMessage({ theme: 1 }).catch(() => {}); // autres pages et fenêtres
+}
+// réduit l'image (1920 px au plus) pour garder une page d'accueil rapide
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1920 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => reject(new Error('Image illisible'));
+    // lecture en data: (la page n'autorise pas les adresses blob:)
+    const r = new FileReader();
+    r.onload = () => { img.src = r.result; };
+    r.onerror = () => reject(new Error('Image illisible'));
+    r.readAsDataURL(file);
+  });
+}
+function renderThemePanel() {
+  const k = KaonTheme.tokens(tp), box = $('themePanel');
+  const head = (t) => tpEl('div', { className: 'tp-h', textContent: t });
+  const chips = tpEl('div', { className: 'tp-themes' });
+  for (const t of KAON_THEMES) {
+    const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), title: t.desc }, tpEl('i'), t.name);
+    b.firstChild.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
+    b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged('kaon.theme', t.id); };
+    chips.append(b);
+  }
+  const acc = tpEl('div', { className: 'tp-acc' });
+  for (const c of ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), title: c }); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
+  const seg = (items, cur, name, conv = (v) => v) => tpEl('div', { className: 'tp-seg' }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', textContent: l }); b.onclick = () => themeChanged(name, conv(v)); return b; }));
+  const nt = tp['kaon.theme.nt'] || 'theme';
+  const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt');
+  const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });
+  file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    try { ntImage = await loadImage(f); await browser.storage.local.set({ ntImage }); themeChanged('kaon.theme.nt', 'image'); }
+    catch (e) { toast(e.message); }
+  };
+  const pick = tpEl('button', { className: 'btn', textContent: ntImage ? 'Changer l\u2019image' : 'Choisir une image' });
+  pick.onclick = () => file.click();
+  const imgRow = tpEl('div', { className: 'tp-img' }, pick, file);
+  if (ntImage) {
+    const del = tpEl('button', { className: 'btn', textContent: 'Retirer' });
+    del.onclick = async () => { ntImage = ''; await browser.storage.local.remove('ntImage'); themeChanged('kaon.theme.nt', 'theme'); };
+    imgRow.append(del);
+  }
+  box.replaceChildren(
+    head('Thème'), chips,
+    head('Couleur d\u2019accent'), acc,
+    head('Fond de la page d\u2019accueil'), bgs, imgRow,
+    head('Barre d\u2019outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb'),
+    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond']], k.radius, 'kaon.theme.radius', Number),
+    head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number),
+  );
+}
+$('themeBtn').onclick = async () => {
+  const p = $('themePanel');
+  if (p.classList.toggle('hidden')) return;
+  $('apps').classList.add('hidden');
+  tp = await browser.kaon.getPrefs([...KaonTheme.PREFS, 'browser.uidensity']);
+  renderThemePanel();
+};
+addEventListener('mousedown', (e) => { if (!$('themePanel').contains(e.target) && !$('themeBtn').contains(e.target)) $('themePanel').classList.add('hidden'); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('themePanel').classList.add('hidden'); });
+browser.storage.local.get('ntImage').then((s) => { ntImage = s.ntImage || ''; applyImage(); });
+browser.runtime.onMessage.addListener((m) => { if (m?.theme) setTimeout(applyImage, 50); }); // après le nouveau thème
