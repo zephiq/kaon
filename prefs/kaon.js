@@ -114,7 +114,6 @@ pref("startup.homepage_welcome_url.additional", "");
 pref("browser.startup.homepage_override.mstone", "ignore"); // pas de page « Quoi de neuf »
 pref("app.update.auto", false);
 pref("browser.preferences.experimental", false);           // pas de Firefox Labs
-pref("browser.preferences.moreFromMozilla", false);
 pref("browser.settings-redesign.promo.dismissed", true);
 pref("extensions.getAddons.showPane", false);              // pas de page « Recommandations » dans les extensions
 pref("browser.backup.preferences.ui.enabled", true);
