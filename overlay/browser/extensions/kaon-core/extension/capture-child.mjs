@@ -48,6 +48,32 @@ export class KaonCaptureChild extends JSWindowActorChild {
     return true;
   }
 
+  // La vidéo visible en train de jouer, et l'adresse de SA page (fil TikTok, Shorts, Reels, X…) :
+  // yt-dlp ne sait pas analyser un fil, mais il sait analyser la vidéo elle-même (auteur, image, qualités).
+  playingPage() {
+    const d = this.document, w = this.contentWindow;
+    if (!d || !w) return '';
+    const vis = [...d.querySelectorAll('video')].filter((v) => { const r = v.getBoundingClientRect(); return r.width > 80 && r.height > 80 && r.bottom > 0 && r.top < w.innerHeight; });
+    const v = vis.find((x) => !x.paused && !x.ended) || vis[0];
+    if (!v) return '';
+    const good = /tiktok\.com\/@[^/]+\/video\/\d+|youtube\.com\/shorts\/|instagram\.com\/(reel|reels|p)\/|(twitter|x)\.com\/[^/]+\/status\/\d+|facebook\.com\/(reel|watch|[^/]+\/videos)\//;
+    const tiktok = d.location.hostname.endsWith('tiktok.com');
+    for (let el = v, i = 0; el && i < 14; el = el.parentElement, i++) {
+      const links = [...el.querySelectorAll('a[href]')].map((a) => a.href);
+      const hit = links.find((h) => good.test(h));
+      if (hit) return hit;
+      if (tiktok) {
+        // fil TikTok : l'identifiant de la vidéo est dans l'id du lecteur (« xgwrapper-0-74412… »)
+        const id = /(\d{17,21})/.exec(el.id || '') || /(\d{17,21})/.exec(el.getAttribute('data-e2e-id') || '');
+        if (id) {
+          const author = links.map((h) => /tiktok\.com\/@([^/?#]+)/.exec(h)).find(Boolean);
+          return `https://www.tiktok.com/@${author ? author[1] : '_'}/video/${id[1]}`;
+        }
+      }
+    }
+    return '';
+  }
+
   // Nom et image de la vidéo d'après la page : titre de partage, grand titre, titre de l'onglet ; affiche ou image de partage
   info() {
     const d = this.document;
@@ -58,7 +84,7 @@ export class KaonCaptureChild extends JSWindowActorChild {
     try { img = img ? new URL(img, d.baseURI).href : ''; } catch { img = ''; }
     // vidéos présentes dans ce cadre : adresse directe si elle existe (pas blob:), taille affichée, lecture en cours
     const videos = [...d.querySelectorAll('video')].map((v) => ({ src: /^https?:/.test(v.currentSrc || '') ? v.currentSrc : '', area: v.clientWidth * v.clientHeight, playing: !v.paused && !v.ended, duration: Number.isFinite(v.duration) ? v.duration : 0 }));
-    return { frame: d.location.href, videos, og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
+    return { frame: d.location.href, playing: this.playingPage(), videos, og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
   }
 
   stop() {
