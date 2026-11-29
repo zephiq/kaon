@@ -29,6 +29,7 @@ function renderPage() {
   $('hsub').textContent = [a?.uploader && 'par ' + a.uploader, host(info.url), dur(a?.duration)].filter(Boolean).join(' · ');
   const pic = (a && !a.generic && a.thumb) || info.image || a?.thumb;
   if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; }
+  $('pageHead').textContent = info.target && info.target !== info.url ? 'Vidéo en cours de lecture' : 'Vidéo de la page';
   const box = $('page');
   if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: '⟳ Analyse de la vidéo en cours…' }));
   if (a.error || !a.heights) return box.replaceChildren(el('div', { className: 'mp-note', textContent: 'Site non reconnu. Lancez la lecture : la vidéo apparaîtra dans les flux repérés.' }));
@@ -113,10 +114,13 @@ async function renderJobs() {
   info = await K.mediaInfo(tabId);
   $('status').textContent = info.status;
   renderPage(); renderStreams(); renderJobs();
-  K.mediaThumb(tabId).then((a) => { analysis = a; renderPage(); renderStreams(); });
+  const analyse = () => K.mediaThumb(tabId).then((a) => { analysis = a; renderPage(); renderStreams(); }, () => { analysis = { error: 1 }; renderPage(); });
+  analyse();
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
   // rappel seulement après la réponse précédente : jamais d'appels qui s'empilent sur une page lourde (YouTube)
-  const tick = async () => { try { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; if (JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); } await renderJobs(); } finally { setTimeout(tick, 1500); } };
+  const tick = async () => { try { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; const moved = n.target !== info.target; // vidéo suivante (TikTok, Shorts) : nouvelle analyse
+      if (moved || JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); }
+      if (moved) { analysis = null; renderPage(); analyse(); } await renderJobs(); } finally { setTimeout(tick, 1500); } };
   tick();
 })();
 

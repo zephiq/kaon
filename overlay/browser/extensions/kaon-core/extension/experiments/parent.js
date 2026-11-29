@@ -975,12 +975,13 @@ const BROWSER_UA = () => Cc['@mozilla.org/network/protocol;1?name=http'].getServ
 // Vidéos réellement présentes dans la page et ses cadres intégrés (le lecteur des sites de streaming est souvent dans un cadre)
 async function pageVideos(browser) {
   const out = [];
-  for (const bc of browser.browsingContext?.getAllBrowsingContextsInSubtree() || []) {
+  await Promise.all((browser.browsingContext?.getAllBrowsingContextsInSubtree() || []).map(async (bc) => {
     try {
       const pi = await Promise.race([bc.currentWindowGlobal?.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 1000))]);
       for (const v of pi?.videos || []) out.push({ ...v, frame: pi.frame, top: bc === browser.browsingContext });
+      if (bc === browser.browsingContext && pi?.playing) out.playing = pi.playing;
     } catch {}
-  }
+  }));
   // la vidéo principale d'abord : celle qui joue, puis la plus grande
   return out.sort((a, b) => (b.playing - a.playing) || b.area - a.area);
 }
@@ -1018,6 +1019,14 @@ const thumbs = new Map();
 // qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
 const analyses = new Map();
 // Analyse de la vidéo de la page : la page elle-même, puis (si elle n'est pas reconnue) le lecteur intégré qui contient la vidéo
+// Adresse de la vidéo en cours de lecture (fil TikTok, Shorts…), sinon celle de la page
+async function playingTarget(browser) {
+  try {
+    const pi = await Promise.race([browser.browsingContext?.currentWindowGlobal?.getActor('KaonCapture').sendQuery('info'), new Promise((r) => setTimeout(() => r(null), 1000))]);
+    if (/^https:\/\//.test(pi?.playing || '')) return pi.playing;
+  } catch {}
+  return browser.currentURI.spec;
+}
 function analyzePage(win, url, browser) {
   if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
   const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + 'page|' + url;
@@ -1652,6 +1661,8 @@ function applyAccent(win) {
   for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
+  // les sites (prefers-color-scheme : YouTube, etc.) suivent le thème Kaon : 0 = sombre, 1 = clair
+  Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', k.dark ? 0 : 1);
   if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, k.line);
   root.toggleAttribute('kaon-round', k.radius >= 12); root.toggleAttribute('kaon-bubble', k.radius >= 18);
   root.toggleAttribute('kaon-light', !k.dark);
@@ -1974,13 +1985,15 @@ this.kaon = class extends ExtensionAPI {
           const items = list.map(view), others = hidden.map(view);
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
-          return { url: b.currentURI.spec, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
+          const target = await playingTarget(b); // vidéo en cours de lecture (change sans recharger la page sur TikTok)
+          return { url: b.currentURI.spec, target, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
           if (stream && !s) throw new Error('flux introuvable');
-          const target = stream ? s.url : (await analyzePage(win, b.currentURI.spec, b)).target || b.currentURI.spec; // page ou lecteur intégré reconnu
+          const page = stream ? '' : await playingTarget(b);
+          const target = stream ? s.url : (await analyzePage(win, page, b)).target || page; // vidéo en cours de lecture, page ou lecteur intégré reconnu
           const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: b.currentURI.spec } : {}, title: (await pageInfo(b)).name || tab.label });
           const job = media.jobs.find((j) => j.id === id);
           job.subs = !!subs;
@@ -1990,12 +2003,12 @@ this.kaon = class extends ExtensionAPI {
           if (name) job.title = name;
           job.kind = preset === 'audio' ? 'MP3' : 'MP4';
           // image de la vidéo, affichée dans la liste des téléchargements
-          job.thumb = win.__kaonTor ? '' : (!stream && (await analyzePage(win, b.currentURI.spec, b).catch(() => ({})))?.thumb) || (await pageInfo(b)).image || '';
+          job.thumb = win.__kaonTor ? '' : (!stream && (await analyzePage(win, page, b).catch(() => ({})))?.thumb) || (await pageInfo(b)).image || '';
           return id;
         },
         async mediaThumb(tabId, url) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
-          if (!url) return analyzePage(win, b.currentURI.spec, b);
+          if (!url) return analyzePage(win, await playingTarget(b), b);
           if (win.__kaonTor) return { img: '', duration: 0 }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
           return s ? streamThumb(s, PrivateBrowsingUtils.isWindowPrivate(win)) : { img: '', duration: 0 };
