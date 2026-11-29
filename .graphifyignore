@@ -1,0 +1,8 @@
+branding/
+*.png
+*.jpg
+*.svg
+*.ico
+*.bmp
+*.xpi
+graphify-out/
