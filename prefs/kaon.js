@@ -125,7 +125,7 @@ pref("kaon.tor.lang", true);      // langue anglaise (pages et en-tête envoyé 
 pref("kaon.tor.letterbox", true); // taille d'affichage arrondie à 100 pixels
 pref("kaon.tor.safest", false);   // niveau le plus sûr : JavaScript coupé dans les onglets Tor
 pref("kaon.tor.nowebrtc", false); // WebRTC entièrement coupé pendant une session Tor
-pref("kaon.firstrun.done", false); // page de bienvenue affichée une seule fois
+pref("kaon.ui.toolbarBottom", false); // barre d'outils (onglets, adresse) en bas de la fenêtre
 pref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
 pref("ui.key.menuAccessKeyFocuses", false); // la touche Alt n'affiche plus la barre de menus de Firefox
 pref("kaon.pip.toggleOffset", "0,0");    // position du bouton d'incrustation vidéo (déplaçable en le faisant glisser)
