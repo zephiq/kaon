@@ -154,3 +154,6 @@ pref("kaon.theme.nt", "theme");
 pref("kaon.theme.radius", 8);
 // bouton d'incrustation des vidéos : toujours la petite icône, sans le texte « Extraire cette vidéo de la page »
 pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
+// Les sites reconnaissent Kaon comme un navigateur Gecko complet (« Firefox/153.0 Kaon/153.8.0 ») :
+// sans ce mot, YouTube et d'autres servent une version réduite (thème sombre ignoré, fonctions en moins)
+pref("general.useragent.compatMode.firefox", true);

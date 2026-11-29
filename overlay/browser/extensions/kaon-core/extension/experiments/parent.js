@@ -1094,13 +1094,28 @@ async function streamThumb(s, priv) {
     await mediaReady(false);
     if (thumbSlots > 0) thumbSlots--; else await new Promise((r) => thumbWait.push(r)); // jamais plus de 2 ffmpeg en même temps
     try {
-    const hdr = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
-    const args = ['-hide_banner', '-user_agent', BROWSER_UA(), '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...(hdr ? ['-headers', hdr] : []), '-i', s.url]; // lecture des informations seulement
+    // cookies du site (TikTok refuse ses vidéos sans eux), comme l'ancien Kaon
+    const h = { ...(s.headers || {}) };
+    try {
+      const u = Services.io.newURI(s.url); let base = u.host; try { base = Services.eTLD.getBaseDomain(u); } catch {}
+      const ck = Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {}).map((c) => `${c.name}=${c.value}`).join('; ');
+      if (ck && !Object.keys(h).some((k) => /^cookie$/i.test(k))) h.Cookie = ck;
+    } catch {}
+    const hdr = Object.entries(h).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+    // une image du flux (aperçu) + ses informations (durée, résolution, image/son)
+    const jpg = PathUtils.join(PathUtils.tempDir, `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+    const live = s.type === 'HLS' || s.type === 'DASH';
+    const args = ['-hide_banner', '-y', '-ss', live ? '3' : '1', '-user_agent', BROWSER_UA(), '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...(hdr ? ['-headers', hdr] : []), '-i', s.url,
+      '-frames:v', '1', '-vf', 'scale=192:-2', '-f', 'image2', '-c:v', 'mjpeg', jpg];
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    const kill = setTimeout(() => killTree(proc).catch(() => {}), 20000); // flux muet ou bloqué : jamais d'attente sans fin
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
-    await proc.wait();
-    const d = /Duration: (\d+):(\d+):(\d+)/.exec(log), hv = /Stream .*Video:.*?, (\d+)x(\d+)/.exec(log);
-    return { img: '', duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, height: hv ? +hv[2] : 0, hasVideo: /Stream .*Video:/.test(log), hasAudio: /Stream .*Audio:/.test(log) };
+    await proc.wait(); clearTimeout(kill);
+    let img = '';
+    try { const b = await IOUtils.read(jpg); if (b.length > 500) { let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); img = 'data:image/jpeg;base64,' + btoa(t); } } catch {}
+    IOUtils.remove(jpg, { ignoreAbsent: true }).catch(() => {});
+    const d = /Duration: (\d+):(\d+):(\d+)/.exec(log), hv = /Stream .*Video:.*?, (\d{2,5})x(\d{2,5})/.exec(log);
+    return { img, duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, height: hv ? +hv[2] : 0, hasVideo: /Stream .*Video:/.test(log), hasAudio: /Stream .*Audio:/.test(log) };
     } finally { const next = thumbWait.shift(); if (next) next(); else thumbSlots++; }
   })().catch(() => ({ img: '', duration: 0 }));
   thumbs.set(tkey, p);
