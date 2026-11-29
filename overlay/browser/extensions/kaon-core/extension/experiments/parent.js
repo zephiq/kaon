@@ -14,7 +14,7 @@ const PREFS = new Set([
   'privacy.fingerprintingProtection', 'dom.security.https_only_mode', 'privacy.query_stripping.enabled',
   'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'dom.disable_open_during_load',
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
-  'sidebar.verticalTabs', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
+  'sidebar.verticalTabs', 'sidebar.position_start', 'kaon.ui.toolbarBottom', 'browser.toolbars.bookmarks.visibility', 'browser.search.suggest.enabled',
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'kaon.theme', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'browser.uidensity', 'layers.acceleration.disabled', 'gfx.webrender.dcomp-video-hw-overlay-win', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
   'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
@@ -747,7 +747,7 @@ async function mediaRun(j) {
       ...(j.stream && j.preset !== 'audio' ? ['--audio-multistreams'] : []),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
-      '--continue', '--retries', '10', '--fragment-retries', '10',
+      '--continue', '--retries', '30', '--fragment-retries', '30', '--extractor-retries', '10', '--retry-sleep', '2', '--socket-timeout', '30',
       '--postprocessor-args', 'ffmpeg:-threads 2', // assemblage : 2 cœurs au plus, le reste du PC reste libre // reprise du fichier partiel et nouvelles tentatives, comme l'ancien Kaon
       // nom choisi par Kaon (unique dans le dossier) ; les « % » du titre sont doublés pour yt-dlp
       '-o', (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4', '.mp3', '.mkv', '.webm'])).replace(/%/g, '%%') + '.%(ext)s'];
@@ -789,7 +789,7 @@ async function mediaRun(j) {
     }
     const { exitCode } = await proc.wait();
     if (j.state === 'cancelled') return;
-    if (exitCode !== 0) throw new Error(last || `yt-dlp s'est arrêté (code ${exitCode})`);
+    if (exitCode !== 0) throw new Error(friendlyError(last) || `yt-dlp s'est arrêté (code ${exitCode})`);
     j.state = 'done'; j.pct = 100; j.speed = ''; j.eta = '';
     addToDownloadsList(j);
     if (j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch(() => {});
@@ -802,6 +802,21 @@ async function mediaRun(j) {
     mediaPump();
   }
 }
+// Erreurs de yt-dlp traduites en phrase claire ; le message d'origine reste si rien ne correspond
+const DL_ERRORS = [
+  [/Unsupported URL/i, "Ce site ou cette page n'est pas pris en charge."],
+  [/Sign in|login required|confirm (you|your age)|age.restricted|private video|cookies/i, 'Cette vidéo demande d\'être connecté au site (ou est privée). Connectez-vous dans Kaon puis réessayez.'],
+  [/HTTP Error 429|Too Many Requests|rate.limit/i, 'Le site limite les téléchargements pour le moment. Réessayez dans quelques minutes.'],
+  [/HTTP Error 403|Forbidden/i, 'Le site a refusé l\'accès à la vidéo. Rechargez la page puis réessayez.'],
+  [/HTTP Error 404|not found|has been removed|unavailable/i, "La vidéo n'existe plus ou n'est pas disponible."],
+  [/not available in your country|geo.?restrict/i, "La vidéo n'est pas disponible dans votre pays."],
+  [/DRM/i, 'Vidéo protégée (DRM) : elle ne peut pas être téléchargée.'],
+  [/Requested format is not available/i, "La qualité demandée n'existe pas pour cette vidéo. Essayez « Meilleure »."],
+  [/timed out|Connection reset|Unable to download webpage|getaddrinfo|network/i, 'Connexion interrompue. Vérifiez votre connexion puis réessayez.'],
+  [/No space left|Errno 28/i, "Plus assez d'espace sur le disque."],
+];
+function friendlyError(msg) { return msg && (DL_ERRORS.find(([re]) => re.test(msg))?.[1] || msg); }
+
 // Priorité basse (Windows « inactive ») pour yt-dlp et ffmpeg : le PC sert d'abord vos autres programmes.
 // Héritée par les programmes qu'ils lancent (l'assemblage par ffmpeg compris).
 let setPrio = null;
@@ -1728,6 +1743,7 @@ function setupWindow(win, css) {
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   applyAccent(win);
   win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
+  win.document.documentElement.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false));
   // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
   win.document.addEventListener('click', (e) => {
     const x = e.target.closest?.('.popup-notification-closebutton');
@@ -1889,20 +1905,11 @@ this.kaon = class extends ExtensionAPI {
     try { registerCapture('resource://builtin-addons/kaon-core/'); } catch (e) { Cu.reportError(e); }
     const extBtn = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false)); };
     Services.prefs.addObserver('kaon.ui.extensionsButton', extBtn);
+    Services.prefs.addObserver('kaon.ui.toolbarBottom', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false)); });
     const repaint = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); };
     for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
     setInterval(sleepTabs, 60000);
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
-    // premier lancement : page de bienvenue de Kaon (import, navigateur par défaut, réglages rapides)
-    const firstRun = this.extension.baseURI.resolve('firstrun.html');
-    const openFirstRun = (tries = 0) => {
-      if (Services.prefs.getBoolPref('kaon.firstrun.done', false)) return;
-      const w = Services.wm.getMostRecentWindow('navigator:browser');
-      if (!w) { if (tries < 20) setTimeout(() => openFirstRun(tries + 1), 3000); return; }
-      Services.prefs.setBoolPref('kaon.firstrun.done', true);
-      Cu.waiveXrays(w).openTrustedLinkIn(firstRun, 'tab');
-    };
-    setTimeout(openFirstRun, 3000);
     setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
     IOUtils.getChildren(PathUtils.tempDir).then((l) => { for (const f of l) if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin|kaon-dl-\d+-\d+)$/.test(PathUtils.filename(f))) IOUtils.remove(f, { recursive: true }).catch(() => {}); }).catch(() => {});
@@ -1930,8 +1937,10 @@ this.kaon = class extends ExtensionAPI {
     for (const w of Services.wm.getEnumerator(null)) themeOther(Cu.waiveXrays(w));
     Services.ww.registerNotification((subject, topic) => { if (topic === 'domwindowopened') { const w = Cu.waiveXrays(subject); w.addEventListener('load', () => themeOther(w), { once: true }); } });
     // onglets verticaux (bouton ou réglages rapides) : barre latérale seulement dans ce mode, pastilles replacées
+    const sideMode = () => Services.prefs.setStringPref('sidebar.visibility', Services.prefs.getBoolPref('sidebar.verticalTabs', false) ? 'expand-on-hover' : 'hide-sidebar');
+    sideMode();
     Services.prefs.addObserver('sidebar.verticalTabs', () => {
-      Services.prefs.setStringPref('sidebar.visibility', Services.prefs.getBoolPref('sidebar.verticalTabs', false) ? 'always-show' : 'hide-sidebar');
+      sideMode();
       for (const w of Services.wm.getEnumerator('navigator:browser')) { const x = Cu.waiveXrays(w); paint(x); placePills(x); }
     });
   }

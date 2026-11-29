@@ -259,3 +259,6 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 :root[kaon-round][inFullscreen] .browserStack, :root[kaon-round][inFullscreen] #tabbrowser-tabpanels { border-radius: 0 !important; }
 /* thèmes clairs : icônes de Kaon assombries pour rester visibles */
 :root[kaon-light] :is(#kaon-split, #kaon-vtabs, #kaon-ontop, #kaon-compact, #kaon-zone, #kaon-core_kaon_local-browser-action, .kaon-cb) .toolbarbutton-icon { filter: brightness(.38); }
+
+/* Barre d'outils en bas (réglage « Barre d'outils en bas ») : la page passe au-dessus */
+:root[kaon-tb-bottom] #navigator-toolbox { order: 1; }

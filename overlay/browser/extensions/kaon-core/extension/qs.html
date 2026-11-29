@@ -57,7 +57,9 @@
   <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
 
   <h2 class="sec">Onglets</h2>
-  <label class="row"><div><b>Onglets verticaux</b></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
+  <label class="row"><div><b>Onglets verticaux</b><small>Barre fine qui s'agrandit au passage de la souris</small></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
+  <label class="row"><div><b>Barre latérale à droite</b></div><input type="checkbox" data-pref="sidebar.position_start" data-on="false" data-off="true"></label>
+  <label class="row"><div><b>Barre d'outils en bas</b><small>Onglets et barre d'adresse en bas de la fenêtre</small></div><input type="checkbox" data-pref="kaon.ui.toolbarBottom"></label>
   <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs ; ils se rechargent quand vous y revenez</small></div><select id="sleepMin" title="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
   <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
 
@@ -77,6 +79,7 @@
     <div class="row"><small id="pxMsg"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
   </div>
   <div class="row"><div><b>Mises à jour</b><small id="updMsg">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
+  <div class="row full-only"><div><b>Premiers pas</b><small>Importer d'un autre navigateur, faire de Kaon le navigateur par défaut</small></div><a class="act" href="firstrun.html" target="_blank" style="flex:none;padding:0 12px">Ouvrir</a></div>
   <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages. L'ancien Kaon n'est pas modifié.</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
   <div class="row full-only"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox… : favoris, historique, mots de passe</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
   <div class="row full-only"><div><b>Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
