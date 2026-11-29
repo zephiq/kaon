@@ -6,3 +6,5 @@ branding/
 *.bmp
 *.xpi
 graphify-out/
+overlay/widget/
+overlay/toolkit/actors/
