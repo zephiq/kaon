@@ -1715,6 +1715,32 @@ function sleepTabs() {
   }
 }
 
+// ---------- Flèches à gauche des boutons de la fenêtre : barre d'outils en haut/en bas, barre latérale à gauche/à droite ----------
+// Changement animé (transition de vue) ; les attributs de la racine orientent les flèches.
+function layoutAttrs(win) {
+  const r = win.document.documentElement;
+  r.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false));
+  r.toggleAttribute('kaon-vt', Services.prefs.getBoolPref('sidebar.verticalTabs', false));
+  r.toggleAttribute('kaon-side-right', !Services.prefs.getBoolPref('sidebar.position_start', true));
+}
+function layoutArrows(win) {
+  const d = win.document;
+  for (const box of d.querySelectorAll('.titlebar-buttonbox-container')) {
+    if (box.querySelector('.kaon-arrows')) continue;
+    const wrap = d.createXULElement('hbox'); wrap.className = 'kaon-arrows';
+    for (const [id, tip, pref, def] of [['kaon-arr-tb', "Barre d'outils en haut / en bas", 'kaon.ui.toolbarBottom', false], ['kaon-arr-side', 'Barre latérale à gauche / à droite', 'sidebar.position_start', true]]) {
+      const b = d.createXULElement('toolbarbutton');
+      b.className = 'kaon-cb ' + id; b.setAttribute('tooltiptext', tip);
+      b.addEventListener('command', () => {
+        const flip = () => Services.prefs.setBoolPref(pref, !Services.prefs.getBoolPref(pref, def));
+        if (d.startViewTransition) d.startViewTransition(flip); else flip();
+      });
+      wrap.append(b);
+    }
+    box.prepend(wrap); // juste à gauche du bouton « réduire »
+  }
+}
+
 // ---------- Mode compact (comme l'ancien Kaon) ----------
 // Toutes les barres disparaissent ; une fine bande en haut (qui sert à déplacer la fenêtre) garde 4 boutons :
 // quitter le mode compact, toujours au premier plan, détacher une zone, fermer la fenêtre.
@@ -1758,7 +1784,7 @@ function setupWindow(win, css) {
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   applyAccent(win);
   win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
-  win.document.documentElement.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false));
+  layoutAttrs(win); layoutArrows(win);
   // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
   win.document.addEventListener('click', (e) => {
     const x = e.target.closest?.('.popup-notification-closebutton');
@@ -1920,7 +1946,7 @@ this.kaon = class extends ExtensionAPI {
     try { registerCapture('resource://builtin-addons/kaon-core/'); } catch (e) { Cu.reportError(e); }
     const extBtn = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false)); };
     Services.prefs.addObserver('kaon.ui.extensionsButton', extBtn);
-    Services.prefs.addObserver('kaon.ui.toolbarBottom', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) w.document.documentElement.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false)); });
+    for (const n of ['kaon.ui.toolbarBottom', 'sidebar.position_start', 'sidebar.verticalTabs']) Services.prefs.addObserver(n, () => { for (const w of Services.wm.getEnumerator('navigator:browser')) layoutAttrs(w); });
     const repaint = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); };
     for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
     setInterval(sleepTabs, 60000);
