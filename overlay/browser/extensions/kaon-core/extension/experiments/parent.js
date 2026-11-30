@@ -1726,10 +1726,43 @@ function layoutAttrs(win) {
 // Déplacement animé (physique) : la barre d'outils tombe en bas (ou remonte), la barre latérale traverse la fenêtre.
 // Les éléments restent collés un instant (fils de colle), se décrochent, s'étirent, puis tremblent en gelée à l'arrivée.
 // Mesure avant / bascule du réglage (Firefox replace tout aussitôt) / mesure après, puis on anime l'écart. Couleurs : thème Kaon.
+function animOverlay(win) {
+  const d = win.document, W = win.innerWidth, H = win.innerHeight;
+  let ov = win.__kaonOverlay;
+  if (!ov) {
+    const svg = d.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('style', 'position:fixed;width:0;height:0');
+    svg.innerHTML = '<filter id="kaon-goo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>';
+    const cv = d.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+    cv.setAttribute('style', 'position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;filter:url(#kaon-goo);opacity:.5');
+    d.documentElement.append(svg, cv);
+    ov = win.__kaonOverlay = { cv, tx: cv.getContext('2d'), W: 0, H: 0 };
+  }
+  if (ov.W !== W || ov.H !== H) { // taille de la fenêtre changée : nouvelle surface (rare)
+    const res = 0.5 * (win.devicePixelRatio || 1);
+    ov.cv.width = Math.ceil(W * res); ov.cv.height = Math.ceil(H * res);
+    ov.cv.style.width = W + 'px'; ov.cv.style.height = H + 'px';
+    ov.tx.setTransform(res, 0, 0, res, 0, 0); ov.tx.lineCap = 'round'; ov.W = W; ov.H = H;
+  }
+  return ov;
+}
+// préparé à l'avance, quand la fenêtre est au repos : le premier clic n'a rien à construire
+function warmAnimOverlay(win) {
+  // un point à peine dessiné (effacé par l'effet, donc invisible) oblige la carte graphique à préparer l'effet liquide maintenant
+  const go = () => {
+    try {
+      const ov = animOverlay(win); ov.tx.fillStyle = 'rgba(0,0,0,.3)'; ov.tx.beginPath(); ov.tx.arc(ov.W - 4, ov.H - 4, 3, 0, 6.283); ov.tx.fill(); ov.cv.style.display = '';
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => { if (!win.__kaonAnim) { ov.tx.clearRect(0, 0, ov.W, ov.H); ov.cv.style.display = 'none'; } }));
+    } catch (e) { Cu.reportError(e); }
+  };
+  if (win.requestIdleCallback) win.requestIdleCallback(go, { timeout: 4000 }); else win.setTimeout(go, 1500);
+}
+
 function moveBarAnimated(win, pref, def) {
   const d = win.document, root = d.documentElement;
   const flip = () => Services.prefs.setBoolPref(pref, !Services.prefs.getBoolPref(pref, def));
-  if (win.__kaonAnim || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return flip();
+  if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return flip();
+  if (win.__kaonAnim) win.__kaonAnimStop?.();
   const side = pref === 'sidebar.position_start';
   const hostEl = d.getElementById(side ? 'sidebar-container' : 'navigator-toolbox'), page = d.getElementById('tabbrowser-tabbox');
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -1744,16 +1777,9 @@ function moveBarAnimated(win, pref, def) {
   const cs = win.getComputedStyle(root), ACC = cs.getPropertyValue('--k-accent').trim() || '#8b7bff', BAR = cs.getPropertyValue('--k-s3').trim() || '#272732';
   const dist = Math.abs(d0), sc = Math.sqrt(Math.max(1, dist / 344)), A = Math.max(2600, 3.6 * dist), dir = -Math.sign(d0);
   const mode = side ? 'throw' : dir > 0 ? 'fall' : 'push', ax = side ? 'X' : 'Y';
-  // calque de dessin (traînée liquide et fils) au-dessus de la fenêtre, sans capter la souris
-  const dpr = win.devicePixelRatio || 1, W = win.innerWidth, H = win.innerHeight;
-  const svg = d.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('style', 'position:fixed;width:0;height:0');
-  svg.innerHTML = '<filter id="kaon-goo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter>';
-  const cv = d.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
-  cv.width = W * dpr; cv.height = H * dpr;
-  cv.setAttribute('style', `position:fixed;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;z-index:2147483647;filter:url(#kaon-goo);opacity:.5`);
-  root.append(svg, cv);
-  const tx = cv.getContext('2d'); tx.setTransform(dpr, 0, 0, dpr, 0, 0); tx.lineCap = 'round';
+  // calque de dessin (traînée liquide et fils) au-dessus de la fenêtre, préparé à l'avance et réutilisé
+  const ov = animOverlay(win), cv = ov.cv, tx = ov.tx, W = ov.W, H = ov.H;
+  tx.clearRect(0, 0, W, H); cv.style.display = '';
   // l'hôte passe au-dessus de la page pendant le trajet ; la page glisse avec un léger ressort
   hostEl.style.position = 'relative'; hostEl.style.zIndex = '10';
   if (page && pageBefore) {
@@ -1807,17 +1833,19 @@ function moveBarAnimated(win, pref, def) {
   };
   const done = () => host.done && items.every((i) => mode === 'push' ? Math.abs(i.rr) < 0.4 && Math.abs(i.u) < 6 : i.set && Math.abs(i.th) < 0.002);
   const finish = () => {
-    win.__kaonAnim = false; svg.remove(); cv.remove();
+    win.__kaonAnim = false; win.__kaonAnimStop = null; stopped = true; tx.clearRect(0, 0, W, H); cv.style.display = 'none';
     for (const e of [hostEl, ...els]) { e.style.transform = ''; e.style.transformOrigin = ''; }
     hostEl.style.position = ''; hostEl.style.zIndex = '';
     if (page) { page.style.transition = ''; page.style.transform = ''; }
   };
   const lead = dir > 0 ? (side ? '100% 50%' : '50% 100%') : (side ? '0% 50%' : '50% 0%'), trail = dir > 0 ? (side ? '0% 50%' : '50% 0%') : (side ? '100% 50%' : '50% 100%');
-  let last = win.performance.now(), T = 0;
+  let last = win.performance.now(), T = 0, stopped = false;
+  win.__kaonAnimStop = () => finish();
   const frame = (now) => {
+    if (stopped) return;
     try {
-      const dt = Math.min(0.034, (now - last) / 1000); last = now; T += dt;
-      if (dt > 0) for (let i = 0; i < 6; i++) step(dt / 6);
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; T += dt;
+      const n = Math.ceil(dt / 0.005); for (let i = 0; i < n; i++) step(dt / n);
       tx.globalCompositeOperation = 'destination-out'; tx.fillStyle = `rgba(0,0,0,${Math.min(1, 12 * dt).toFixed(3)})`; tx.fillRect(0, 0, W, H); tx.globalCompositeOperation = 'source-over';
       const hj = jel(host, dt); let wob = Math.abs(hj) > 0.002;
       const st = mode === 'throw' && !host.done ? Math.min(0.5, Math.abs(host.v) / (3200 * sc)) : 0, hs = (1 + st) * (1 - hj), hv = (1 / Math.sqrt(1 + st)) * (1 + hj * 0.35);
@@ -1919,7 +1947,7 @@ function setupWindow(win, css) {
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   applyAccent(win);
   win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
-  layoutAttrs(win); layoutArrows(win);
+  layoutAttrs(win); layoutArrows(win); warmAnimOverlay(win);
   // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
   win.document.addEventListener('click', (e) => {
     const x = e.target.closest?.('.popup-notification-closebutton');
