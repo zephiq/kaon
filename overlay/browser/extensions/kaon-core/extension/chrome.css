@@ -262,3 +262,16 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 
 /* Barre d'outils en bas (réglage « Barre d'outils en bas ») : la page passe au-dessus */
 :root[kaon-tb-bottom] #navigator-toolbox { order: 1; }
+
+/* Flèches à gauche des boutons de la fenêtre (haut/bas, gauche/droite) */
+.kaon-arrows { align-items: center; gap: 2px; padding-inline: 4px; }
+.kaon-arrows > .kaon-cb { width: 28px; height: 24px; padding: 5px; border-radius: var(--k-r-sm);
+  transition: background-color .15s ease, transform .15s ease; }
+.kaon-arrows > .kaon-cb:active { transform: scale(.9); }
+.kaon-arrows > .kaon-cb > .toolbarbutton-icon { width: 14px; height: 14px; transition: rotate .35s cubic-bezier(.2,.8,.2,1); }
+.kaon-arr-tb { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M6 13l6 6 6-6'/%3E%3C/svg%3E"); }
+.kaon-arr-side { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4d2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
+:root[kaon-tb-bottom] .kaon-arr-tb > .toolbarbutton-icon, :root[kaon-side-right] .kaon-arr-side > .toolbarbutton-icon { rotate: 180deg; }
+:root:not([kaon-vt]) .kaon-arr-side { display: none; } /* barre latérale seulement en onglets verticaux */
+/* passage animé : l'ancienne disposition glisse en fondu vers la nouvelle */
+::view-transition-group(root) { animation-duration: .35s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
