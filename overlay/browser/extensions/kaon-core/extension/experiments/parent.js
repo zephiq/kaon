@@ -1785,6 +1785,7 @@ function setupWindow(win, css) {
   applyAccent(win);
   win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
   layoutAttrs(win); layoutArrows(win);
+  win.delayedStartupPromise?.then(() => layoutArrows(win)); // selon le profil, les boutons de la fenêtre arrivent après
   // croix des messages de Firefox (autorisations, extensions…) : ferme toujours le message
   win.document.addEventListener('click', (e) => {
     const x = e.target.closest?.('.popup-notification-closebutton');
