@@ -60,7 +60,6 @@ pref("browser.theme.content-theme", 0);                    // pages internes en 
 pref("browser.theme.toolbar-theme", 0);
 
 // --- Onglets ---
-pref("browser.tabs.unloadOnLowMemory", true);              // décharger les onglets inactifs si la mémoire manque
 
 // --- Mozilla : télémétrie et études coupées (aussi imposé par policies.json) ---
 pref("datareporting.healthreport.uploadEnabled", false);
@@ -124,7 +123,7 @@ pref("kaon.tor.utc", true);       // fuseau horaire UTC, comme tous les utilisat
 pref("kaon.tor.lang", true);      // langue anglaise (pages et en-tête envoyé aux sites)
 pref("kaon.tor.letterbox", true); // taille d'affichage arrondie à 100 pixels
 pref("kaon.tor.safest", false);   // niveau le plus sûr : JavaScript coupé dans les onglets Tor
-pref("kaon.tor.nowebrtc", false); // WebRTC entièrement coupé pendant une session Tor
+pref("kaon.tor.nowebrtc", true);  // WebRTC entièrement coupé pendant une session Tor
 pref("kaon.ui.toolbarBottom", false); // barre d'outils (onglets, adresse) en bas de la fenêtre
 pref("kaon.shield.total", 0);           // total des blocages affiché par le bouclier
 pref("ui.key.menuAccessKeyFocuses", false); // la touche Alt n'affiche plus la barre de menus de Firefox
@@ -143,8 +142,6 @@ pref("network.http.max-connections", 1800);
 pref("network.http.max-persistent-connections-per-server", 10);
 pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
 pref("network.http.request.max-start-delay", 5);
-pref("network.dnsCacheExpiration", 3600);
-pref("browser.cache.memory.capacity", 65536);
 // Vidéos figées en fenêtre agrandie (YouTube Shorts) avec les cartes NVIDIA récentes : affichage direct des vidéos coupé par défaut
 // (mesuré : 3 vidéos figées sur 40 avec, 0 sur 30 sans). Réactivable dans les réglages rapides.
 pref("gfx.webrender.dcomp-video-hw-overlay-win", false);

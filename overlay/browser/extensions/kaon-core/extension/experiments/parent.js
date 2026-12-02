@@ -112,10 +112,11 @@ function windowCorners(win, radius, line) {
   if (!win.__kaonShape) {
     win.__kaonShape = true;
     let t = 0;
-    const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, k.line); }, delay); };
+    const edge = (k) => (PrivateBrowsingUtils.isWindowPrivate(win) ? '#3a2a52' : k.line); // même teinte qu'applyAccent
+    const again = (delay = 60) => { win.clearTimeout(t); t = win.setTimeout(() => { const k = themeTokens(); windowCorners(win, k.radius, edge(k)); }, delay); };
     for (const ev of ['sizemodechange', 'activate']) win.addEventListener(ev, () => again());
     // pendant un redimensionnement la découpe doit suivre tout de suite (sinon l'ancienne taille rogne la fenêtre)
-    win.addEventListener('resize', () => { const k = themeTokens(); windowCorners(win, k.radius, k.line); again(120); });
+    win.addEventListener('resize', () => { const k = themeTokens(); windowCorners(win, k.radius, edge(k)); again(120); });
     for (const ms of [300, 1000, 2500, 5000]) win.setTimeout(() => again(0), ms);
   }
   try {
@@ -241,8 +242,9 @@ function addShortcuts(win) {
   if (d.getElementById('kaon-keyset')) return;
   const keyset = d.createXULElement('keyset');
   keyset.id = 'kaon-keyset';
+  const oldKeys = [...d.querySelectorAll('key')]; // raccourcis de Firefox, lus une seule fois
   for (const s of SHORTCUTS) {
-    for (const old of d.querySelectorAll('key')) {
+    for (const old of oldKeys) {
       const same = s.key ? (old.getAttribute('key') || '').toUpperCase() === s.key.toUpperCase() : old.getAttribute('keycode') === s.keycode;
       // désactivée, pas supprimée : Firefox relit certaines touches (mode lecture…) et planterait sans elles
       if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods)) old.setAttribute('disabled', 'true');
@@ -314,7 +316,7 @@ async function torInstall() {
 
 function torStart() {
   if (tor.ready) return tor.ready;
-  tor.ready = (async () => {
+  const mine = tor.ready = (async () => {
     await torInstall();
     tor.socks = freePort(); tor.control = freePort();
     const data = PathUtils.join(torDir(), 'data');
@@ -332,7 +334,7 @@ function torStart() {
     const proc = tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
     return new Promise((resolve, reject) => {
       let last = '', buf = '';
-      const timer = setTimeout(() => reject(new Error('connexion à Tor trop longue (90 s)')), 90000);
+      const timer = setTimeout(() => { if (tor.proc === proc) tor.proc = null; killTree(proc).catch(() => {}); reject(new Error('connexion à Tor trop longue (90 s)')); }, 90000);
       (async () => {
         for (;;) {
           const chunk = await proc.stdout.readString().catch(() => '');
@@ -353,8 +355,8 @@ function torStart() {
         reject(new Error(last || 'Tor s\'est arrêté'));
       })();
     });
-  })().catch((err) => { torStatus({ state: 'error', pct: 0, message: err.message }); tor.ready = null; throw err; });
-  return tor.ready;
+  })().catch((err) => { if (tor.ready === mine) { torStatus({ state: 'error', pct: 0, message: err.message }); tor.ready = null; } throw err; });
+  return mine;
 }
 function torStop() { const p = tor.proc; if (p) killTree(p); tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
 
@@ -374,15 +376,18 @@ function clearPrivateData() { Services.obs.notifyObservers(null, 'last-pb-contex
 const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaonTor && !w.closed);
 async function setTor(win, on) {
   if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
-  win.__kaonTor = on;
+  // un seul espace de cookies pour toutes les fenêtres privées : Tor pour toutes ou pour aucune
+  const privs = [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => !w.closed && PrivateBrowsingUtils.isWindowPrivate(w));
+  for (const w of privs) w.__kaonTor = on;
   // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
   torGlobals(torWindows().length > 0);
-  torFP(win);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
-  paintTor(win);
   if (on) torStart().catch((e) => Cu.reportError(e));
   else if (!torWindows().length) torStop();
-  for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload();
+  for (const w of privs) {
+    try { torFP(w); paintTor(w); } catch (e) { Cu.reportError(e); }
+    for (const b of w.gBrowser?.browsers || []) if (!b.currentURI.spec.startsWith('about:')) b.reload(); // fenêtre encore en ouverture : rien à recharger
+  }
 }
 
 // Aiguillage réseau : requêtes des fenêtres privées en mode Tor → SOCKS de Tor, isolées par site (comme le Tor Browser)
@@ -462,23 +467,34 @@ async function installUpdate() {
   Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
 }
 // Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre
+// Alerte moteur d'après les versions ESR publiées par Mozilla (toutes les clés FIREFOX_ESR*, car deux branches coexistent
+// quelques semaines) : correctif dans notre branche, préavis d'une nouvelle branche, ou branche abandonnée (critique).
+function engineAlert(version, versions) {
+  const clean = (v) => String(v || '').replace(/esr$/, ''), major = (v) => parseInt(v, 10) || 0;
+  const mine = clean(version), all = Object.entries(versions || {}).filter(([k]) => /^FIREFOX_ESR/.test(k)).map(([, v]) => clean(v)).filter(Boolean);
+  const same = all.filter((v) => major(v) === major(mine)).sort((x, y) => (newer(x, y) ? -1 : 1));
+  const later = all.filter((v) => major(v) > major(mine)).sort((x, y) => (newer(x, y) ? -1 : 1));
+  if (!mine || !all.length) return null;
+  if (!same.length && later.length) return { id: 'kaon-engine-eol', critical: true, label: `Le moteur de Kaon (ESR ${major(mine)}) n'est plus maintenu par Mozilla : plus aucun correctif de sécurité. Kaon doit être recompilé sur l'ESR ${later[0]}.` };
+  if (same.length && newer(same[0], mine)) return { id: 'kaon-engine', label: `Correctif de sécurité du moteur disponible (${same[0]}, vous avez la ${mine}). Une nouvelle version de Kaon doit être compilée avec.` };
+  if (later.length) return { id: 'kaon-engine-next', label: `Nouvelle branche ESR ${later[0]} publiée : la ${major(mine)} sera bientôt abandonnée, préparez la migration.` };
+  return null;
+}
 async function autoUpdateCheck() {
   if (Date.now() / 1000 - Services.prefs.getIntPref('kaon.update.lastAuto', 0) < 86400) return;
-  Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
   const w = Services.wm.getMostRecentWindow('navigator:browser');
   if (!w) return;
   const win = Cu.waiveXrays(w); // gNotificationBox n'est pas visible à travers l'enveloppe de sécurité
-  const bar = (id, label, buttons = []) => win.gNotificationBox.appendNotification(id, { label, priority: win.gNotificationBox.PRIORITY_INFO_MEDIUM }, buttons);
+  const bar = (id, label, buttons = [], priority = win.gNotificationBox.PRIORITY_INFO_MEDIUM) => win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
   const u = await checkUpdate().catch(() => null);
   if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => { installUpdate().catch((e) => Cu.reportError(e)); } }]);
   // correctifs de sécurité du moteur : Kaon ne les reçoit pas tout seul, il faut une nouvelle version compilée.
   // Seul le numéro de la dernière version ESR publiée par Mozilla est lu (rien n'est envoyé, aucun cookie).
   try {
     const r = await fetch('https://product-details.mozilla.org/1.0/firefox_versions.json', { credentials: 'omit', cache: 'no-store' });
-    const esr = String((await r.json()).FIREFOX_ESR || '').replace(/esr$/, '');
-    const mine = Services.appinfo.version.replace(/esr$/, '');
-    // même branche ESR seulement (153.x) : une nouvelle branche n'est pas un correctif de la nôtre
-    if (esr.split('.')[0] === mine.split('.')[0] && newer(esr, mine)) bar('kaon-engine', `Correctif de sécurité du moteur disponible (${esr}, vous avez la ${mine}). Une nouvelle version de Kaon doit être compilée avec.`);
+    const a = engineAlert(Services.appinfo.version, await r.json());
+    Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
+    if (a) bar(a.id, a.label, [], a.critical ? win.gNotificationBox.PRIORITY_CRITICAL_HIGH : undefined);
   } catch (e) { Cu.reportError(e); }
 }
 
@@ -497,6 +513,9 @@ function torGlobals(open) {
   // résolutions DNS anticipées : elles sortiraient hors de Tor ; coupées seulement pendant une session Tor
   if (open) Services.prefs.setBoolPref('network.dns.disablePrefetch', true); else Services.prefs.clearUserPref('network.dns.disablePrefetch');
   Services.prefs.setBoolPref('media.peerconnection.ice.proxy_only', open);
+  // vérification des téléchargements chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor
+  if (open) Services.prefs.setBoolPref('browser.safebrowsing.downloads.remote.enabled', false);
+  else Services.prefs.clearUserPref('browser.safebrowsing.downloads.remote.enabled');
   if (open) Services.prefs.setBoolPref('privacy.globalprivacycontrol.functionality.enabled', false);
   else Services.prefs.clearUserPref('privacy.globalprivacycontrol.functionality.enabled');
   const k = 'privacy.fingerprintingProtection.overrides';
@@ -547,6 +566,9 @@ const torLangObserver = {
 const mediaDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-media');
 const YTDLP = () => PathUtils.join(mediaDir(), 'yt-dlp.exe');
 const FFMPEG_DIR = () => PathUtils.join(mediaDir(), 'ffmpeg');
+// sécurité : un « yt-dlp.conf » ou un dossier de plugins déposé (Téléchargements, dossier courant) serait sinon lu par yt-dlp
+// et pourrait lui faire exécuter n'importe quel programme (--exec) ; les outils tournent aussi dans leur propre dossier
+const YTDLP_SAFE = ['--ignore-config', '--no-plugin-dirs'];
 const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const media = { found: new WeakMap(), jobs: [], nextId: 1, installing: null, status: '' };
 
@@ -576,7 +598,7 @@ async function ytdlpWeeklyUpdate() {
   ytdlpUpdating = (async () => {
     try {
       // yt-dlp se met à jour lui-même depuis sa page officielle (empreinte vérifiée par yt-dlp)
-      const p = await Subprocess.call({ command: YTDLP(), arguments: ['-U'], stderr: 'stdout' });
+      const p = await Subprocess.call({ command: YTDLP(), arguments: [...YTDLP_SAFE, '-U'], stderr: 'stdout', workdir: mediaDir() });
       for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
       if ((await p.wait()).exitCode === 0) Services.prefs.setIntPref('kaon.media.ytdlpChecked', now);
     } catch (e) { Cu.reportError(e); } finally { ytdlpUpdating = null; }
@@ -610,7 +632,7 @@ function mediaInstall() {
       if (!(await IOUtils.exists(PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe')))) throw new Error('ffmpeg absent du paquet');
     }
     media.status = '';
-  })().catch((e) => { media.installing = null; media.status = ''; throw e; }));
+  })().finally(() => { media.installing = null; media.status = ''; }));
 }
 
 // --- Repérage des flux (filtres de l'ancien Kaon : petits fichiers et morceaux ignorés) ---
@@ -619,14 +641,15 @@ const STREAM_URL = /\.(m3u8|mpd)(\?|$)|\/api\/playlist\/master\//i;
 const mediaObserver = {
   observe(subject) {
     try {
-      const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
-      const browser = li?.browsingContext?.top?.embedderElement;
-      if (!browser || ch.responseStatus >= 400) return;
+      const ch = subject.QueryInterface(Ci.nsIHttpChannel);
+      if (ch.responseStatus >= 400) return;
       const url = ch.URI.spec;
       let ct = ''; try { ct = ch.getResponseHeader('Content-Type').split(';')[0].trim(); } catch {}
       if (/^text\/html/i.test(ct)) return; // une page web n'est pas un flux, même si son adresse cite un .m3u8
       const isList = STREAM_URL.test(url) || /mpegurl|dash\+xml/i.test(ct);
-      if (!isList && !STREAM_CT.test(ct)) return;
+      if (!isList && !STREAM_CT.test(ct)) return; // presque toutes les requêtes s'arrêtent ici, sans rien de coûteux
+      const li = ch.loadInfo, browser = li?.browsingContext?.top?.embedderElement;
+      if (!browser) return;
       if (/\.(ts|m4s|aac)(\?|$)|segment|\/seg-|chunk/i.test(url) && !isList) return; // morceaux d'un flux HLS/DASH
       let size = 0;
       try { size = +(/\/(\d+)$/.exec(ch.getResponseHeader('Content-Range'))?.[1] || 0); } catch {}
@@ -656,6 +679,13 @@ function watchMedia(win) {
 }
 
 // --- Cookies du site pour yt-dlp (fichier temporaire, supprimé après usage) ---
+// Sites vidéo connus : leurs lecteurs intégrés reçoivent vos cookies (vidéos réservées aux abonnés, âge…).
+// Une adresse imposée par une page vers un autre site, elle, part sans cookies (sinon : requête avec votre session).
+const KNOWN_VIDEO = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com|tiktok\.com|instagram\.com|x\.com|twitter\.com|facebook\.com|vimeo\.com|dailymotion\.com|twitch\.tv)(\/|$)/i;
+function sameSite(a, b) {
+  try { const base = (u) => { const x = Services.io.newURI(u); try { return Services.eTLD.getBaseDomain(x); } catch { return x.host; } }; return base(a) === base(b); } catch { return false; }
+}
+const cookiesAllowed = (url, from) => !from || KNOWN_VIDEO.test(url) || sameSite(url, from);
 async function cookieFile(url, priv) {
   const host = Services.io.newURI(url).host;
   let base = host; try { base = Services.eTLD.getBaseDomain(Services.io.newURI(url)); } catch {}
@@ -673,7 +703,7 @@ const PRESET_FORMAT = {
   best: 'bv*+ba/b', 2160: 'bv*[height<=2160]+ba/b[height<=2160]', 1440: 'bv*[height<=1440]+ba/b[height<=1440]', 1080: 'bv*[height<=1080]+ba/b[height<=1080]', 360: 'bv*[height<=360]+ba/b[height<=360]',
   720: 'bv*[height<=720]+ba/b[height<=720]', 480: 'bv*[height<=480]+ba/b[height<=480]', audio: 'ba/b',
 };
-const safeName = (s) => (s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video'; // noms réservés de Windows (CON, NUL…) : ce seraient des périphériques, pas des fichiers
+const safeName = (s) => (s || '').replace(/[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video'; // noms réservés de Windows (CON, NUL…) : ce seraient des périphériques, pas des fichiers
 // nom de fichier libre dans le dossier : « titre », puis « titre (2) »… (jamais d'écrasement ni de saut)
 // Nom libre : aucun fichier du dossier ne commence par « nom. » (l'annulation efface les fichiers à ce nom : jamais ceux de l'utilisateur)
 const reservedBases = new Set();
@@ -712,23 +742,25 @@ async function mediaRun(j) {
     if (j.state === 'cancelled') return;
     if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse');
     const dir = await Downloads.getPreferredDownloadsDirectory();
-    if (!j.audio) cookies = await cookieFile(j.url, j.priv);
+    if (!j.audio && cookiesAllowed(j.url, j.headers?.Referer)) cookies = await cookieFile(j.url, j.priv);
     // ffmpeg ne sait pas passer par Tor : en fenêtre Tor, on refuse plutôt que de révéler votre adresse
     if (j.audio && j.tor) throw new Error('image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre ligne.');
     // ffmpeg lit aussi les fichiers locaux (file:, concat:…) : seulement des adresses web
     if (j.audio && ![j.video?.url, j.audio?.url].every((u) => /^https?:\/\//i.test(u || ''))) throw new Error('Adresse de flux non prise en charge');
     if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
-      const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
+      const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
       const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
       j.parts = [out];
+      if (j.state === 'cancelled') return;
       j.state = 'running'; j.speed = 'téléchargement et assemblage…';
-      const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), stderr: 'stdout',
+      const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), workdir: mediaDir(), stderr: 'stdout',
         arguments: ['-hide_banner', '-nostats', '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...hdr(j.video), '-i', j.video.url, ...hdr(j.audio), '-protocol_whitelist', 'http,https,tls,tcp,crypto', '-i', j.audio.url, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
+      if (j.state === 'cancelled') { killTree(proc).catch(() => {}); return; } // annulé pendant le lancement
       lowPriority(proc);
       let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
       const { exitCode } = await proc.wait();
       if (j.state === 'cancelled') return;
-      if (exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
+      if (exitCode !== 0) { await IOUtils.remove(out, { ignoreAbsent: true }).catch(() => {}); throw new Error(friendlyError(log.trim().split(/\r?\n/).pop().slice(0, 200)) || 'assemblage impossible'); }
       j.file = out; j.state = 'done'; j.pct = 100; j.speed = '';
       addToDownloadsList(j);
       return;
@@ -737,10 +769,10 @@ async function mediaRun(j) {
     // fichiers intermédiaires dans un dossier temporaire : seul le fichier final arrive dans Téléchargements
     j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
     await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
-    const args = ['--encoding', 'utf-8', '--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
+    const args = [...YTDLP_SAFE, '--encoding', 'utf-8', '--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
       // étapes : formats demandés (« 5500+audio-Français+audio-English ») puis progression par format
       '--print', 'before_dl:KAONFMT:%(format_id)s', '--progress-template', 'download:KAONPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.format_id)s', '--no-warnings', '--no-mtime', '--ffmpeg-location', FFMPEG_DIR(),
-      '--cookies', cookies, '-f', j.stream && j.preset !== 'audio'
+      ...(cookies ? ['--cookies', cookies] : []), '-f', j.stream && j.preset !== 'audio'
         // flux (HLS/DASH) : toutes les pistes de son (VF, VO…) dans le même fichier, le lecteur laisse choisir la langue
         ? `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+mergeall[vcodec=none]/bv*+mergeall[vcodec=none]/b`
         : PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
@@ -756,11 +788,14 @@ async function mediaRun(j) {
     if (j.preset !== 'audio') args.push('--sub-langs', 'all,-live_chat', '--embed-subs'); // sous-titres incrustés, aucun fichier .vtt laissé à côté
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
-    for (const [k, v] of Object.entries(j.headers || {})) if (v) args.push('--add-header', `${k}:${v}`);
+    for (const [k, v] of Object.entries(j.headers || {})) if (v && !/^(cookie|authorization)$/i.test(k)) args.push('--add-header', `${k}:${v}`); // jamais d'autorisation recopiée (redirections)
     if (j.tor) args.push('--proxy', `socks5h://127.0.0.1:${tor.socks}`, '--downloader', 'native'); // native : tout passe par Tor (ffmpeg l'ignorerait)
     args.push('--', j.url); // « -- » : l'adresse (venue de la page) n'est jamais lue comme une option de yt-dlp
+    if (j.priv || j.tor) args.unshift('--no-cache-dir'); // cache de yt-dlp commun à toutes les sessions : jamais pour le privé ni Tor
+    if (j.state === 'cancelled') return;
     j.state = 'running';
-    const proc = j.proc = await Subprocess.call({ command: YTDLP(), arguments: args, stderr: 'stdout', environment: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, environmentAppend: true });
+    const proc = j.proc = await Subprocess.call({ command: YTDLP(), arguments: args, workdir: mediaDir(), stderr: 'stdout', environment: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, environmentAppend: true });
+    if (j.state === 'cancelled') { killTree(proc).catch(() => {}); return; } // annulé pendant le lancement
     lowPriority(proc);
     let buf = '', last = '';
     for (;;) {
@@ -912,12 +947,12 @@ async function captureStop(browser) {
   try {
     await Promise.all(tracks.map((t) => t.queue));
     if (!tracks.length) throw new Error('rien n\'a été capturé : lancez la lecture de la vidéo pendant la capture');
-    await mediaReady(false);
+    await mediaReady(!!st.tor);
     const dir = await Downloads.getPreferredDownloadsDirectory();
     const ext = tracks.every((t) => /webm/i.test(t.mime)) ? '.webm' : tracks.every((t) => /mp4/i.test(t.mime) || !t.mime) ? '.mp4' : '.mkv';
     const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(job.title), [ext])) + ext);
     const args = ['-hide_banner', '-nostats', ...tracks.flatMap((t) => ['-protocol_whitelist', 'file', '-f', /webm/i.test(t.mime) ? 'webm' : 'mp4', '-i', t.file]), ...tracks.flatMap((_, i) => ['-map', String(i)]), '-c', 'copy', '-y', out];
-    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, workdir: mediaDir(), stderr: 'stdout' });
     lowPriority(proc);
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
@@ -1067,11 +1102,12 @@ function analyzeUrl(win, url, referer) {
   if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
     await mediaReady(win);
-    const cookies = await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win));
+    if (win.__kaonTor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté'); // jamais d'analyse hors de Tor (erreur : pas gardée en cache)
+    const cookies = cookiesAllowed(url, referer) ? await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win)) : null;
     try {
-      const args = ['-J', '--no-playlist', '--no-warnings', '--cookies', cookies, ...(referer ? ['--referer', referer] : []), '--', url]; // lecteur intégré : il vérifie la page d'origine
+      const args = [...YTDLP_SAFE, ...(PrivateBrowsingUtils.isWindowPrivate(win) ? ['--no-cache-dir'] : []), '-J', '--no-playlist', '--no-warnings', ...(cookies ? ['--cookies', cookies] : []), ...(referer ? ['--referer', referer] : []), '--', url]; // lecteur intégré : il vérifie la page d'origine
       if (win.__kaonTor) args.unshift('--proxy', `socks5h://127.0.0.1:${tor.socks}`);
-      const proc = await Subprocess.call({ command: YTDLP(), arguments: args, stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
+      const proc = await Subprocess.call({ command: YTDLP(), arguments: args, workdir: mediaDir(), stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
       let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
       await proc.wait();
       const line = out.split(/\r?\n/).find((l) => l.startsWith('{')); // la ligne JSON (les avertissements éventuels sont à part)
@@ -1080,7 +1116,7 @@ function analyzeUrl(win, url, referer) {
       const heights = [...new Set((j.formats || []).filter((f) => f.vcodec !== 'none' && f.height).map((f) => f.height))].sort((a, b) => b - a);
       return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: j.extractor_key === 'Generic',
         duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
-    } finally { IOUtils.remove(cookies, { ignoreAbsent: true }); }
+    } finally { if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true }); }
   })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(key); return { error: /Tor/.test(e.message) ? e.message : 'site non reconnu' }; });
   analyses.set(key, p);
   return p;
@@ -1094,20 +1130,22 @@ async function streamThumb(s, priv) {
     await mediaReady(false);
     if (thumbSlots > 0) thumbSlots--; else await new Promise((r) => thumbWait.push(r)); // jamais plus de 2 ffmpeg en même temps
     try {
-    // cookies du site (TikTok refuse ses vidéos sans eux), comme l'ancien Kaon
-    const h = { ...(s.headers || {}) };
+    // cookies du site (TikTok refuse ses vidéos sans eux) par l'option -cookies de ffmpeg : envoyés seulement au domaine
+    // auquel ils appartiennent. Jamais dans -headers, que ffmpeg recopie vers tout serveur après une redirection.
+    let ck = '';
     try {
       const u = Services.io.newURI(s.url); let base = u.host; try { base = Services.eTLD.getBaseDomain(u); } catch {}
-      const ck = Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {}).map((c) => `${c.name}=${c.value}`).join('; ');
-      if (ck && !Object.keys(h).some((k) => /^cookie$/i.test(k))) h.Cookie = ck;
+      ck = Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {})
+        .filter((c) => !/[\r\n;]/.test(c.name + c.value))
+        .map((c) => `${c.name}=${c.value}; path=${c.path || '/'}; domain=${c.host}`).join('\n');
     } catch {}
-    const hdr = Object.entries(h).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+    const hdr = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     // une image du flux (aperçu) + ses informations (durée, résolution, image/son)
     const jpg = PathUtils.join(PathUtils.tempDir, `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
     const live = s.type === 'HLS' || s.type === 'DASH';
-    const args = ['-hide_banner', '-y', '-ss', live ? '3' : '1', '-user_agent', BROWSER_UA(), '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...(hdr ? ['-headers', hdr] : []), '-i', s.url,
+    const args = ['-hide_banner', '-y', '-ss', live ? '3' : '1', '-user_agent', BROWSER_UA(), '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...(hdr ? ['-headers', hdr] : []), ...(ck ? ['-cookies', ck] : []), '-i', s.url,
       '-frames:v', '1', '-vf', 'scale=192:-2', '-f', 'image2', '-c:v', 'mjpeg', jpg];
-    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, stderr: 'stdout' });
+    const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, workdir: mediaDir(), stderr: 'stdout' });
     const kill = setTimeout(() => killTree(proc).catch(() => {}), 20000); // flux muet ou bloqué : jamais d'attente sans fin
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     await proc.wait(); clearTimeout(kill);
@@ -1144,7 +1182,9 @@ const BLOCKED_STATUS = new Set([Components.results.NS_ERROR_TRACKING_URI, Compon
 const shieldObserver = {
   observe(subject) {
     try {
-      const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
+      const ch = subject.QueryInterface(Ci.nsIHttpChannel);
+      if (ch.status === 0) return; // requête aboutie : jamais bloquée (un blocage donne toujours un code d'erreur)
+      const li = ch.loadInfo;
       const byExt = li?.requestBlockingReason === Ci.nsILoadInfo.BLOCKING_REASON_EXTENSION_WEBREQUEST;
       if (!byExt && !BLOCKED_STATUS.has(ch.status)) return;
       const browser = li?.browsingContext?.top?.embedderElement;
@@ -1160,7 +1200,7 @@ const shieldObserver = {
       c.hosts[h] = (c.hosts[h] || 0) + 1;
       shield.total++;
       clearTimeout(shield.saveTimer);
-      shield.saveTimer = setTimeout(() => Services.prefs.setIntPref('kaon.shield.total', shield.total), 5000);
+      shield.saveTimer = setTimeout(() => Services.prefs.setIntPref('kaon.shield.total', shield.total), 300000);
       // repeint l'onglet visible de la fenêtre (comparer les deux vues d'un même onglet n'est pas fiable)
       const win = Cu.waiveXrays(browser.ownerDocument.defaultView); // ownerGlobal n'est pas visible à travers le filtre
       if (win.gBrowser?.selectedBrowser === browser && !win.__kaonShieldPaint) win.__kaonShieldPaint = win.setTimeout(() => { win.__kaonShieldPaint = 0; paintShield(win); }, 200);
@@ -2050,10 +2090,16 @@ async function pickFile(save) {
   return r === Ci.nsIFilePicker.returnCancel ? null : fp.file.path;
 }
 const webList = (v) => Array.isArray(v) ? v.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url)).slice(0, 500).map((p) => ({ name: String(p.name || '').slice(0, 100), url: p.url })) : null;
+// Import de réglages : un fichier piégé ne doit ni détourner le DNS ni couper les protections.
+// DNS chiffré : seulement les fournisseurs proposés ; protections et Tor : jamais repris d'un fichier.
+const DOH_OK = ['https://mozilla.cloudflare-dns.com/dns-query', 'https://dns.quad9.net/dns-query', 'https://dns.mullvad.net/dns-query'];
+const NO_IMPORT = new Set(['network.trr.mode', 'dom.disable_open_during_load', 'privacy.query_stripping.enabled', 'dom.security.https_only_mode', 'network.cookie.cookieBehavior', 'browser.contentblocking.category', 'privacy.fingerprintingProtection',
+  'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'kaon.tor.safest', 'kaon.tor.nowebrtc', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox']);
 function readSettings(data) {
   const P = Services.prefs, prefs = [], storage = {};
   for (const [n, v] of Object.entries(data?.prefs && typeof data.prefs === 'object' ? data.prefs : {})) {
-    if (!exportable(n)) continue;
+    if (!exportable(n) || NO_IMPORT.has(n)) continue;
+    if (n === 'network.trr.uri' && !DOH_OK.includes(v)) continue;
     const t = P.getPrefType(n);
     const ok = t === P.PREF_BOOL ? typeof v === 'boolean' : t === P.PREF_INT ? Number.isInteger(v) : t === P.PREF_STRING ? typeof v === 'string' : ['boolean', 'string'].includes(typeof v) || Number.isInteger(v);
     if (!ok) continue;
@@ -2314,6 +2360,7 @@ this.kaon = class extends ExtensionAPI {
         },
         async setPref(name, value) {
           if (!PREFS.has(name)) throw new Error('Réglage non autorisé : ' + name);
+          if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new Error('Fournisseur DNS non proposé : ' + value);
           if (value === null) return Services.prefs.clearUserPref(name); // retour à la valeur par défaut
           if (typeof value === 'boolean') Services.prefs.setBoolPref(name, value);
           else if (Number.isInteger(value)) Services.prefs.setIntPref(name, value);
@@ -2350,7 +2397,7 @@ this.kaon = class extends ExtensionAPI {
           // historique importé une seule fois (sinon chaque import doublerait les visites)
           if (hist.length && !Services.prefs.getBoolPref('kaon.import.historyDone', false)) {
             let n = 0;
-            await PlacesUtils.history.insertMany(hist, null, () => n++).catch((e) => Cu.reportError(e));
+            await PlacesUtils.history.insertMany(hist, () => n++, (e) => Cu.reportError(e)).catch((e) => Cu.reportError(e));
             r.history = n;
             if (n) Services.prefs.setBoolPref('kaon.import.historyDone', true);
           }

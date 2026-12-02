@@ -56,7 +56,8 @@ export class KaonCaptureChild extends JSWindowActorChild {
     const vis = [...d.querySelectorAll('video')].filter((v) => { const r = v.getBoundingClientRect(); return r.width > 80 && r.height > 80 && r.bottom > 0 && r.top < w.innerHeight; });
     const v = vis.find((x) => !x.paused && !x.ended) || vis[0];
     if (!v) return '';
-    const good = /tiktok\.com\/@[^/]+\/video\/\d+|youtube\.com\/shorts\/|instagram\.com\/(reel|reels|p)\/|(twitter|x)\.com\/[^/]+\/status\/\d+|facebook\.com\/(reel|watch|[^/]+\/videos)\//;
+    // ancré sur le domaine : une adresse d'un autre site qui contiendrait « youtube.com/shorts/ » est refusée
+    const good = /^https:\/\/([a-z0-9-]+\.)*(tiktok\.com\/@[^/]+\/video\/\d+|youtube\.com\/shorts\/|instagram\.com\/(reel|reels|p)\/|(twitter|x)\.com\/[^/]+\/status\/\d+|facebook\.com\/(reel|watch|[^/]+\/videos)\/)/;
     const tiktok = d.location.hostname.endsWith('tiktok.com');
     for (let el = v, i = 0; el && i < 14; el = el.parentElement, i++) {
       const links = [...el.querySelectorAll('a[href]')].map((a) => a.href);

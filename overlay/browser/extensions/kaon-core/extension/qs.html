@@ -24,8 +24,8 @@
   <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
 
   <div id="privSec" hidden>
-    <h2>Cette fenêtre privée</h2>
-    <label class="row"><div><b data-info="Tor fait passer votre connexion par trois ordinateurs bénévoles dans le monde : les sites ne voient pas votre adresse IP (qui indique votre pays, votre ville et votre fournisseur). C'est plus lent.">Passer par Tor</b><small id="torState">Masque votre adresse IP aux sites visités. Les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
+    <h2>Fenêtres privées</h2>
+    <label class="row"><div><b data-info="Tor fait passer votre connexion par trois ordinateurs bénévoles dans le monde : les sites ne voient pas votre adresse IP (qui indique votre pays, votre ville et votre fournisseur). C'est plus lent.">Passer par Tor</b><small id="torState">Pour toutes les fenêtres privées (elles partagent les mêmes cookies). Masque votre adresse IP ; les données privées sont effacées à chaque changement.</small></div><input type="checkbox" id="torOn"></label>
   </div>
   <div id="torSettings" hidden>
     <h2>Réglages de Tor</h2>
@@ -35,7 +35,7 @@
     <div class="row win-only" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
     <label class="row"><div><b data-info="JavaScript est le langage qui rend les pages interactives ; c'est aussi par lui que passent la plupart des attaques. Le couper protège beaucoup, mais casse de nombreux sites.">Niveau le plus sûr</b></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
     <label class="row"><div><b data-info="WebRTC sert aux appels vidéo dans le navigateur. Il peut parfois révéler votre vraie adresse IP, même par Tor : le couper l'empêche.">Couper WebRTC</b></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
-    <div class="row win-only"><div><b>Effacer cette fenêtre privée</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
+    <div class="row win-only"><div><b>Effacer les fenêtres privées</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
   </div>
 
   <h2 class="sec">Confidentialité</h2>
