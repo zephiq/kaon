@@ -10,6 +10,18 @@ Copy-Item "$root\branding\kaon" $brand -Recurse
 Copy-Item "$root\overlay\*" $base.srcdir -Recurse -Force
 # Copy-Item garde la date d'origine : on date les fichiers d'aujourd'hui sinon la compilation peut ne pas les reprendre
 Get-ChildItem "$root\overlay" -Recurse -File | % { (Get-Item (Join-Path $base.srcdir $_.FullName.Substring("$root\overlay\".Length))).LastWriteTime = Get-Date }
+# Correctifs Firefox (patches\*.patch) appliqués à l'arbre source ; déjà appliqué = ignoré, ne s'applique pas = arrêt net
+foreach ($p in Get-ChildItem "$root\patches\*.patch" | Sort-Object Name) {
+  $ErrorActionPreference = 'Continue' # PowerShell 5.1 : la sortie d'erreur de git ne doit pas arrêter le script ici
+  git -C $base.srcdir apply --reverse --check $p.FullName 2>$null
+  $applied = $LASTEXITCODE -eq 0
+  $ErrorActionPreference = 'Stop'
+  if ($applied) { continue }
+  git -C $base.srcdir apply --check $p.FullName
+  if ($LASTEXITCODE) { throw "Correctif $($p.Name) : ne s'applique pas sur $($base.srcdir)" }
+  git -C $base.srcdir apply $p.FullName
+  if ($LASTEXITCODE) { throw "Correctif $($p.Name) : échec de l'application" }
+}
 $ext = Join-Path $base.srcdir 'browser\extensions\moz.build'
 $t = [IO.File]::ReadAllText($ext)
 if ($t -notmatch '"kaon-core"') { [IO.File]::WriteAllText($ext, $t.Replace('DIRS += [', "DIRS += [`n    `"kaon-core`",")) }

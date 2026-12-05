@@ -34,7 +34,13 @@ async function render() {
 }
 document.getElementById('folder').onclick = () => K.mediaAction(0, 'folder');
 document.getElementById('clear').onclick = () => K.mediaAction(0, 'clear').then(render);
-const tick = async () => { try { await render(); } finally { setTimeout(tick, 1000); } }; // rappel après la réponse : jamais d'appels empilés
+// rappel après la réponse (jamais d'appels empilés) ; onglet caché : arrêt, reprise dès qu'il redevient visible
+let timer = 0, busy = false;
+const tick = async () => {
+  if (busy) return; busy = true; clearTimeout(timer);
+  try { if (!document.hidden) await render(); } finally { busy = false; if (!document.hidden) timer = setTimeout(tick, 1000); }
+};
+document.addEventListener('visibilitychange', tick);
 tick();
 
 // couleur d'accent de Kaon
