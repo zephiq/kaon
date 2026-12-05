@@ -5,7 +5,8 @@ export class KaonCaptureChild extends JSWindowActorChild {
   // nouvelle page (ou rechargement) pendant une capture : elle est capturée aussi
   handleEvent(event) {
     if (event.type !== 'DOMWindowCreated') return;
-    this.sendQuery('active').then((on) => { if (on) this.start(); }).catch(() => {});
+    // drapeau partagé lu sur place : aucun message au navigateur tant qu'aucune capture ne tourne
+    if (Services.cpmm.sharedData.get('kaon:capture')?.includes(this.browsingContext.browserId)) this.start();
   }
 
   receiveMessage(msg) {

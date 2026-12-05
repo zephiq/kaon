@@ -120,7 +120,7 @@ async function renderJobs() {
   // rappel seulement après la réponse précédente : jamais d'appels qui s'empilent sur une page lourde (YouTube)
   const tick = async () => { try { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; const moved = n.target !== info.target; // vidéo suivante (TikTok, Shorts) : nouvelle analyse
       if (moved || JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); }
-      if (moved) { analysis = null; renderPage(); analyse(); } await renderJobs(); } finally { setTimeout(tick, 1500); } };
+      if (moved) { analysis = null; renderPage(); analyse(); } renderOthers(); await renderJobs(); } finally { setTimeout(tick, 1500); } };
   tick();
 })();
 
@@ -139,9 +139,12 @@ async function renderJobs() {
     btn.disabled = true;
     paintRec(await K.mediaCapture(tabId, st.on ? 'stop' : 'start'));
     btn.disabled = false;
+    recTick();
     renderJobs();
   };
-  const recTick = async () => { try { paintRec(await K.mediaCapture(tabId, 'status')); } finally { setTimeout(recTick, 1000); } };
+  // suivi chaque seconde seulement pendant une capture
+  let recTimer = 0;
+  const recTick = async () => { clearTimeout(recTimer); const st = await K.mediaCapture(tabId, 'status').catch(() => ({ on: false })); paintRec(st); if (st.on) recTimer = setTimeout(recTick, 1000); };
   recTick();
 })();
 // « Autres éléments détectés » : tout ce qui a été écarté, replié en bas du panneau (téléchargeable quand même)
@@ -153,7 +156,6 @@ function renderOthers() {
   document.getElementById('others').replaceChildren(...list.map((s) => row({ badge: s.type, name: s.url.split('?')[0].split('/').slice(-2).join('/'), sub: size(s.size),
     onGo: () => K.mediaDownload(tabId, { url: s.url, stream: true, preset: 'best' }).then(renderJobs) })));
 }
-setInterval(() => { if (info) renderOthers(); }, 1000);
 // Bouton ⟳ : relance toute la détection de la page
 document.getElementById('redetect').onclick = async () => {
   const btn = document.getElementById('redetect');

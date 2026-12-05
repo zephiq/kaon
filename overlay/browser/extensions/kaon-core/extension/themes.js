@@ -46,11 +46,14 @@ var KaonTheme = (() => {
   // couleurs d'une page de Kaon (nouvel onglet, réglages, téléchargements…)
   function applyPage(p, root = document.documentElement) {
     const k = tokens(p), s = root.style;
-    for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted],
+    const vars = [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted],
       ['accent', k.accent], ['accent2', k.accent2], ['accent-ink', k.ink], ['accent-bg', k.accent], ['accent-rgb', k.rgb], ['n1', k.nt.n1], ['n2', k.nt.n2], ['n3', k.nt.n3],
-      ['r-sm', k.radius + 'px'], ['r-md', Math.round(k.radius * 1.5) + 'px'], ['r-lg', k.radius * 2 + 'px']]) s.setProperty('--' + n, v);
+      ['r-sm', k.radius + 'px'], ['r-md', Math.round(k.radius * 1.5) + 'px'], ['r-lg', k.radius * 2 + 'px']];
+    for (const [n, v] of vars) s.setProperty('--' + n, v);
     s.colorScheme = k.dark ? 'dark' : 'light';
     root.dataset.nt = k.ntKind;
+    // gardé pour boot.js : la prochaine page de Kaon s'affiche directement aux bonnes couleurs
+    try { if (typeof localStorage !== 'undefined' && root === document.documentElement) localStorage.setItem('kaon.theme.vars', JSON.stringify({ vars, cs: s.colorScheme, nt: k.ntKind })); } catch {}
     return k;
   }
   const PREFS = ['kaon.theme', 'kaon.accent', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'kaon.theme.density'];

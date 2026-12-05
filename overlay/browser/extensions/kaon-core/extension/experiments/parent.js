@@ -205,6 +205,7 @@ function openZone(win, browser, r) {
     mini.addEventListener('unload', () => { alive = false; });
     const frame = async () => {
       if (!alive || mini.closed) return;
+      if (mini.document.hidden || mini.windowState === mini.STATE_MINIMIZED) { mini.setTimeout(frame, 500); return; } // invisible : pas de capture
       const wg = browser.browsingContext?.currentWindowGlobal;
       if (!wg) { mini.close(); return; }
       const dpr = win.devicePixelRatio, zoom = browser.fullZoom || 1;
@@ -264,10 +265,13 @@ function addShortcuts(win) {
 // comparée à la liste publiée par le Tor Project avant toute utilisation. Lancé quand une fenêtre privée active Tor,
 // arrêté quand plus aucune ne l'utilise. Ports aléatoires, accessibles uniquement en local.
 // Le trafic des fenêtres privées en mode Tor passe par Tor (résolution DNS comprise) ; si Tor n'est pas prêt, il est bloqué.
-const { Subprocess } = ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs');
-const { setTimeout, clearTimeout, setInterval } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
-const { FileUtils } = ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs');
-const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs');
+const { setTimeout, clearTimeout } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+// chargés au premier usage seulement (Tor, téléchargeur, mises à jour) : rien au démarrage
+ChromeUtils.defineESModuleGetters(globalThis, {
+  Subprocess: 'resource://gre/modules/Subprocess.sys.mjs',
+  FileUtils: 'resource://gre/modules/FileUtils.sys.mjs',
+  Downloads: 'resource://gre/modules/Downloads.sys.mjs',
+});
 const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
 const torDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor');
 const torExe = () => PathUtils.join(torDir(), 'tor', 'tor.exe');
@@ -902,7 +906,9 @@ async function removeParts(j) {
 // ---------- Capture en direct (comme l'ancien Kaon) ----------
 // Pour les lecteurs non détectés : pendant la capture, les morceaux que la page donne à son lecteur (MediaSource) sont
 // écrits piste par piste dans des fichiers temporaires, puis réunis par ffmpeg dans Téléchargements.
-const capture = { byBrowser: new WeakMap() };
+const capture = { byBrowser: new WeakMap(), ids: new Set() };
+// onglets en capture, lus sur place par chaque page (sharedData) : aucun message échangé tant qu'aucune capture ne tourne
+function publishCapture() { Services.ppmm.sharedData.set('kaon:capture', [...capture.ids]); Services.ppmm.sharedData.flush(); }
 function registerCapture(rootURI) {
   try {
     ChromeUtils.registerWindowActor('KaonCapture', {
@@ -933,6 +939,7 @@ function captureFrames(browser, name) {
 function captureStart(win, browser, title) {
   if (capture.byBrowser.get(browser)?.on) return;
   capture.byBrowser.set(browser, { on: true, tracks: new Map(), bytes: 0, title, stamp: Date.now(), priv: PrivateBrowsingUtils.isWindowPrivate(win), tor: !!win.__kaonTor });
+  capture.ids.add(browser.browserId); publishCapture();
   captureFrames(browser, 'start');
 }
 async function captureStop(browser) {
@@ -941,6 +948,7 @@ async function captureStop(browser) {
   st.on = false;
   captureFrames(browser, 'stop');
   capture.byBrowser.delete(browser);
+  capture.ids.delete(browser.browserId); publishCapture();
   const job = { id: media.nextId++, kind: 'Capture', title: st.title || 'Capture', state: 'running', pct: 0, speed: 'assemblage…', eta: '', file: '', error: '', priv: st.priv, tor: st.tor };
   media.jobs.unshift(job);
   const tracks = [...st.tracks.values()].filter((t) => t.size > 0);
@@ -1065,6 +1073,9 @@ async function hlsHeights(s, win) {
   } catch {}
 }
 const thumbs = new Map();
+// caches bornés (les plus anciens sortent) ; ceux de la navigation privée effacés avec elle (onStartup)
+const CACHE_MAX = 60;
+const remember = (map, k, p) => { map.set(k, p); if (map.size > CACHE_MAX) map.delete(map.keys().next().value); };
 // Analyse de la vidéo de la page par yt-dlp (comme l'ancien Kaon) : titre, auteur, site, durée, miniature officielle,
 // qualités réellement disponibles, sous-titres. Gardée en mémoire par adresse.
 const analyses = new Map();
@@ -1092,7 +1103,7 @@ function analyzePage(win, url, browser) {
     }
     return first.error ? first : { ...first, target: url };
   })();
-  analyses.set(key, p);
+  remember(analyses, key, p);
   p.then((r) => { if (r.error) analyses.delete(key); });
   return p;
 }
@@ -1118,7 +1129,7 @@ function analyzeUrl(win, url, referer) {
         duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally { if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true }); }
   })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(key); return { error: /Tor/.test(e.message) ? e.message : 'site non reconnu' }; });
-  analyses.set(key, p);
+  remember(analyses, key, p);
   return p;
 }
 // Durée, hauteur et pistes d'un flux repéré, lues par ffmpeg (l'image affichée est la miniature officielle de la page) (une seule fois par flux)
@@ -1156,7 +1167,7 @@ async function streamThumb(s, priv) {
     return { img, duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, height: hv ? +hv[2] : 0, hasVideo: /Stream .*Video:/.test(log), hasAudio: /Stream .*Audio:/.test(log) };
     } finally { const next = thumbWait.shift(); if (next) next(); else thumbSlots++; }
   })().catch(() => ({ img: '', duration: 0 }));
-  thumbs.set(tkey, p);
+  remember(thumbs, tkey, p);
   return p;
 }// Téléchargement de vidéo terminé : ajouté à la liste des téléchargements du navigateur (bouton Téléchargements, Bibliothèque)
 async function addToDownloadsList(j) {
@@ -1199,8 +1210,7 @@ const shieldObserver = {
       const h = ch.URI.host.replace(/^www\./, '');
       c.hosts[h] = (c.hosts[h] || 0) + 1;
       shield.total++;
-      clearTimeout(shield.saveTimer);
-      shield.saveTimer = setTimeout(() => Services.prefs.setIntPref('kaon.shield.total', shield.total), 300000);
+      shield.saveTimer ||= setTimeout(() => { shield.saveTimer = 0; Services.prefs.setIntPref('kaon.shield.total', shield.total); }, 300000);
       // repeint l'onglet visible de la fenêtre (comparer les deux vues d'un même onglet n'est pas fiable)
       const win = Cu.waiveXrays(browser.ownerDocument.defaultView); // ownerGlobal n'est pas visible à travers le filtre
       if (win.gBrowser?.selectedBrowser === browser && !win.__kaonShieldPaint) win.__kaonShieldPaint = win.setTimeout(() => { win.__kaonShieldPaint = 0; paintShield(win); }, 200);
@@ -1742,17 +1752,24 @@ function applyAccent(win) {
 // Toutes les minutes : un onglet non affiché depuis kaon.sleep.minutes est déchargé (sa page est rechargée au retour).
 // Jamais l'onglet affiché, un onglet épinglé, qui joue du son, en incrustation vidéo ou en écran partagé.
 function sleepTabs() {
-  if (!Services.prefs.getBoolPref('kaon.sleep.enabled', true)) return;
-  const limit = Date.now() - Math.max(1, Services.prefs.getIntPref('kaon.sleep.minutes', 30)) * 60000;
+  const span = Math.max(1, Services.prefs.getIntPref('kaon.sleep.minutes', 30)) * 60000, limit = Date.now() - span;
+  let next = Date.now() + span; // aucun onglet candidat : nouvelle vérification dans une durée de veille
   for (const w of Services.wm.getEnumerator('navigator:browser')) {
     const g = Cu.waiveXrays(w).gBrowser;
     if (!g) continue;
     for (const t of g.tabs) {
       if (t.selected || t.pinned || !t.linkedPanel || t.linkedBrowser.currentURI.spec === LIBRARY || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy')) continue;
-      if ((t.lastAccessed || Date.now()) > limit) continue;
+      if ((t.lastAccessed || Date.now()) > limit) { next = Math.min(next, (t.lastAccessed || Date.now()) + span); continue; }
       try { g.discardBrowser(t); } catch (e) { Cu.reportError(e); }
     }
   }
+  return next;
+}
+let sleepTimer = 0;
+function scheduleSleep() {
+  clearTimeout(sleepTimer); sleepTimer = 0;
+  if (!Services.prefs.getBoolPref('kaon.sleep.enabled', true)) return; // réglage coupé : aucun minuteur
+  sleepTimer = setTimeout(scheduleSleep, Math.max(60000, sleepTabs() - Date.now()));
 }
 
 // ---------- Flèches à gauche des boutons de la fenêtre : barre d'outils en haut/en bas, barre latérale à gauche/à droite ----------
@@ -2158,7 +2175,11 @@ this.kaon = class extends ExtensionAPI {
     for (const n of ['kaon.ui.toolbarBottom', 'sidebar.position_start', 'sidebar.verticalTabs']) Services.prefs.addObserver(n, () => { for (const w of Services.wm.getEnumerator('navigator:browser')) layoutAttrs(w); });
     const repaint = () => { for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w)); };
     for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
-    setInterval(sleepTabs, 60000);
+    scheduleSleep();
+    Services.prefs.addObserver('kaon.sleep.', scheduleSleep);
+    // aperçus et analyses de la navigation privée : effacés avec elle ; tout vidé si la mémoire manque
+    Services.obs.addObserver(() => { for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k); }, 'last-pb-context-exited');
+    Services.obs.addObserver(() => { analyses.clear(); thumbs.clear(); }, 'memory-pressure');
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
     setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
@@ -2229,7 +2250,8 @@ this.kaon = class extends ExtensionAPI {
             dirs.add(dir); return true;
           });
           // vidéo directe d'un lecteur (adresse http) pas encore vue passer sur le réseau : ajoutée
-          for (const v of await pageVideos(b)) {
+          const vids = await pageVideos(b);
+          for (const v of vids) {
             if (!v.src || list.some((s) => s.url === v.src)) continue;
             const s = { url: v.src, type: (v.src.match(/\.(mp4|webm|m3u8|mpd|mov|mkv)(\?|$)/i)?.[1] || 'vidéo').toUpperCase().replace('M3U8', 'HLS').replace('MPD', 'DASH'), size: 0, headers: { Referer: v.frame } };
             let fl = media.found.get(b); if (!fl) media.found.set(b, (fl = new Map()));
@@ -2246,7 +2268,8 @@ this.kaon = class extends ExtensionAPI {
           const items = list.map(view), others = hidden.map(view);
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
-          const target = await playingTarget(b); // vidéo en cours de lecture (change sans recharger la page sur TikTok)
+          // vidéo en cours de lecture (change sans recharger la page sur TikTok), déjà lue par pageVideos
+          const target = /^https:\/\//.test(vids.playing || '') ? vids.playing : b.currentURI.spec;
           return { url: b.currentURI.spec, target, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
