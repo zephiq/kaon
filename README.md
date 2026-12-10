@@ -10,10 +10,9 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Licence MPL-2.0" src="https://img.shields.io/badge/licence-MPL--2.0-blue"></a>
-  <a href="../../releases/latest"><img alt="Dernière release" src="https://img.shields.io/github/v/release/OWNER/kaon"></a>
+  <a href="../../releases/latest"><img alt="Dernière release" src="https://img.shields.io/github/v/release/zephiq/kaon"></a>
 </p>
 
-> Remplacez `OWNER/kaon` dans le badge ci-dessus par le nom réel du dépôt une fois publié (voir [docs/github-setup.md](docs/github-setup.md)).
 
 ## Pourquoi Kaon
 
