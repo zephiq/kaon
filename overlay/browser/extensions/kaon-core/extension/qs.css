@@ -87,3 +87,8 @@ body.full .theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seg button:hover { background: var(--s3); }
 .seg button.on { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--accent-ink); font-weight: 600; }
 body { background: var(--bg, var(--s1)); }
+/* Raccourcis */
+.keys-msg { display: block; color: var(--muted); font-size: var(--fs-xs); margin: 0 0 6px; }
+.keys-msg.err { color: var(--red); }
+.key-btn { flex: none; min-width: 96px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.key-btn[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }

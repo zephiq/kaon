@@ -208,3 +208,58 @@ document.getElementById('setImpBtn').onclick = async () => {
     msg.textContent = `Importé : ${r.prefs} réglages${r.storage ? " et la page d'accueil" : ''}.`;
   } catch (e) { msg.textContent = 'Échec : ' + e.message; }
 };
+
+// Fermeture des onglets inutilisés (kaon.archive.hours, 0 = jamais)
+(async () => {
+  const sel = document.getElementById('archiveH');
+  sel.value = String((await K.getPrefs(['kaon.archive.hours']))['kaon.archive.hours'] || 0);
+  sel.onchange = () => K.setPref('kaon.archive.hours', +sel.value);
+})();
+
+// Raccourcis : clic sur la combinaison, puis la nouvelle touche ; enregistrés dans kaon.shortcuts, appliqués aussitôt
+(async () => {
+  const box = document.getElementById('keys'), msg = document.getElementById('keysMsg'), L = KaonLogic;
+  const say = (t, err) => { msg.textContent = t; msg.classList.toggle('err', !!err); };
+  let list = await K.getShortcuts(), user = {};
+  try { user = JSON.parse((await K.getPrefs(['kaon.shortcuts']))['kaon.shortcuts'] || '{}') || {}; } catch {}
+  const save = async (id, combo) => {
+    if (combo) user[id] = combo; else delete user[id];
+    await K.setPref('kaon.shortcuts', JSON.stringify(user));
+    list = await K.getShortcuts(); paint();
+  };
+  const paint = () => box.replaceChildren(...list.map((s) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const name = document.createElement('div'); name.innerHTML = '<b></b>'; name.firstChild.textContent = s.label;
+    const k = document.createElement('button'); k.type = 'button'; k.className = 'act key-btn'; k.textContent = L.label(s.cur);
+    k.setAttribute('aria-label', `${s.label} : ${L.label(s.cur)}. Modifier le raccourci`); k.setAttribute('aria-pressed', 'false');
+    const def = document.createElement('button'); def.type = 'button'; def.className = 'act key-btn'; def.textContent = 'Par défaut';
+    def.disabled = s.cur === s.def; def.setAttribute('aria-label', `${s.label} : remettre ${L.label(s.def)}`);
+    def.onclick = async () => {
+      const other = list.find((o) => o.id !== s.id && o.cur === s.def);
+      if (other) return say(`${L.label(s.def)} est déjà utilisé par « ${other.label} ».`, true);
+      await save(s.id, null); say(`${s.label} : ${L.label(s.def)}.`);
+    };
+    let listening = false;
+    const stop = () => { listening = false; k.setAttribute('aria-pressed', 'false'); k.textContent = L.label(s.cur); K.run('keysResume'); };
+    k.onclick = () => { if (listening) return stop(); listening = true; k.setAttribute('aria-pressed', 'true'); k.textContent = 'Tapez…'; K.run('keysPause'); say(`Nouvelle combinaison pour « ${s.label} » (Échap : annuler).`); };
+    k.onblur = () => { if (listening) stop(); };
+    k.onkeydown = async (e) => {
+      if (!listening) return;
+      if (['Tab'].includes(e.key) && !e.ctrlKey && !e.altKey) return stop(); // Tab garde la navigation au clavier
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { stop(); return say('Modification annulée.'); }
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; // modificateur seul : on attend la touche
+      const c = L.comboFromEvent(e);
+      if (!c) return say('Combinaison non prise en charge : Ctrl ou Alt avec une lettre, un chiffre ou , . / ; = - ; ou une touche F1 à F24.', true);
+      const other = list.find((o) => o.id !== s.id && o.cur === c);
+      if (other) return say(`${L.label(c)} est déjà utilisé par « ${other.label} ». Choisissez une autre combinaison.`, true);
+      listening = false; K.run('keysResume');
+      await save(s.id, c === s.def ? null : c); say(`${s.label} : ${L.label(c)}.`);
+      box.querySelector(`[data-id="${s.id}"]`)?.focus();
+    };
+    k.dataset.id = s.id;
+    row.append(name, k, def);
+    return row;
+  }));
+  paint();
+})();

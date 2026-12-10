@@ -177,6 +177,21 @@ span.kcmd-ico { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w
 span.kcmd-web, span.kcmd-hist { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8ba0' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E"); }
 span.kcmd-bm { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8ba0' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z'/%3E%3C/svg%3E"); }
 .kcmd-kind { color: var(--k-muted); font-size: var(--k-fs-xs); flex: none; }
+/* ---- Aperçu de lien (Maj+clic) et personnalisation par site ---- */
+#kaon-glance, #kaon-boost { position: fixed; inset: 0; z-index: 2147483645; background: rgba(0,0,0,.35); display: flex; justify-content: center; align-items: center; }
+.kgl-box { width: 86vw; height: 86vh; display: flex; flex-direction: column; background: var(--k-s1); border: 1px solid var(--k-line); border-radius: var(--k-r-lg); box-shadow: var(--k-sh-modal); overflow: hidden; animation: k-pop var(--k-t-med) var(--k-ease); }
+.kgl-bar, .kbo-row { display: flex; align-items: center; gap: 8px; padding: 8px; }
+.kgl-bar { border-bottom: 1px solid var(--k-line); }
+.kgl-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--k-muted); font-size: var(--k-fs-sm); }
+.kgl-browser { flex: 1; min-height: 0; width: 100%; }
+.kgl-btn { height: 28px; padding: 0 12px; border: 1px solid var(--k-line); border-radius: var(--k-r-sm); background: var(--k-s2); color: var(--k-text); font: inherit; font-size: var(--k-fs-sm); cursor: pointer; }
+.kgl-btn:hover { background: var(--k-s3); }
+.kgl-btn:focus-visible, .kbo-css:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+.kbo-main { background: var(--k-accent-bg); color: var(--k-accent-ink); border-color: transparent; }
+.kbo-box { width: min(560px, 90vw); display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--k-s1); border: 1px solid var(--k-line); border-radius: var(--k-r-lg); box-shadow: var(--k-sh-modal); color: var(--k-text); }
+.kbo-msg { color: var(--k-muted); font-size: var(--k-fs-xs); }
+.kbo-css { height: 220px; resize: vertical; padding: 8px; border: 1px solid var(--k-line); border-radius: var(--k-r-sm); background: var(--k-bg); color: var(--k-text); font: 12px/1.5 monospace; }
+.kbo-row { padding: 0; justify-content: flex-end; }
 /* croix de fermeture sur l'onglet survolé, même quand les onglets sont étroits */
 #tabbrowser-tabs .tabbrowser-tab:not([pinned]):hover .tab-close-button { display: flex !important; visibility: visible !important; }
 /* toujours un espace libre après le « + » pour déplacer la fenêtre */

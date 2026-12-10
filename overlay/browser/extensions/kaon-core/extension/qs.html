@@ -21,6 +21,7 @@
   </details>
   <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
   <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
+  <label class="row"><div><b data-info="Les sites qui ont une version sombre l'affichent, même avec un thème Kaon clair. Les sites sans version sombre ne changent pas : rien n'est modifié dans les pages.">Forcer le thème sombre sur les sites</b></div><input type="checkbox" data-pref="kaon.forceDark"></label>
   <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
 
   <div id="privSec" hidden>
@@ -61,7 +62,12 @@
   <label class="row"><div><b>Barre latérale à droite</b></div><input type="checkbox" data-pref="sidebar.position_start" data-on="false" data-off="true"></label>
   <label class="row"><div><b>Barre d'outils en bas</b><small>Onglets et barre d'adresse en bas de la fenêtre</small></div><input type="checkbox" data-pref="kaon.ui.toolbarBottom"></label>
   <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs ; ils se rechargent quand vous y revenez</small></div><select id="sleepMin" title="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
+  <div class="row"><div><b>Fermer les onglets inutilisés après</b><small>Sauf les onglets épinglés, qui jouent du son ou avec un formulaire en cours. Récupérables avec Ctrl+Maj+T.</small></div><select id="archiveH" aria-label="Fermer les onglets inutilisés après"><option value="0">Jamais</option><option value="12">12 h</option><option value="24">24 h</option><option value="168">7 jours</option></select></div>
   <label class="row"><div><b>Rouvrir les onglets au démarrage</b><small>Reprend là où vous vous étiez arrêté</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
+
+  <h2 class="sec">Raccourcis</h2>
+  <small id="keysMsg" class="keys-msg" role="status" aria-live="polite">Cliquez sur un raccourci puis tapez la nouvelle combinaison (Échap : annuler).</small>
+  <div id="keys"></div>
 
   <h2 class="sec">Téléchargements et vidéo</h2>
   <label class="row"><div><b>Enregistrer sans demander</b><small>Désactivé : Kaon vous demande où enregistrer chaque fichier</small></div><input type="checkbox" data-pref="browser.download.useDownloadDir"></label>
@@ -97,6 +103,7 @@
     <div class="row"><div><b>Tout réinitialiser</b><small>Kaon repart de zéro : favoris, historique, mots de passe, cookies, extensions et réglages. Vos anciennes données sont mises de côté dans un dossier à côté du profil.</small></div><button class="danger" id="resetAll" style="flex:none;padding:0 12px">Réinitialiser</button></div>
   </div>
   <script src="themes.js"></script>
+  <script src="logic.js"></script>
   <script src="qs.js"></script>
 </body>
 </html>
