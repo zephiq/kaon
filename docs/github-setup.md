@@ -4,7 +4,7 @@ Ces réglages ne peuvent pas être faits par les fichiers du dépôt. Ils se fon
 
 ## Après la création du dépôt
 
-- [ ] **Remplacer `OWNER/kaon`** dans `README.md` (badge de release) et `.github/ISSUE_TEMPLATE/config.yml` par le nom réel du dépôt.
+- [ ] **Remplacer `zephiq/kaon`** dans `README.md` (badge de release) et `.github/ISSUE_TEMPLATE/config.yml` par le nom réel du dépôt.
 - [ ] **LICENSE** : remplacer le fichier par le texte officiel de la MPL-2.0 (https://www.mozilla.org/media/MPL/2.0/index.txt). GitHub reconnaîtra alors la licence.
 - [ ] **Description** (champ « About ») : par exemple « Navigateur personnel pour Windows basé sur Firefox ESR ».
 - [ ] **Topics** : `firefox`, `firefox-esr`, `gecko`, `browser`, `web-browser`, `windows`, `privacy`, `mozilla`, `yt-dlp`, `tor`.
