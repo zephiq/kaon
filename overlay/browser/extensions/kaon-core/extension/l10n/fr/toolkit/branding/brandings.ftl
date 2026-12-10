@@ -19,7 +19,7 @@
 -yelp-brand-name = Yelp
 -fakespot-website-name = Fakespot.com
 -fakespot-brand-full-name = Fakespot
--firefox-suggest-brand-name = Suggestions Kaon
+-firefox-suggest-brand-name = Suggestions
 -firefox-home-brand-name = Page d’accueil de Kaon
 -firefoxview-brand-name = Vue Kaon
 -firefoxlabs-brand-name = Fonctions expérimentales

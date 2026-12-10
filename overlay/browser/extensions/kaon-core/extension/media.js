@@ -17,7 +17,7 @@ function goButton(onclick) { const b = el('button', { className: 'go', title: 'T
 function row({ thumb, icon = '🎞', badge, name, sub, select, onGo }) {
   const prev = thumb ? el('img', { className: 'mp-prev', src: thumb, alt: '' }) : el('span', { className: 'mp-prev', textContent: icon });
   return el('div', { className: 'mp-row' }, prev,
-    el('div', { className: 'mp-info' }, el('b', {}, el('span', { className: 'badge', textContent: badge }), name), el('small', { textContent: sub })),
+    el('div', { className: 'mp-info' }, el('b', {}, el('span', { className: 'badge', textContent: badge, title: badge === 'HLS' || badge === 'DASH' ? `Flux en morceaux (${badge})` : '' }), name), el('small', { textContent: sub })),
     select || null, goButton(() => onGo(select ? select.value : 'best')));
 }
 const options = (list) => { const s = el('select'); for (const [v, l] of list) s.add(new Option(l, v)); return s; };
@@ -53,19 +53,19 @@ function renderStreams() {
     if (g) g.list.push(s); else groups.push({ duration: s.pv?.duration || 0, list: [s] });
   }
   for (const a of audios) if (!groups.some((g) => g.duration && Math.abs(g.duration - a.pv.duration) < 1.5)) groups.push({ duration: a.pv.duration, list: [a] });
-  $('streamsTitle').textContent = `Flux repérés${groups.length ? ' (' + groups.length + ')' : ''}`;
+  $('streamsTitle').textContent = `Vidéos détectées${groups.length ? ' (' + groups.length + ')' : ''}`;
   if (!groups.length) return $('streams').replaceChildren(el('div', { className: 'mp-note', textContent: 'Lancez la lecture : les flux chargés apparaîtront ici.' }));
   $('streams').replaceChildren(...groups.map((g) => {
     g.list.sort((x, y) => (y.pv?.height || 0) - (x.pv?.height || 0));
     const m = g.list[0], pv = m.pv;
     const pair = pv?.hasVideo && !pv.hasAudio ? audios.find((a) => g.duration && Math.abs(a.pv.duration - g.duration) < 1.5) : null;
-    const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Son seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
+    const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Audio seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
     const stream = m.type === 'HLS' || m.type === 'DASH';
     const sizeOf = (s) => (s.size || 0) + (pair?.size || 0);
     // seulement les qualités réellement proposées par le site ; sinon celle du flux lui-même
     const sel = stream && m.heights?.length ? options([...m.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']])
       : stream ? options([['best', pv?.height ? pv.height + 'p' : 'Qualité du flux'], ['audio', 'Audio MP3']])
-      : content === 'Son seul' ? options([['best', 'Original'], ['audio', 'MP3']])
+      : content === 'Audio seul' ? options([['best', 'Original'], ['audio', 'Audio MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
     // langues audio et sous-titres annoncés par le site (VF, VO…)
     const langs = (m.audios || []).map((a) => a.name || a.lang), stl = (m.subs || []).map((a) => a.name || a.lang);
@@ -85,9 +85,9 @@ async function renderJobs() {
   $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
-    const step = j.total > 1 && j.state === 'running' ? `${Math.min(j.step || 1, j.total)}/${j.total}` : '';
+    const step = j.total > 1 && j.state === 'running' ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
-    const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final (priorité basse)…'
+    const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
     const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; K.mediaAction(j.id, action).then(renderJobs); }; return b; };
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';

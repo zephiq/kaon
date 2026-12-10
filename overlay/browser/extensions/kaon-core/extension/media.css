@@ -1,60 +1,57 @@
 ﻿/* Panneau du téléchargeur, mise en page de l'ancien Kaon */
 body { width: 440px; }
-.mp-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.mp-head { display: flex; align-items: center; gap: 12px; padding: 4px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .mp-head > div { flex: 1; min-width: 0; }
 .mp-head b, .mp-head small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mp-head b { font-size: var(--fs-md); font-weight: 600; } .mp-head small { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
 .mp-thumb { width: 96px; height: 54px; border-radius: var(--r-sm); object-fit: cover; background: var(--s3); flex: none; }
-h4 { margin: 12px 4px 6px; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.mp-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--s2); border-radius: var(--r-md); margin-bottom: 6px; }
-.mp-prev { width: 64px; height: 36px; border-radius: var(--r-xs); object-fit: cover; flex: none; background: var(--s3); display: grid; place-items: center; color: var(--muted); font-size: 16px; }
+h4 { margin: 12px 4px 8px; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.mp-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--s2); border-radius: var(--r-md); margin-bottom: 8px; }
+.mp-prev { width: 64px; height: 36px; border-radius: var(--r-xs); object-fit: cover; flex: none; background: var(--s3); display: grid; place-items: center; color: var(--muted); font-size: var(--fs-lg); }
 .mp-info { flex: 1; min-width: 0; }
 .mp-info b, .mp-info small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mp-info b { font-weight: 500; font-size: var(--fs-md); } .mp-info small { color: var(--muted); font-size: var(--fs-xs); }
-.badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .03em; padding: 1px 5px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 20%, transparent); color: color-mix(in srgb, var(--accent) 60%, white); margin-right: 4px; vertical-align: 1px; }
+.badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .03em; padding: 2px 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 20%, transparent); color: color-mix(in srgb, var(--accent) 60%, white); margin-right: 4px; vertical-align: 1px; }
 .mp-row select { height: 28px; font-size: var(--fs-sm); max-width: 128px; }
-.go { width: 30px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--accent-bg); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; padding: 0; }
+.go { width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--accent-bg); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; padding: 0; }
 .go:hover { filter: brightness(1.1); }
 .go svg { width: 16px; height: 16px; }
-.mp-subs { display: flex; align-items: center; gap: 6px; margin: -2px 10px 6px; font-size: var(--fs-sm); color: var(--muted); }
-.mp-subs input[type=checkbox] { width: 14px; height: 14px; appearance: auto; }
-.mp-subs input[type=checkbox]::after { display: none; }
 .mp-note, .mp-wait { color: var(--muted); font-size: var(--fs-sm); padding: 4px 8px 8px; }
-.job { padding: 8px 10px; background: var(--s2); border-radius: var(--r-md); margin-bottom: 6px; }
+.job { padding: 8px 12px; background: var(--s2); border-radius: var(--r-md); margin-bottom: 8px; }
 .job b { display: block; font-weight: 500; font-size: var(--fs-md); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.job .row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
 .job small { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.job button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-xs); background: var(--s3); color: var(--text); cursor: pointer; margin-left: 4px; }
+.job button { height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--s3); color: var(--text); cursor: pointer; margin-left: 4px; }
+.job button:hover { filter: brightness(1.1); }
 .job button.prim { background: var(--accent-bg); color: var(--accent-ink); }
-.bar { height: 4px; border-radius: 2px; background: var(--s3); margin-top: 6px; overflow: hidden; }
+.bar { height: 4px; border-radius: var(--r-pill); background: var(--s3); margin-top: 8px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .err { color: var(--red) !important; } .ok { color: var(--ok, #4ade80) !important; }
 .rec { width: calc(100% - 4px); margin: 0 2px; height: 32px; border: 0; border-radius: var(--r-md); background: var(--s2); color: var(--text); cursor: pointer; font: inherit; }
 .rec:hover { background: var(--s3); }
-.rec.on { background: rgba(248,113,113,.18); color: var(--red); }
+.rec.on { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
 details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: pointer; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 4px; }
-.redetect { flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s2); color: var(--text); cursor: pointer; font-size: var(--fs-lg); }
+.redetect { flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s2); color: var(--text); cursor: pointer; font-size: var(--fs-lg); display: grid; place-items: center; padding: 0; }
 .redetect:hover { background: var(--s3); }
-.redetect { display: grid; place-items: center; padding: 0; }
-.redetect svg { width: 15px; height: 15px; }
+.redetect svg { width: 16px; height: 16px; }
 /* seule l'icône tourne, sur son centre ; le bouton reste fixe */
 .redetect.spin svg { animation: kspin .9s linear infinite; transform-origin: 50% 50%; }
 @keyframes kspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .redetect.spin svg { animation: none; } }
 .mp-row select + select { max-width: 96px; }
 .mp-info small { white-space: normal; }
 /* liste des téléchargements : image de la vidéo, étape, actions en icônes */
-.job-main { display: flex; align-items: center; gap: 10px; }
+.job-main { display: flex; align-items: center; gap: 12px; }
 .job-thumb { width: 64px; height: 36px; border-radius: var(--r-xs); object-fit: cover; background: var(--s3); flex: none; }
 .job-info { flex: 1; min-width: 0; }
 .job-info b, .job-info small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.job-info small { margin-top: 3px; }
+.job-info small { margin-top: 4px; }
 .job-act { display: flex; gap: 4px; flex: none; }
-.jb { width: 30px; height: 30px; border: 0; border-radius: var(--r-sm); background: var(--s3); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; margin: 0; }
-.jb svg { width: 15px; height: 15px; }
+.jb { width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s3); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; margin: 0; }
+.jb svg { width: 16px; height: 16px; }
 .jb:hover { filter: brightness(1.25); }
 .jb.prim { background: var(--accent-bg); color: var(--accent-ink); }
-.job-links { display: flex; justify-content: space-between; margin: 4px 6px 0; }
-.lnk { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: 4px 2px; }
+.job-links { display: flex; justify-content: space-between; margin: 4px 8px 0; }
+.lnk { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: 4px; }
 .lnk:hover { color: var(--text); text-decoration: underline; }
 /* états pressés */
 .go:active, .jb:active, .rec:active, .redetect:active, .job button:active { filter: brightness(.9); }

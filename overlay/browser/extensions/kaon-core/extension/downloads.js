@@ -21,7 +21,7 @@ async function render() {
     const final = j.state === 'running' && j.pct >= 100; // étape finale : assemblage des pistes
     const step = j.total > 1 && j.state === 'running' && !final ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
-    const detail = j.state === 'error' ? j.error : final ? 'Assemblage final (priorité basse, votre PC reste utilisable)…'
+    const detail = j.state === 'error' ? j.error : final ? 'Assemblage final…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
     const actions = live ? [btn('stop', 'Annuler', 'cancel', j.id)] : j.state === 'done' ? [btn('play', 'Lire la vidéo', 'open', j.id, true), btn('folder', 'Afficher dans le dossier', 'reveal', j.id)] : j.state === 'error' ? [btn('retry', 'Réessayer', 'retry', j.id, true)] : [];
     const bar = live ? el('div', { className: 'bar' + (final || j.state !== 'running' ? ' busy' : '') }, Object.assign(el('i'), { style: `width:${j.pct || 0}%` })) : '';

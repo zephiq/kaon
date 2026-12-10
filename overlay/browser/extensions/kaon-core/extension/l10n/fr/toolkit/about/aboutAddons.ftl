@@ -287,9 +287,9 @@ addon-detail-quarantined-domains-disallow = Ne pas autoriser
 addon-detail-group-label-quarantined-domains =
     .aria-label = { addon-detail-quarantined-domains-label }
 addon-badge-recommended4 =
-    .title = Kaon ne recommande que des extensions conformes aux normes en matière de sécurité et de performances.
+    .title = Extension recommandée : elle a été examinée pour sa sécurité et ses performances.
 addon-badge-line4 =
-    .title = Extension officielle, réalisée par Kaon. Elle répond aux normes de sécurité et de performance.
+    .title = Extension officielle, répondant aux normes de sécurité et de performance.
 addon-badge-verified4 =
     .title = Après examen, cette extension a été reconnue conforme aux normes de sécurité et de performances
 available-updates-heading = Mises à jour disponibles
@@ -305,7 +305,7 @@ addon-permissions-managed-by-policy = Certaines permissions sont gérées par vo
 recommended-extensions-heading = Extensions recommandées
 recommended-themes-heading = Thèmes recommandés
 addon-sitepermissions-required = Accorder les capacités suivantes à <span data-l10n-name="hostname">{ $hostname }</span> :
-recommended-theme-1 = Vous avez la fibre créative ? <a data-l10n-name="link">Créez votre propre thème avec Kaon Color.</a>
+recommended-theme-1 = Vous avez la fibre créative ? <a data-l10n-name="link">Créez votre propre thème.</a>
 extension-heading = Gestion de vos extensions
 theme-heading = Gestion de vos thèmes
 plugin-heading = Gestion de vos plugins

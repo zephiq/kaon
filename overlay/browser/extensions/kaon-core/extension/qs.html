@@ -4,7 +4,7 @@
 <body>
   <div class="actions">
     <button class="act" data-run="private">Fenêtre privée</button>
-    <button class="act" data-run="clear">Effacer les données</button>
+    <button class="act" data-run="clear">Effacer les données de navigation</button>
   </div>
   <button class="act wide" data-run="tor" id="torOpen">Fenêtre privée avec Tor</button>
   <h2 class="sec">Interface</h2>
@@ -15,7 +15,7 @@
     <summary>Plus de thèmes</summary>
     <div id="themeGrid" class="theme-grid"></div>
     <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb"></div></div>
-    <div class="row"><div><b>Fond de la page d'accueil</b></div><select id="selNt"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image">Image (choisie avec le pinceau de la page d’accueil)</option></select></div>
+    <div class="row"><div><b>Fond de la page d'accueil</b></div><select id="selNt"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image">Image (choisie avec Personnaliser, sur la page d'accueil)</option></select></div>
     <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR"></div></div>
     <div class="row"><div><b>Densité</b></div><div class="seg" id="segD"></div></div>
   </details>
@@ -32,8 +32,8 @@
     <label class="row"><div><b data-info="Un site peut lire l'heure de votre ordinateur et en déduire votre pays. En UTC, vous avez la même heure que tous les utilisateurs de Tor.">Fuseau horaire standard (UTC)</b></div><input type="checkbox" data-pref="kaon.tor.utc"></label>
     <label class="row"><div><b data-info="Votre langue aide à vous reconnaître parmi d'autres. En anglais, vous ressemblez à la majorité des utilisateurs de Tor.">Langue standard (anglais)</b></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
     <label class="row"><div><b data-info="La taille exacte de votre fenêtre est presque unique. Arrondie par paliers de 100 pixels, elle ressemble à celle de beaucoup d'autres personnes.">Taille de fenêtre arrondie</b></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
-    <div class="row win-only" id="torNewRow" hidden><div><b>Nouvelle identité</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Changer</button></div>
-    <label class="row"><div><b data-info="JavaScript est le langage qui rend les pages interactives ; c'est aussi par lui que passent la plupart des attaques. Le couper protège beaucoup, mais casse de nombreux sites.">Niveau le plus sûr</b></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
+    <div class="row win-only" id="torNewRow" hidden><div><b>Identité Tor</b><small>Nouveaux circuits Tor, cookies et données privées effacés.</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Nouvelle identité</button></div>
+    <label class="row"><div><b data-info="JavaScript est le langage qui rend les pages interactives ; c'est aussi par lui que passent la plupart des attaques. Le couper protège beaucoup, mais casse de nombreux sites.">Mode le plus sûr (JavaScript coupé)</b></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
     <label class="row"><div><b data-info="WebRTC sert aux appels vidéo dans le navigateur. Il peut parfois révéler votre vraie adresse IP, même par Tor : le couper l'empêche.">Couper WebRTC</b></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
     <div class="row win-only"><div><b>Effacer les fenêtres privées</b><small>Cookies et données de toutes les fenêtres privées effacés, pages rechargées.</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
   </div>
@@ -54,7 +54,7 @@
       <option value="https://dns.mullvad.net/dns-query">Mullvad</option>
     </select></div>
   <label class="row"><div><b>Proposer d'enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
-  <label class="row"><div><b>Tout effacer à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
+  <label class="row"><div><b>Effacer les données à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
 
   <h2 class="sec">Onglets</h2>
   <label class="row"><div><b>Onglets verticaux</b><small>Barre fine qui s'agrandit au passage de la souris</small></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
@@ -70,7 +70,7 @@
   <h2 class="sec">Avancé</h2>
   <label class="row"><div><b data-info="Kaon utilise votre carte graphique pour afficher les pages et les vidéos : plus fluide, et moins de travail pour le processeur. À couper seulement si l'affichage a des bugs.">Accélération graphique</b></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
   <label class="row"><div><b data-info="Les vidéos sont envoyées directement à l'écran par la carte graphique. Plus économe, mais peut figer les vidéos en grand avec certaines cartes NVIDIA.">Affichage direct des vidéos</b></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
-  <div class="row"><div><b data-info="Un proxy est un intermédiaire par lequel passe votre connexion (souvent fourni par un VPN ou une entreprise). « Proxy du système » utilise celui de Windows.">Connexion</b></div>
+  <div class="row"><div><b data-info="Un proxy est un intermédiaire par lequel passe votre connexion (souvent fourni par un VPN ou une entreprise). « Proxy du système » utilise celui de Windows.">Proxy</b></div>
     <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
   <div id="pxManual" hidden>
     <div class="row"><select id="pxKind"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
@@ -83,15 +83,15 @@
   <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages. L'ancien Kaon n'est pas modifié.</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
   <div class="row full-only"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox… : favoris, historique, mots de passe</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
   <div class="row full-only"><div><b>Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
-  <div class="row full-only"><div><b>Exporter mes réglages</b><small id="expMsg">Réglages de Kaon, espaces et page d'accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
+  <div class="row full-only"><div><b>Exporter mes réglages</b><small id="expMsg">Réglages de Kaon, espaces de travail et page d'accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
   <div class="row full-only"><div><b>Importer des réglages</b><small id="setImpMsg">Depuis un fichier exporté par Kaon</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
 
   <div class="links">
     <button data-run="passwords">Mots de passe</button>
     <button data-run="addons">Extensions</button>
-    <button data-run="settings">Tous les paramètres</button>
+    <button data-run="settings">Paramètres du navigateur</button>
   </div>
-  <button class="act wide qs-only" id="more">Plus de réglages</button>
+  <button class="act wide qs-only" id="more">Tous les réglages de Kaon</button>
   <div class="full-only danger-zone">
     <h2 class="sec">Réinitialisation</h2>
     <div class="row"><div><b>Tout réinitialiser</b><small>Kaon repart de zéro : favoris, historique, mots de passe, cookies, extensions et réglages. Vos anciennes données sont mises de côté dans un dossier à côté du profil.</small></div><button class="danger" id="resetAll" style="flex:none;padding:0 12px">Réinitialiser</button></div>

@@ -42,7 +42,7 @@ export class KaonCaptureChild extends JSWindowActorChild {
         const t = track(this);
         const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
         const bytes = new Uint8Array(view); // copie dans Kaon : la page peut réutiliser son tampon
-        self.sendAsyncMessage('chunk', { id: t.id, mime: t.mime, bytes });
+        self.sendAsyncMessage('chunk', { id: t.id, win: self.manager.innerWindowId, mime: t.mime, bytes }); // win : un rechargement renumérote ses pistes
       } catch {}
       return self.orig.call(this, data);
     }, w);

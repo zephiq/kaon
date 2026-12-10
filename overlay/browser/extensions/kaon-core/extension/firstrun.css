@@ -1,13 +1,16 @@
 /* Page de premier lancement */
-:root { --accent: #8b7bff; --bg: #f7f7fa; --fg: #1d1d22; --card: #fff; --muted: #6b6b76; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --bg: #16161b; --fg: #ececf1; --card: #212128; --muted: #9a9aa6; } }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+/* défauts sombres (thème Kaon) ; boot.js et themes.js posent ensuite les valeurs du thème choisi */
+:root { --bg: #0d0d11; --s1: #15151b; --text: #ececf3; --muted: #9a9ab0; --accent: #8b7bff; --accent-ink: #fff; --accent-bg: color-mix(in srgb, var(--accent) 78%, black);
+  --r-sm: 8px; --r-md: 12px; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }
 h1 { font-size: 28px; margin: 0 0 8px; }
 .lead { color: var(--muted); margin: 0 0 24px; }
-.step { display: flex; align-items: center; gap: 16px; background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
-.step > div { flex: 1; }
+.step { display: flex; align-items: center; gap: 16px; background: var(--s1); border-radius: var(--r-md); padding: 12px 16px; margin-bottom: 8px; }
+.step > div { flex: 1; min-width: 0; }
 .step small { display: block; color: var(--muted); }
-button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; cursor: pointer; flex: none; }
-button:disabled { opacity: .6; }
+button { background: var(--accent-bg); color: var(--accent-ink); border: 0; border-radius: var(--r-sm); padding: 8px 16px; font: inherit; cursor: pointer; flex: none; }
+button:hover { filter: brightness(1.1); }
+button:active { filter: brightness(.9); }
+button:disabled { opacity: .4; cursor: default; filter: none; }
 .end { text-align: center; margin-top: 24px; }

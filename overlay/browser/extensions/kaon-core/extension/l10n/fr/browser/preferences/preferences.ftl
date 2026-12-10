@@ -806,7 +806,7 @@ sync-signedout-account-signin-4 =
 sync-signedout-account-short =
     .label = Connexion
     .accesskey = C
-sync-mobile-promo = Téléchargez Kaon pour <img data-l10n-name="android-icon"/> <a data-l10n-name="android-link">Android</a> ou <img data-l10n-name="ios-icon"/> <a data-l10n-name="ios-link">iOS</a> afin de synchroniser vos données avec votre appareil mobile.
+sync-mobile-promo = Synchronisez vos données avec votre appareil mobile <img data-l10n-name="android-icon"/> <a data-l10n-name="android-link">Android</a> ou <img data-l10n-name="ios-icon"/> <a data-l10n-name="ios-link">iOS</a>.
 sync-profile-picture-with-alt =
     .alt = Changer la photo de profil
     .tooltiptext = Changer la photo de profil

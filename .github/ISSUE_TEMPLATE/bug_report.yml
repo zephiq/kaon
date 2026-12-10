@@ -1,0 +1,63 @@
+name: Signaler un bug
+description: Kaon ne se comporte pas comme prévu
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de vérifier qu'un ticket identique n'existe pas déjà. Pour une faille de sécurité, n'utilisez pas ce formulaire : voir SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version de Kaon
+      description: Visible dans Réglages rapides > Mises à jour, ou dans « À propos ».
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Type d'installation
+      options:
+        - Installateur
+        - Version portable
+        - Compilé moi-même
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version de Windows
+      placeholder: "Windows 11 23H2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu et comportement observé
+    validations:
+      required: true
+  - type: dropdown
+    id: fresh-profile
+    attributes:
+      label: Le problème se produit-il avec un profil neuf ?
+      options:
+        - Oui
+        - Non
+        - Je n'ai pas essayé
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Informations utiles (facultatif)
+      description: Captures, messages d'erreur, carte graphique. Retirez tout élément personnel (noms, e-mails, chemins de votre dossier utilisateur).

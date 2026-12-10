@@ -119,6 +119,7 @@ function windowCorners(win, radius, line) {
     win.addEventListener('resize', () => { const k = themeTokens(); windowCorners(win, k.radius, edge(k)); again(120); });
     for (const ms of [300, 1000, 2500, 5000]) win.setTimeout(() => again(0), ms);
   }
+  if (win.windowState === win.STATE_MINIMIZED) return;
   try {
     const api = windowApi(), hwnd = win.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow).nativeHandle;
     if (!hwnd || hwnd === '0') return;
@@ -276,7 +277,7 @@ ChromeUtils.defineESModuleGetters(globalThis, {
 const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
 const torDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor');
 const torExe = () => PathUtils.join(torDir(), 'tor', 'tor.exe');
-const tor = { proc: null, socks: 0, control: 0, ready: null, state: 'off', pct: 0, message: '' };
+const tor = { proc: null, killing: null, socks: 0, control: 0, ready: null, state: 'off', pct: 0, message: '' };
 
 function torStatus(s) {
   Object.assign(tor, s);
@@ -287,42 +288,72 @@ function freePort() {
   s.init(-1, true, -1); // port libre choisi par le système, boucle locale uniquement
   const p = s.port; s.close(); return p;
 }
-const getText = async (u) => { const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) throw new Error(`HTTP ${r.status} sur ${u}`); return r.text(); };
-
+const getText = async (u) => { const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`); return r.text(); };
+// tar de Windows (System32), fourni avec Windows 10 et 11 ; code de sortie seul (sa sortie brute n'est jamais affichée)
+async function untar(args) {
+  const tar = PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'tar.exe');
+  const p = await Subprocess.call({ command: tar, arguments: args, stderr: 'stdout' });
+  for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
+  return (await p.wait()).exitCode;
+}
+// Dernier paquet Tor pour Windows publié : { file, version }
+async function torLatest() {
+  const versions = [...(await getText(TOR_DIST)).matchAll(/href="(\d+\.\d+(?:\.\d+)?)\/"/g)].map((m) => m[1])
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  for (const v of versions.slice(0, 6)) {
+    const m = /tor-expert-bundle-windows-x86_64-[\d.]+\.tar\.gz/.exec(await getText(TOR_DIST + v + '/'));
+    if (m) return { file: m[0], version: v };
+  }
+  throw new Error('Paquet Tor pour Windows introuvable.');
+}
+// Télécharge, vérifie (empreinte officielle) et extrait Tor dans dest
+async function torFetch(dest, { file, version }) {
+  const buf = await fetchVerified(`${TOR_DIST}${version}/${file}`, `${TOR_DIST}${version}/sha256sums-signed-build.txt`, file);
+  await IOUtils.makeDirectory(dest, { ignoreExisting: true });
+  const archive = PathUtils.join(PathUtils.tempDir, `kaon-${file}`);
+  await IOUtils.write(archive, buf);
+  const code = await untar(['-xzf', archive, '-C', dest]);
+  await IOUtils.remove(archive, { ignoreAbsent: true });
+  if (code !== 0 || !(await IOUtils.exists(PathUtils.join(dest, 'tor', 'tor.exe')))) throw new Error('Extraction de Tor impossible.');
+}
 async function torInstall() {
   if (await IOUtils.exists(torExe())) return;
   torStatus({ state: 'installing', pct: 0, message: 'Téléchargement de Tor…' });
-  const versions = [...(await getText(TOR_DIST)).matchAll(/href="(\d+\.\d+(?:\.\d+)?)\/"/g)].map((m) => m[1])
-    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  let file = null, version = null;
-  for (const v of versions.slice(0, 6)) {
-    const m = /tor-expert-bundle-windows-x86_64-[\d.]+\.tar\.gz/.exec(await getText(TOR_DIST + v + '/'));
-    if (m) { file = m[0]; version = v; break; }
+  const latest = await torLatest();
+  await torFetch(torDir(), latest);
+  Services.prefs.setStringPref('kaon.tor.version', latest.version);
+}
+// Mise à jour de Tor : préparée à côté (kaon-tor-new), appliquée au prochain démarrage de Tor (jamais pendant son usage)
+const torNewDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor-new');
+async function torUpdateFetch() {
+  if (!(await IOUtils.exists(torExe()))) return; // pas encore installé : rien à mettre à jour
+  const latest = await torLatest();
+  if (latest.version === Services.prefs.getStringPref('kaon.tor.version', '')) return;
+  await IOUtils.remove(torNewDir(), { recursive: true, ignoreAbsent: true });
+  await torFetch(torNewDir(), latest);
+  Services.prefs.setStringPref('kaon.tor.staged', latest.version);
+}
+async function torApplyUpdate() {
+  const v = Services.prefs.getStringPref('kaon.tor.staged', '');
+  if (!v || !(await IOUtils.exists(PathUtils.join(torNewDir(), 'tor', 'tor.exe')))) return;
+  // programmes et fichiers geoip remplacés ; état (state) et torrc gardés
+  for (const f of await IOUtils.getChildren(torNewDir())) {
+    const to = PathUtils.join(torDir(), PathUtils.filename(f));
+    await IOUtils.remove(to, { recursive: true, ignoreAbsent: true });
+    await IOUtils.move(f, to);
   }
-  if (!file) throw new Error('paquet Tor pour Windows introuvable');
-  const sums = await getText(`${TOR_DIST}${version}/sha256sums-signed-build.txt`);
-  const expected = new RegExp(`^([0-9a-f]{64})\\s+${file.replace(/\./g, '\\.')}$`, 'm').exec(sums)?.[1];
-  if (!expected) throw new Error('empreinte officielle introuvable');
-  const r = await fetch(`${TOR_DIST}${version}/${file}`, { credentials: 'omit' });
-  if (!r.ok) throw new Error(`téléchargement de Tor impossible (HTTP ${r.status})`);
-  const buf = new Uint8Array(await r.arrayBuffer());
-  const got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  if (got !== expected) throw new Error('empreinte de Tor incorrecte : fichier rejeté');
-  await IOUtils.makeDirectory(torDir(), { ignoreExisting: true });
-  const archive = PathUtils.join(PathUtils.tempDir, `kaon-${file}`);
-  await IOUtils.write(archive, buf);
-  // tar de Windows (System32), fourni avec Windows 10 et 11
-  const tar = PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'tar.exe');
-  const p = await Subprocess.call({ command: tar, arguments: ['-xzf', archive, '-C', torDir()], stderr: 'stdout' });
-  const out = await p.stdout.readString(); const { exitCode } = await p.wait();
-  await IOUtils.remove(archive, { ignoreAbsent: true });
-  if (exitCode !== 0 || !(await IOUtils.exists(torExe()))) throw new Error('extraction de Tor impossible ' + out.slice(0, 120));
+  await IOUtils.remove(torNewDir(), { recursive: true, ignoreAbsent: true });
+  Services.prefs.setStringPref('kaon.tor.version', v); Services.prefs.clearUserPref('kaon.tor.staged');
 }
 
 function torStart() {
   if (tor.ready) return tor.ready;
   const mine = tor.ready = (async () => {
+    await tor.killing; // ancien tor.exe arrêté d'abord : il verrouille encore son DataDirectory
+    if (tor.ready !== mine) throw new Error('Tor arrêté.');
+    await torApplyUpdate().catch((e) => Cu.reportError(e));
     await torInstall();
+    if (tor.ready !== mine) throw new Error('Tor arrêté.'); // torStop pendant l'installation
     tor.socks = freePort(); tor.control = freePort();
     const data = PathUtils.join(torDir(), 'data');
     const geo = (f) => PathUtils.join(data, f);
@@ -335,11 +366,13 @@ function torStart() {
       ...((await IOUtils.exists(geo('geoip'))) ? [`GeoIPFile ${q(geo('geoip'))}`, `GeoIPv6File ${q(geo('geoip6'))}`] : [])];
     await IOUtils.writeUTF8(torrc, conf.join('\n') + '\n');
     const args = ['-f', torrc];
-    torStatus({ state: 'starting', pct: 0, message: 'Connexion au réseau Tor…' });
-    const proc = tor.proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
+    torStatus({ state: 'starting', pct: 0, message: 'Connexion à Tor…' });
+    const proc = await Subprocess.call({ command: torExe(), arguments: args, stderr: 'stdout' });
+    if (tor.ready !== mine) { killTree(proc).catch(() => {}); throw new Error('Tor arrêté.'); } // torStop pendant le lancement
+    tor.proc = proc;
     return new Promise((resolve, reject) => {
       let last = '', buf = '';
-      const timer = setTimeout(() => { if (tor.proc === proc) tor.proc = null; killTree(proc).catch(() => {}); reject(new Error('connexion à Tor trop longue (90 s)')); }, 90000);
+      const timer = setTimeout(() => { if (tor.proc === proc) tor.proc = null; killTree(proc).catch(() => {}); reject(new Error('Connexion à Tor trop longue (90 s).')); }, 90000);
       (async () => {
         for (;;) {
           const chunk = await proc.stdout.readString().catch(() => '');
@@ -354,20 +387,20 @@ function torStart() {
         }
         const { exitCode } = await proc.wait();
         clearTimeout(timer);
-        if (tor.proc !== proc) return reject(new Error('Tor redémarré')); // ancien processus : l'état appartient au nouveau
+        if (tor.proc !== proc) return reject(new Error('Tor redémarré.')); // ancien processus : l'état appartient au nouveau
         tor.proc = null; tor.ready = null;
-        torStatus({ state: 'off', pct: 0, message: exitCode ? `Tor s'est arrêté (${last || 'code ' + exitCode})` : '' });
-        reject(new Error(last || 'Tor s\'est arrêté'));
+        torStatus({ state: 'off', pct: 0, message: exitCode ? `Tor s'est arrêté (${last || 'code ' + exitCode}).` : '' });
+        reject(new Error(last || 'Tor s\'est arrêté.'));
       })();
     });
   })().catch((err) => { if (tor.ready === mine) { torStatus({ state: 'error', pct: 0, message: err.message }); tor.ready = null; } throw err; });
   return mine;
 }
-function torStop() { const p = tor.proc; if (p) killTree(p); tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
+function torStop() { const p = tor.proc; if (p) tor.killing = killTree(p).catch(() => {}); tor.proc = null; tor.ready = null; torStatus({ state: 'off', pct: 0, message: '' }); }
 
 // « Nouvelle identité » : nouveaux circuits (SIGNAL NEWNYM, authentifié par le cookie de contrôle) et données privées effacées
 async function torNewIdentity() {
-  if (!tor.proc) throw new Error('Tor n\'est pas lancé');
+  if (!tor.proc) throw new Error('Tor n\'est pas lancé.');
   const cookie = [...(await IOUtils.read(PathUtils.join(torDir(), 'state', 'control_auth_cookie')))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const t = Cc['@mozilla.org/network/socket-transport-service;1'].getService(Ci.nsISocketTransportService).createTransport([], '127.0.0.1', tor.control, null, null);
   const out = t.openOutputStream(Ci.nsITransport.OPEN_BLOCKING, 0, 0);
@@ -387,7 +420,7 @@ async function setTor(win, on) {
   // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
   torGlobals(torWindows().length > 0);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
-  if (on) torStart().catch((e) => Cu.reportError(e));
+  if (on) { if (!tor.ready) torStatus({ state: 'starting', pct: 0, message: '' }); torStart().catch((e) => Cu.reportError(e)); } // pas de « Tor indisponible » le temps du lancement
   else if (!torWindows().length) torStop();
   for (const w of privs) {
     try { torFP(w); paintTor(w); } catch (e) { Cu.reportError(e); }
@@ -408,8 +441,11 @@ const torFilter = {
         const win = bc?.embedderElement?.ownerDocument?.defaultView; // ownerGlobal n'est pas visible à travers le filtre
         // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
         if (!win || Cu.waiveXrays(win).__kaonTor !== false) { // fenêtre pas encore marquée (ouverte depuis Tor) : Tor
+          // navigation de premier niveau : le site visé, pas la page quittée (documentURI)
+          const u = channel.URI;
           let site = 'kaon';
-          try { site = Services.eTLD.getBaseDomain(bc?.currentWindowGlobal?.documentURI || channel.URI); } catch {}
+          try { site = u.asciiHost || site; } catch {}
+          try { site = Services.eTLD.getBaseDomain((!li.isTopLevelLoad && bc?.currentWindowGlobal?.documentURI) || u); } catch {}
           const ok = tor.state === 'ready';
           result = pps.newProxyInfoWithAuth('socks', '127.0.0.1', ok ? tor.socks : 1, site, 'kaon', '', '',
             Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null); // port 1 : bloqué tant que Tor n'est pas prêt
@@ -449,8 +485,8 @@ async function checkUpdate() {
   if (Services.prefs.getBoolPref('kaon.portable', false)) return { state: 'portable', version: KAON_VERSION() }; // la version portable se met à jour en remplaçant son dossier
   if (!/^https:\/\//.test(url)) return { state: 'nourl', version: KAON_VERSION() };
   const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
-  if (!r.ok) throw new Error(`Serveur de mises à jour injoignable (HTTP ${r.status})`);
-  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée');
+  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
   const m = await r.json();
   Services.prefs.setIntPref('kaon.update.lastCheck', Math.floor(Date.now() / 1000));
   if (!/^https:\/\/\S+$/i.test(m.url || '') || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION())) return { state: 'uptodate', version: KAON_VERSION() };
@@ -458,14 +494,14 @@ async function checkUpdate() {
   return { state: 'available', version: KAON_VERSION(), ...update };
 }
 async function installUpdate() {
-  if (!update) throw new Error('Aucune mise à jour trouvée');
+  if (!update) throw new Error('Aucune mise à jour trouvée.');
   const r = await fetch(update.url, { credentials: 'omit' });
-  if (!r.ok) throw new Error(`Téléchargement impossible (HTTP ${r.status})`);
-  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée');
+  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
   const buf = new Uint8Array(await r.arrayBuffer());
   // empreinte annoncée dans le fichier de version : un installateur modifié n'est jamais lancé
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  if (hash !== update.sha256) throw new Error('Installateur corrompu ou modifié : refusé');
+  if (hash !== update.sha256) throw new Error('Installateur corrompu ou modifié : refusé.');
   const file = PathUtils.join(PathUtils.tempDir, `Kaon-${update.version.replace(/[^\d.]/g, '')}-setup.exe`);
   await IOUtils.write(file, buf);
   new FileUtils.File(file).launch(); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
@@ -481,11 +517,12 @@ function engineAlert(version, versions) {
   const later = all.filter((v) => major(v) > major(mine)).sort((x, y) => (newer(x, y) ? -1 : 1));
   if (!mine || !all.length) return null;
   if (!same.length && later.length) return { id: 'kaon-engine-eol', critical: true, label: `Le moteur de Kaon (ESR ${major(mine)}) n'est plus maintenu par Mozilla : plus aucun correctif de sécurité. Kaon doit être recompilé sur l'ESR ${later[0]}.` };
-  if (same.length && newer(same[0], mine)) return { id: 'kaon-engine', label: `Correctif de sécurité du moteur disponible (${same[0]}, vous avez la ${mine}). Une nouvelle version de Kaon doit être compilée avec.` };
-  if (later.length) return { id: 'kaon-engine-next', label: `Nouvelle branche ESR ${later[0]} publiée : la ${major(mine)} sera bientôt abandonnée, préparez la migration.` };
+  if (same.length && newer(same[0], mine)) return { id: 'kaon-engine', label: `Correctif de sécurité du moteur disponible (${same[0]}, vous avez la version ${mine}). Une nouvelle version de Kaon doit intégrer ce correctif.` };
+  if (later.length) return { id: 'kaon-engine-next', label: `La prochaine branche du moteur (ESR ${later[0]}) est publiée : Kaon devra migrer.` };
   return null;
 }
 async function autoUpdateCheck() {
+  if (!torWindows().length) weekly('kaon.tor.updateChecked', torUpdateFetch); // Tor : préparé ici, appliqué au prochain démarrage de Tor
   if (Date.now() / 1000 - Services.prefs.getIntPref('kaon.update.lastAuto', 0) < 86400) return;
   const w = Services.wm.getMostRecentWindow('navigator:browser');
   if (!w) return;
@@ -580,34 +617,70 @@ const media = { found: new WeakMap(), jobs: [], nextId: 1, installing: null, sta
 async function fetchVerified(url, sumsUrl, name) {
   const sums = await getText(sumsUrl);
   const expected = new RegExp(`^([0-9a-f]{64})\\s+\\*?${name.replace(/[.]/g, '\\.')}$`, 'm').exec(sums)?.[1];
-  if (!expected) throw new Error(`empreinte officielle de ${name} introuvable`);
+  if (!expected) throw new Error(`Empreinte officielle de ${name} introuvable.`);
   const r = await fetch(url, { credentials: 'omit' });
-  if (!r.ok) throw new Error(`téléchargement de ${name} impossible (HTTP ${r.status})`);
+  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
   const buf = new Uint8Array(await r.arrayBuffer());
-  if ((await sha256(buf)) !== expected) throw new Error(`empreinte de ${name} incorrecte : fichier rejeté`);
+  if ((await sha256(buf)) !== expected) throw new Error(`Empreinte de ${name} incorrecte : fichier rejeté.`);
   return buf;
 }
-// Outils prêts : installés (hors Tor, donc jamais depuis une fenêtre Tor) et yt-dlp mis à jour chaque semaine
+// Outils prêts : installés (hors Tor, donc jamais depuis une fenêtre Tor) et mis à jour chaque semaine
 async function mediaReady(torOrWin) {
   const isTor = torOrWin === true || !!torOrWin?.__kaonTor;
   const have = (await IOUtils.exists(YTDLP())) && (await IOUtils.exists(PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe')));
-  if (!have && isTor) throw new Error('Tor : installez d\'abord le téléchargeur depuis une fenêtre normale (son téléchargement ne passe pas par Tor)');
+  if (!have && isTor) throw new Error('Tor : installez d\'abord le téléchargeur depuis une fenêtre normale (son téléchargement ne passe pas par Tor).');
   if (!have) return mediaInstall();
-  if (!isTor) ytdlpWeeklyUpdate();
+  if (!isTor) { weekly('kaon.media.ytdlpChecked', ytdlpUpdate); weekly('kaon.media.ffmpegChecked', ffmpegUpdate); }
 }
-let ytdlpUpdating = null;
-async function ytdlpWeeklyUpdate() {
-  if (ytdlpUpdating) return;
-  const last = Services.prefs.getIntPref('kaon.media.ytdlpChecked', 0), now = Math.floor(Date.now() / 1000);
-  if (now - last < 7 * 86400) return;
-  ytdlpUpdating = (async () => {
-    try {
-      // yt-dlp se met à jour lui-même depuis sa page officielle (empreinte vérifiée par yt-dlp)
-      const p = await Subprocess.call({ command: YTDLP(), arguments: [...YTDLP_SAFE, '-U'], stderr: 'stdout', workdir: mediaDir() });
-      for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
-      if ((await p.wait()).exitCode === 0) Services.prefs.setIntPref('kaon.media.ytdlpChecked', now);
-    } catch (e) { Cu.reportError(e); } finally { ytdlpUpdating = null; }
-  })();
+// Mise à jour hebdomadaire : réussite notée dans la préférence ; échec (hors ligne…) réessayé au plus une fois par heure
+const weeklyTries = new Map();
+function weekly(pref, fn) {
+  const now = Math.floor(Date.now() / 1000), t = weeklyTries.get(pref);
+  if (t?.running || now - Services.prefs.getIntPref(pref, 0) < 7 * 86400 || now - (t?.at || 0) < 3600) return;
+  const me = { at: now, running: true }; weeklyTries.set(pref, me);
+  fn().then(() => Services.prefs.setIntPref(pref, now), (e) => Cu.reportError(e)).finally(() => { me.running = false; });
+}
+async function ytdlpUpdate() {
+  // yt-dlp se met à jour lui-même depuis sa page officielle (empreinte vérifiée par yt-dlp)
+  const p = await Subprocess.call({ command: YTDLP(), arguments: [...YTDLP_SAFE, '-U'], stderr: 'stdout', workdir: mediaDir() });
+  for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
+  if ((await p.wait()).exitCode !== 0) throw new Error('Mise à jour de yt-dlp impossible.');
+}
+const FFMPEG_BASE = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/', FFMPEG_ZIP = 'ffmpeg-master-latest-win64-gpl-shared.zip';
+// ffmpeg téléchargé, vérifié et extrait à côté (ffmpeg-new) ; renvoie son empreinte
+async function ffmpegFetch() {
+  const zip = PathUtils.join(PathUtils.tempDir, 'kaon-' + FFMPEG_ZIP);
+  const buf = await fetchVerified(FFMPEG_BASE + FFMPEG_ZIP, FFMPEG_BASE + 'checksums.sha256', FFMPEG_ZIP);
+  await IOUtils.write(zip, buf);
+  const tmp = PathUtils.join(mediaDir(), 'ffmpeg-tmp'), ready = PathUtils.join(mediaDir(), 'ffmpeg-new');
+  await IOUtils.remove(tmp, { recursive: true, ignoreAbsent: true });
+  await IOUtils.remove(ready, { recursive: true, ignoreAbsent: true });
+  await IOUtils.makeDirectory(tmp, { ignoreExisting: true });
+  const code = await untar(['-xf', zip, '-C', tmp]);
+  await IOUtils.remove(zip, { ignoreAbsent: true });
+  const top = (await IOUtils.getChildren(tmp))[0];
+  if (code !== 0 || !top) throw new Error('Extraction de ffmpeg impossible.');
+  await IOUtils.move(PathUtils.join(top, 'bin'), ready); // on ne garde que les programmes
+  await IOUtils.remove(tmp, { recursive: true, ignoreAbsent: true });
+  await IOUtils.remove(PathUtils.join(ready, 'ffplay.exe'), { ignoreAbsent: true }); // lecteur inutile ici
+  if (!(await IOUtils.exists(PathUtils.join(ready, 'ffmpeg.exe')))) throw new Error('Programme ffmpeg absent du paquet.');
+  return { ready, sha: await sha256(buf) };
+}
+async function ffmpegUpdate() {
+  const sums = await getText(FFMPEG_BASE + 'checksums.sha256');
+  const expected = new RegExp(`^([0-9a-f]{64})\\s+\\*?${FFMPEG_ZIP.replace(/[.]/g, '\\.')}$`, 'm').exec(sums)?.[1];
+  if (expected && expected === Services.prefs.getStringPref('kaon.media.ffmpegSha', '')) return; // déjà la dernière
+  const { ready, sha } = await ffmpegFetch();
+  if (media.installing) throw new Error('Installation en cours.');
+  // remplacement : un ffmpeg en cours d'usage verrouille son dossier, le renommage échoue alors et l'essai reprendra plus tard
+  await (media.installing ??= (async () => {
+    const old = PathUtils.join(mediaDir(), 'ffmpeg-old');
+    await IOUtils.remove(old, { recursive: true, ignoreAbsent: true });
+    await IOUtils.move(FFMPEG_DIR(), old);
+    await IOUtils.move(ready, FFMPEG_DIR());
+    IOUtils.remove(old, { recursive: true, ignoreAbsent: true }).catch(() => {});
+  })().finally(() => { media.installing = null; }));
+  Services.prefs.setStringPref('kaon.media.ffmpegSha', sha);
 }
 function mediaInstall() {
   return (media.installing ??= (async () => {
@@ -620,21 +693,10 @@ function mediaInstall() {
     }
     if (!(await IOUtils.exists(PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe')))) {
       media.status = 'Installation de ffmpeg (88 Mo, une seule fois)…';
-      const base = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/', name = 'ffmpeg-master-latest-win64-gpl-shared.zip';
-      const zip = PathUtils.join(PathUtils.tempDir, 'kaon-' + name);
-      await IOUtils.write(zip, await fetchVerified(base + name, base + 'checksums.sha256', name));
-      const tmp = PathUtils.join(mediaDir(), 'ffmpeg-tmp');
-      await IOUtils.makeDirectory(tmp, { ignoreExisting: true });
-      const tar = PathUtils.join(Services.dirsvc.get('WinD', Ci.nsIFile).path, 'System32', 'tar.exe');
-      const p = await Subprocess.call({ command: tar, arguments: ['-xf', zip, '-C', tmp], stderr: 'stdout' });
-      await p.stdout.readString(); await p.wait();
-      await IOUtils.remove(zip, { ignoreAbsent: true });
-      const top = (await IOUtils.getChildren(tmp))[0];
+      const { ready, sha } = await ffmpegFetch();
       await IOUtils.remove(FFMPEG_DIR(), { recursive: true, ignoreAbsent: true });
-      await IOUtils.move(PathUtils.join(top, 'bin'), FFMPEG_DIR()); // on ne garde que les programmes
-      await IOUtils.remove(tmp, { recursive: true, ignoreAbsent: true });
-      await IOUtils.remove(PathUtils.join(FFMPEG_DIR(), 'ffplay.exe'), { ignoreAbsent: true }); // lecteur inutile ici
-      if (!(await IOUtils.exists(PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe')))) throw new Error('ffmpeg absent du paquet');
+      await IOUtils.move(ready, FFMPEG_DIR());
+      Services.prefs.setStringPref('kaon.media.ffmpegSha', sha);
     }
     media.status = '';
   })().finally(() => { media.installing = null; media.status = ''; }));
@@ -681,6 +743,14 @@ function watchMedia(win) {
       if (list) for (const [k, s] of list) if (s.url !== loc.spec) list.delete(k);
     },
   });
+  // onglet fermé pendant une capture : capture abandonnée, fichiers temporaires effacés
+  win.gBrowser.tabContainer.addEventListener('TabClose', (e) => {
+    const b = e.target.linkedBrowser, st = capture.byBrowser.get(b);
+    if (!st) return;
+    st.on = false; capture.byBrowser.delete(b);
+    capture.ids.delete(b.browserId); publishCapture();
+    for (const t of st.tracks.values()) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true }));
+  });
 }
 
 // --- Cookies du site pour yt-dlp (fichier temporaire, supprimé après usage) ---
@@ -699,7 +769,9 @@ async function cookieFile(url, priv) {
     const exp = c.isSession ? 0 : Math.floor(c.expiry > 1e12 ? c.expiry / 1000 : c.expiry);
     lines.push([c.host, c.host.startsWith('.') ? 'TRUE' : 'FALSE', c.path, c.isSecure ? 'TRUE' : 'FALSE', exp, c.name, c.value].join('\t'));
   }
-  const f = PathUtils.join(PathUtils.tempDir, `kaon-cookies-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+  const tmp = PathUtils.join(PathUtils.profileDir, 'kaon-tmp'); // dans le profil : jamais dans %TEMP%, lisible par d'autres programmes
+  await IOUtils.makeDirectory(tmp, { ignoreExisting: true });
+  const f = PathUtils.join(tmp, `kaon-cookies-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
   await IOUtils.writeUTF8(f, lines.join('\n') + '\n');
   return f;
 }
@@ -723,7 +795,7 @@ async function uniqueBase(dir, base) {
 }
 
 async function mediaStart(win, browser, { url, preset = 'best', headers = {}, title }) {
-  if (!/^https?:\/\//i.test(url || '')) throw new Error('Adresse de vidéo non prise en charge'); // jamais file:, data:… (fichiers locaux)
+  if (!/^https?:\/\//i.test(url || '')) throw new Error('Adresse de vidéo non prise en charge.'); // jamais file:, data:… (fichiers locaux)
   const job = { id: media.nextId++, title: title || url, url, preset, state: 'queued', pct: 0, speed: '', eta: '', file: '', error: '', proc: null };
   job.priv = PrivateBrowsingUtils.isWindowPrivate(win);
   job.tor = !!win.__kaonTor;
@@ -741,31 +813,36 @@ function mediaPump() {
 }
 async function mediaRun(j) {
   j.state = 'preparing';
+  if (j.base) { if (reservedBases.has(j.base.toLowerCase())) j.base = null; else reservedBases.add(j.base.toLowerCase()); } // nouvelle tentative
   let cookies = null;
   try {
     await mediaReady(j.tor);
     if (j.state === 'cancelled') return;
-    if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse');
+    if (j.tor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse.');
     const dir = await Downloads.getPreferredDownloadsDirectory();
     if (!j.audio && cookiesAllowed(j.url, j.headers?.Referer)) cookies = await cookieFile(j.url, j.priv);
     // ffmpeg ne sait pas passer par Tor : en fenêtre Tor, on refuse plutôt que de révéler votre adresse
-    if (j.audio && j.tor) throw new Error('image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre ligne.');
+    if (j.audio && j.tor) throw new Error('Image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre qualité.');
     // ffmpeg lit aussi les fichiers locaux (file:, concat:…) : seulement des adresses web
-    if (j.audio && ![j.video?.url, j.audio?.url].every((u) => /^https?:\/\//i.test(u || ''))) throw new Error('Adresse de flux non prise en charge');
+    if (j.audio && ![j.video?.url, j.audio?.url].every((u) => /^https?:\/\//i.test(u || ''))) throw new Error('Adresse de flux non prise en charge.');
     if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
       const hdr = (s) => { const h = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join(''); return h ? ['-headers', h] : []; };
-      const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
+      // entrée réseau robuste (coupures, flux lents) ; branche jamais utilisée en Tor (refusée plus haut)
+      const input = (s) => { const ck = cookiesAllowed(s.url, s.headers?.Referer) ? ffCookies(s.url, j.priv) : '';
+        return ['-protocol_whitelist', 'http,https,tls,tcp,crypto', '-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+          '-user_agent', BROWSER_UA(), ...hdr(s), ...(ck ? ['-cookies', ck] : []), '-i', s.url]; };
+      const out = PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
       j.parts = [out];
       if (j.state === 'cancelled') return;
       j.state = 'running'; j.speed = 'téléchargement et assemblage…';
       const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), workdir: mediaDir(), stderr: 'stdout',
-        arguments: ['-hide_banner', '-nostats', '-protocol_whitelist', 'http,https,tls,tcp,crypto', ...hdr(j.video), '-i', j.video.url, ...hdr(j.audio), '-protocol_whitelist', 'http,https,tls,tcp,crypto', '-i', j.audio.url, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
+        arguments: ['-hide_banner', '-nostats', ...input(j.video), ...input(j.audio), '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-y', out] });
       if (j.state === 'cancelled') { killTree(proc).catch(() => {}); return; } // annulé pendant le lancement
       lowPriority(proc);
       let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
       const { exitCode } = await proc.wait();
       if (j.state === 'cancelled') return;
-      if (exitCode !== 0) { await IOUtils.remove(out, { ignoreAbsent: true }).catch(() => {}); throw new Error(friendlyError(log.trim().split(/\r?\n/).pop().slice(0, 200)) || 'assemblage impossible'); }
+      if (exitCode !== 0) { await IOUtils.remove(out, { ignoreAbsent: true }).catch(() => {}); throw new Error(friendlyError(log.trim().split(/\r?\n/).pop().slice(0, 200)) || 'Assemblage impossible.'); }
       j.file = out; j.state = 'done'; j.pct = 100; j.speed = '';
       addToDownloadsList(j);
       return;
@@ -829,7 +906,7 @@ async function mediaRun(j) {
     }
     const { exitCode } = await proc.wait();
     if (j.state === 'cancelled') return;
-    if (exitCode !== 0) throw new Error(friendlyError(last) || `yt-dlp s'est arrêté (code ${exitCode})`);
+    if (exitCode !== 0) throw new Error(friendlyError(last) || `yt-dlp s'est arrêté (code ${exitCode}).`);
     j.state = 'done'; j.pct = 100; j.speed = ''; j.eta = '';
     addToDownloadsList(j);
     if (j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch(() => {});
@@ -837,6 +914,7 @@ async function mediaRun(j) {
     if (j.state !== 'cancelled') { j.state = 'error'; j.error = String(e.message || e).slice(0, 300); }
   } finally {
     j.proc = null;
+    if ((j.state === 'cancelled' || j.state === 'error') && j.base) reservedBases.delete(j.base.toLowerCase()); // nom rendu (repris par « Réessayer » s'il est encore libre)
     if (j.state === 'cancelled') removeParts(j); // annulé : aucun fichier partiel laissé dans Téléchargements
     if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     mediaPump();
@@ -844,16 +922,16 @@ async function mediaRun(j) {
 }
 // Erreurs de yt-dlp traduites en phrase claire ; le message d'origine reste si rien ne correspond
 const DL_ERRORS = [
-  [/Unsupported URL/i, "Ce site ou cette page n'est pas pris en charge."],
+  [/Unsupported URL/i, 'Site ou page non pris en charge.'],
   [/Sign in|login required|confirm (you|your age)|age.restricted|private video|cookies/i, 'Cette vidéo demande d\'être connecté au site (ou est privée). Connectez-vous dans Kaon puis réessayez.'],
   [/HTTP Error 429|Too Many Requests|rate.limit/i, 'Le site limite les téléchargements pour le moment. Réessayez dans quelques minutes.'],
   [/HTTP Error 403|Forbidden/i, 'Le site a refusé l\'accès à la vidéo. Rechargez la page puis réessayez.'],
   [/HTTP Error 404|not found|has been removed|unavailable/i, "La vidéo n'existe plus ou n'est pas disponible."],
   [/not available in your country|geo.?restrict/i, "La vidéo n'est pas disponible dans votre pays."],
-  [/DRM/i, 'Vidéo protégée (DRM) : elle ne peut pas être téléchargée.'],
-  [/Requested format is not available/i, "La qualité demandée n'existe pas pour cette vidéo. Essayez « Meilleure »."],
+  [/DRM/i, 'Cette vidéo est protégée contre la copie (DRM) et ne peut pas être téléchargée.'],
+  [/Requested format is not available/i, "La qualité demandée n'existe pas pour cette vidéo. Essayez « Meilleure qualité »."],
   [/timed out|Connection reset|Unable to download webpage|getaddrinfo|network/i, 'Connexion interrompue. Vérifiez votre connexion puis réessayez.'],
-  [/No space left|Errno 28/i, "Plus assez d'espace sur le disque."],
+  [/No space left|Errno 28/i, "Il n'y a plus assez d'espace disque."],
 ];
 function friendlyError(msg) { return msg && (DL_ERRORS.find(([re]) => re.test(msg))?.[1] || msg); }
 
@@ -924,9 +1002,9 @@ function registerCapture(rootURI) {
     if (name !== 'chunk' || !st?.on || !data?.bytes?.byteLength) return;
     if (st.bytes > 8 * 1024 ** 3) return; // 8 Go au plus : le disque ne se remplit jamais sans fin
     if (!Number.isInteger(data.id) || data.id < 1 || data.id > 64 || st.tracks.size >= 64) return; // valeur venue de la page : jamais dans un nom de fichier
-    const tk = `${frame}:${data.id}`; // chaque cadre numérote ses pistes à partir de 1
+    const tk = `${frame}:${data.win}:${data.id}`; // chaque page de chaque cadre numérote ses pistes à partir de 1
     let t = st.tracks.get(tk);
-    if (!t) st.tracks.set(tk, (t = { file: PathUtils.join(PathUtils.tempDir, `kaon-capture-${st.stamp}-${st.tracks.size + 1}.bin`), mime: data.mime, size: 0, queue: Promise.resolve() }));
+    if (!t) { st.lastWin.set(frame, data.win); st.tracks.set(tk, (t = { frame, win: data.win, file: PathUtils.join(PathUtils.tempDir, `kaon-capture-${st.stamp}-${st.tracks.size + 1}.bin`), mime: data.mime, size: 0, queue: Promise.resolve() })); }
     if (data.mime && !t.mime) t.mime = data.mime;
     t.size += data.bytes.byteLength; st.bytes += data.bytes.byteLength;
     t.queue = t.queue.then(() => IOUtils.write(t.file, data.bytes, { mode: 'appendOrCreate' })).catch((e) => Cu.reportError(e));
@@ -939,7 +1017,7 @@ function captureFrames(browser, name) {
 }
 function captureStart(win, browser, title) {
   if (capture.byBrowser.get(browser)?.on) return;
-  capture.byBrowser.set(browser, { on: true, tracks: new Map(), bytes: 0, title, stamp: Date.now(), priv: PrivateBrowsingUtils.isWindowPrivate(win), tor: !!win.__kaonTor });
+  capture.byBrowser.set(browser, { on: true, tracks: new Map(), lastWin: new Map(), bytes: 0, title, stamp: Date.now(), priv: PrivateBrowsingUtils.isWindowPrivate(win), tor: !!win.__kaonTor });
   capture.ids.add(browser.browserId); publishCapture();
   captureFrames(browser, 'start');
 }
@@ -952,10 +1030,10 @@ async function captureStop(browser) {
   capture.ids.delete(browser.browserId); publishCapture();
   const job = { id: media.nextId++, kind: 'Capture', title: st.title || 'Capture', state: 'running', pct: 0, speed: 'assemblage…', eta: '', file: '', error: '', priv: st.priv, tor: st.tor };
   media.jobs.unshift(job);
-  const tracks = [...st.tracks.values()].filter((t) => t.size > 0);
+  const tracks = [...st.tracks.values()].filter((t) => t.size > 0 && t.win === st.lastWin.get(t.frame)); // page rechargée : seule la dernière compte
   try {
     await Promise.all(tracks.map((t) => t.queue));
-    if (!tracks.length) throw new Error('rien n\'a été capturé : lancez la lecture de la vidéo pendant la capture');
+    if (!tracks.length) throw new Error('Rien n\'a été capturé : lancez la lecture de la vidéo pendant la capture.');
     await mediaReady(!!st.tor);
     const dir = await Downloads.getPreferredDownloadsDirectory();
     const ext = tracks.every((t) => /webm/i.test(t.mime)) ? '.webm' : tracks.every((t) => /mp4/i.test(t.mime) || !t.mime) ? '.mp4' : '.mkv';
@@ -964,14 +1042,14 @@ async function captureStop(browser) {
     const proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), arguments: args, workdir: mediaDir(), stderr: 'stdout' });
     lowPriority(proc);
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
-    if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
+    if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'Assemblage impossible.');
     if (job.state === 'cancelled') { await IOUtils.remove(out, { ignoreAbsent: true }); return; }
     Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
     addToDownloadsList(job);
   } catch (e) {
     Object.assign(job, { state: 'error', speed: '', error: String(e.message || e).slice(0, 300) });
   } finally {
-    for (const t of tracks.length ? tracks : st.tracks.values()) IOUtils.remove(t.file, { ignoreAbsent: true });
+    for (const t of st.tracks.values()) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true }));
   }
   return job.id;
 }
@@ -1091,7 +1169,7 @@ async function playingTarget(browser) {
   return browser.currentURI.spec;
 }
 function analyzePage(win, url, browser) {
-  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
+  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'Page non prise en charge.' });
   const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + 'page|' + url;
   if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
@@ -1110,12 +1188,12 @@ function analyzePage(win, url, browser) {
   return p;
 }
 function analyzeUrl(win, url, referer) {
-  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'page non prise en charge' });
+  if (!/^https?:/.test(url)) return Promise.resolve({ error: 'Page non prise en charge.' });
   const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + url; // analyses privées séparées
   if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
     await mediaReady(win);
-    if (win.__kaonTor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté'); // jamais d'analyse hors de Tor (erreur : pas gardée en cache)
+    if (win.__kaonTor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté.'); // jamais d'analyse hors de Tor (erreur : pas gardée en cache)
     const cookies = cookiesAllowed(url, referer) ? await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win)) : null;
     try {
       const args = [...YTDLP_SAFE, ...(PrivateBrowsingUtils.isWindowPrivate(win) ? ['--no-cache-dir'] : []), '-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', ...(cookies ? ['--cookies', cookies] : []), ...(referer ? ['--referer', referer] : []), '--', url]; // lecteur intégré : il vérifie la page d'origine
@@ -1124,17 +1202,27 @@ function analyzeUrl(win, url, referer) {
       let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
       await proc.wait();
       const line = out.split(/\r?\n/).find((l) => l.startsWith('{')); // la ligne JSON (les avertissements éventuels sont à part)
-      if (!line) throw new Error(out.trim().split(/\r?\n/).pop() || 'aucune réponse');
+      if (!line) throw new Error(out.trim().split(/\r?\n/).pop() || 'Aucune réponse.');
       const j = JSON.parse(line);
       const heights = [...new Set((j.formats || []).filter((f) => f.vcodec !== 'none' && f.height).map((f) => f.height))].sort((a, b) => b - a);
       return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: j.extractor_key === 'Generic',
         duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally { if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true }); }
-  })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(key); return { error: /Tor/.test(e.message) ? e.message : 'site non reconnu' }; });
+  })().catch((e) => { Cu.reportError('Kaon analyse : ' + e); analyses.delete(key); return { error: /Tor/.test(e.message) ? e.message : 'Site non reconnu.' }; });
   remember(analyses, key, p);
   return p;
 }
 // Durée, hauteur et pistes d'un flux repéré, lues par ffmpeg (l'image affichée est la miniature officielle de la page) (une seule fois par flux)
+// cookies du site (TikTok refuse ses vidéos sans eux) pour l'option -cookies de ffmpeg : envoyés seulement au domaine
+// auquel ils appartiennent. Jamais dans -headers, que ffmpeg recopie vers tout serveur après une redirection.
+function ffCookies(url, priv) {
+  try {
+    const u = Services.io.newURI(url); let base = u.host; try { base = Services.eTLD.getBaseDomain(u); } catch {}
+    return Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {})
+      .filter((c) => !/[\r\n;]/.test(c.name + c.value))
+      .map((c) => `${c.name}=${c.value}; path=${c.path || '/'}; domain=${c.host}`).join('\n');
+  } catch { return ''; }
+}
 let thumbSlots = 2; const thumbWait = [];
 async function streamThumb(s, priv) {
   const tkey = (priv ? 'p|' : 'n|') + s.url;
@@ -1143,15 +1231,7 @@ async function streamThumb(s, priv) {
     await mediaReady(false);
     if (thumbSlots > 0) thumbSlots--; else await new Promise((r) => thumbWait.push(r)); // jamais plus de 2 ffmpeg en même temps
     try {
-    // cookies du site (TikTok refuse ses vidéos sans eux) par l'option -cookies de ffmpeg : envoyés seulement au domaine
-    // auquel ils appartiennent. Jamais dans -headers, que ffmpeg recopie vers tout serveur après une redirection.
-    let ck = '';
-    try {
-      const u = Services.io.newURI(s.url); let base = u.host; try { base = Services.eTLD.getBaseDomain(u); } catch {}
-      ck = Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {})
-        .filter((c) => !/[\r\n;]/.test(c.name + c.value))
-        .map((c) => `${c.name}=${c.value}; path=${c.path || '/'}; domain=${c.host}`).join('\n');
-    } catch {}
+    const ck = ffCookies(s.url, priv);
     const hdr = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     // une image du flux (aperçu) + ses informations (durée, résolution, image/son)
     const jpg = PathUtils.join(PathUtils.tempDir, `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
@@ -1238,7 +1318,7 @@ const SHIELD_OPTS = [
   ['dom.disable_open_during_load', 'Fenêtres surgissantes et redirections', 'Fenêtres et changements de page non demandés.'],
   ['cookiebanners.service.mode', 'Refuser les bandeaux cookies', 'Répond « Tout refuser » à votre place.', 1, 0],
   ['privacy.fingerprintingProtection', 'Anti-empreinte', 'Brouille les informations qui permettent de vous reconnaître.'],
-  ['dom.security.https_only_mode', 'HTTPS obligatoire', 'Connexion sécurisée automatique.'],
+  ['dom.security.https_only_mode', 'HTTPS uniquement', 'Connexion sécurisée automatique.'],
 ];
 async function openShield(win) {
   const d = win.document, H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
@@ -1256,8 +1336,8 @@ async function openShield(win) {
   // en-tête : site et protection sur ce site
   const head = H('div', 'ksh-head' + (active ? ' on' : ''));
   const info = H('div'); info.append(H('b', '', web ? b.currentURI.host.replace(/^www\./, '') : 'Nouvel onglet'),
-    H('small', '', !web ? 'Page du navigateur' : !ub?.isActive ? 'Blocage désactivé partout' : allowed ? 'Anti-pistage désactivé sur ce site (uBlock reste actif)' : 'Protection activée'));
-  const site = H('input', 'ksw'); site.type = 'checkbox'; site.checked = web && !allowed; site.disabled = !web; site.title = 'Protection sur ce site';
+    H('small', '', !web ? 'Page du navigateur' : !ub?.isActive ? 'Blocage désactivé partout' : allowed ? 'Protection contre le pistage désactivée sur ce site (uBlock reste actif)' : 'Protection activée'));
+  const site = H('input', 'ksw'); site.type = 'checkbox'; site.checked = web && !allowed; site.disabled = !web; site.title = 'Protection contre le pistage sur ce site';
   site.onchange = () => {
     // exception du site (protection contre le pistage de Kaon) ; la page est rechargée
     if (site.checked) ContentBlockingAllowList.remove(b); else ContentBlockingAllowList.add(b);
@@ -1326,8 +1406,8 @@ function paletteActions(win) {
     ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow()],
     ['Nouvelle fenêtre privée', 'Ctrl+Maj+N', () => win.OpenBrowserWindow({ private: true })],
     ['Nouvelle fenêtre privée avec Tor', '', () => { const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })); w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); }],
-    ['Nouvel espace de travail', '', () => addSpace(win)],
-    ['Rechercher un onglet (ouverts et fermés récemment)', 'Ctrl+Maj+A', () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
+    ['Nouvel espace', '', () => addSpace(win)],
+    ['Rechercher un onglet ouvert ou fermé récemment', 'Ctrl+Maj+A', () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
     ['Écran partagé', 'Ctrl+Maj+S', () => ACTIONS['kaon-split'](win)],
     ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win)],
     ['Toujours au premier plan', 'Ctrl+Maj+P', () => ACTIONS['kaon-ontop'](win)],
@@ -1479,7 +1559,7 @@ function setupTorBox(win, tries = 0) {
 async function resetAll() {
   const prof = PathUtils.profileDir;
   // garde-fous : un vrai profil Kaon (prefs.js présent), jamais un dossier racine ou un dossier personnel entier
-  if (!(await IOUtils.exists(PathUtils.join(prof, 'prefs.js'))) || prof.split(/[\\/]/).filter(Boolean).length < 3) throw new Error('profil introuvable');
+  if (!(await IOUtils.exists(PathUtils.join(prof, 'prefs.js'))) || prof.split(/[\\/]/).filter(Boolean).length < 3) throw new Error('Profil introuvable.');
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const backup = `${prof}.ancien-${stamp}`;
   const exe = Services.dirsvc.get('XREExeF', Ci.nsIFile).path;
@@ -1578,7 +1658,7 @@ function applySpace(win) {
   for (const t of g.tabs) { let s = tabSpace(t, 0); if (!ids.has(s)) { s = first; setTabSpace(t, s); } t.__kaonSpace = s; }
   const mine = g.tabs.filter((t) => t.__kaonSpace === cur && !t.closing);
   if (!mine.length) { const t = g.addTrustedTab(win.BROWSER_NEW_TAB_URL); setTabSpace(t, cur); t.__kaonSpace = cur; mine.push(t); }
-  if (g.selectedTab.__kaonSpace !== cur) g.selectedTab = mine.slice().sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  if (g.selectedTab.__kaonSpace !== cur && !g.selectedTab.pinned) g.selectedTab = mine.slice().sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
   for (const t of g.tabs) (t.__kaonSpace === cur ? g.showTab(t) : g.hideTab(t));
   paintSpaces(win);
 }
@@ -1596,10 +1676,9 @@ function renameSpace(win, id) {
 function deleteSpace(win, id) {
   const l = spacesList();
   if (l.length < 2) return;
-  const tabs = win.gBrowser.tabs.filter((t) => tabSpace(t, 0) === id);
+  const tabs = win.gBrowser.tabs.filter((t) => tabSpace(t, 0) === id && !t.pinned);
   if (tabs.length && !Services.prompt.confirm(win, 'Supprimer l\'espace', `Supprimer « ${l.find((s) => s.id === id).name} » et fermer ses ${tabs.length} onglet(s) ?`)) return;
   saveSpaces(l.filter((s) => s.id !== id));
-  if (curSpace(win) === id) win.__kaonSpace = spacesList()[0].id;
   applySpace(win);
   win.gBrowser.removeTabs(tabs);
   for (const w of allBrowserWindows()) if (w !== win) applySpace(w);
@@ -1627,7 +1706,7 @@ function paintSpaces(win) {
     x.hidden = spacesList().length < 2;
     b.append(name, x);
     x.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); deleteSpace(win, s.id); });
-    b.title = 'Double-clic : renommer · Clic droit : options · Déposez un onglet ici pour l\'y déplacer';
+    b.title = 'Double-clic : renommer · Clic droit : menu · Déposez un onglet ici pour l\'y déplacer';
     b.onclick = (e) => { if (!e.target.classList?.contains('kaon-space-x')) switchSpace(win, s.id); };
     b.ondblclick = () => renameSpace(win, s.id);
     // clic droit : menu de l'espace (et pas celui de la barre d'outils)
@@ -1743,7 +1822,7 @@ function applyAccent(win) {
   set('--k-r-sm', k.radius + 'px'); set('--k-r-md', Math.round(k.radius * 1.5) + 'px'); set('--k-r-lg', k.radius * 2 + 'px');
   // fenêtres privées : elles gardent leur propre teinte (reconnaissables d'un coup d'œil)
   root.toggleAttribute('kaon-round', k.radius >= 12); root.toggleAttribute('kaon-bubble', k.radius >= 18);
-  if (PrivateBrowsingUtils.isWindowPrivate(win)) { if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, '#3a2a52'); return; }
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) { root.style.colorScheme = 'dark'; if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, '#3a2a52'); return; }
   for (const [n, v] of [['bg', k.bg], ['s1', k.s1], ['s2', k.s2], ['s3', k.s3], ['s4', k.s4], ['line', k.line], ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)], ['text', k.text], ['muted', k.muted]]) set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
@@ -1821,7 +1900,11 @@ function warmAnimOverlay(win) {
   if (win.requestIdleCallback) win.requestIdleCallback(go, { timeout: 4000 }); else win.setTimeout(go, 1500);
 }
 
+// une exception pendant la préparation remet tout en place : __kaonAnim ne reste jamais bloqué
 function moveBarAnimated(win, pref, def) {
+  try { moveBar(win, pref, def); } catch (e) { Cu.reportError(e); if (win.__kaonAnim) win.__kaonAnimStop?.(); }
+}
+function moveBar(win, pref, def) {
   const d = win.document, root = d.documentElement;
   const flip = () => Services.prefs.setBoolPref(pref, !Services.prefs.getBoolPref(pref, def));
   if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return flip();
@@ -1837,6 +1920,13 @@ function moveBarAnimated(win, pref, def) {
   const els = (side ? [...d.querySelectorAll('#vertical-tabs .tabbrowser-tab:not([hidden]), #vertical-tabs #tabs-newtab-button')]
     : [...hostEl.querySelectorAll('.customization-target > *, .titlebar-buttonbox-container')]).filter(vis);
   win.__kaonAnim = true;
+  win.__kaonAnimStop = () => { // remplacé par finish() une fois l'animation prête
+    win.__kaonAnim = false; win.__kaonAnimStop = null;
+    for (const e of [hostEl, ...els]) { e.style.transform = ''; e.style.transformOrigin = ''; }
+    hostEl.style.position = ''; hostEl.style.zIndex = '';
+    if (page) { page.style.transition = ''; page.style.transform = ''; }
+    const o = win.__kaonOverlay; if (o) { o.tx.clearRect(0, 0, o.W, o.H); o.cv.style.display = 'none'; }
+  };
   const cs = win.getComputedStyle(root), ACC = cs.getPropertyValue('--k-accent').trim() || '#8b7bff', BAR = cs.getPropertyValue('--k-s3').trim() || '#272732';
   const dist = Math.abs(d0), sc = Math.sqrt(Math.max(1, dist / 344)), A = Math.max(2600, 3.6 * dist), dir = -Math.sign(d0);
   const mode = side ? 'throw' : dir > 0 ? 'fall' : 'push', ax = side ? 'X' : 'Y';
@@ -2190,6 +2280,7 @@ this.kaon = class extends ExtensionAPI {
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
     setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
+    IOUtils.remove(PathUtils.join(PathUtils.profileDir, 'kaon-tmp'), { recursive: true, ignoreAbsent: true }).catch(() => {}); // fichiers de cookies laissés par un plantage
     IOUtils.getChildren(PathUtils.tempDir).then((l) => { for (const f of l) if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin|kaon-dl-\d+-\d+)$/.test(PathUtils.filename(f))) IOUtils.remove(f, { recursive: true }).catch(() => {}); }).catch(() => {});
     try { torGlobals(false); } catch (e) { Cu.reportError(e); } // restes d'un arrêt brutal pendant une session Tor
     // position du bouton d'incrustation vidéo, déplacé par l'utilisateur dans une page (mémorisée pour toutes les vidéos)
@@ -2282,7 +2373,7 @@ this.kaon = class extends ExtensionAPI {
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
-          if (stream && !s) throw new Error('flux introuvable');
+          if (stream && !s) throw new Error('Flux introuvable.');
           const page = stream ? '' : await playingTarget(b);
           const target = stream ? s.url : (await analyzePage(win, page, b)).target || page; // vidéo en cours de lecture, page ou lecteur intégré reconnu
           const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: b.currentURI.spec } : {}, title: (await pageInfo(b)).name || tab.label });
@@ -2311,6 +2402,7 @@ this.kaon = class extends ExtensionAPI {
           if (action === 'cancel' && !['queued', 'preparing', 'running'].includes(j.state)) return; // jamais sur un téléchargement terminé
           if (action === 'cancel') { j.state = 'cancelled'; if (j.proc) await killTree(j.proc); else removeParts(j); mediaPump(); }
           if (action === 'retry' && j.state === 'error' && j.url) { j.state = 'queued'; j.error = ''; mediaPump(); } // reprend le fichier partiel
+          if ((action === 'open' || action === 'reveal') && j.file && !(await IOUtils.exists(j.file))) throw new ExtensionUtils.ExtensionError('Fichier introuvable.');
           // seulement un fichier vidéo ou audio (jamais un programme), sinon on montre le dossier
           if (action === 'open' && j.file) { const f = new FileUtils.File(j.file); if (/\.(mp4|mkv|webm|mp3|m4a|mov|opus|aac|flac|ogg|wav)$/i.test(j.file)) f.launch(); else f.reveal(); }
           if (action === 'reveal' && j.file) new FileUtils.File(j.file).reveal();
@@ -2328,7 +2420,7 @@ this.kaon = class extends ExtensionAPI {
           if (mode === 'none') return P.setIntPref('network.proxy.type', 0);
           if (mode !== 'manual') return P.setIntPref('network.proxy.type', 5);
           host = String(host || '').trim(); port = parseInt(port, 10);
-          if (!/^[a-z0-9.\-:\[\]]+$/i.test(host) || !(port > 0 && port < 65536)) throw new ExtensionUtils.ExtensionError('Adresse ou port du proxy invalide'); // message transmis au panneau
+          if (!/^[a-z0-9.\-:\[\]]+$/i.test(host) || !(port > 0 && port < 65536)) throw new ExtensionUtils.ExtensionError('Adresse ou port du proxy invalide.'); // message transmis au panneau
           for (const k of ['socks', 'http', 'ssl']) { P.setStringPref(`network.proxy.${k}`, ''); P.setIntPref(`network.proxy.${k}_port`, 0); }
           if (kind === 'socks') {
             P.setStringPref('network.proxy.socks', host); P.setIntPref('network.proxy.socks_port', port);
@@ -2338,7 +2430,7 @@ this.kaon = class extends ExtensionAPI {
           }
           // sites joints sans proxy (séparés par des virgules), ex. « localhost, 192.168.0.0/16, .intranet »
           if (typeof bypass === 'string') {
-            if (!/^[a-z0-9.*\-:\[\]\/,\s<>]*$/i.test(bypass) || bypass.length > 2000) throw new ExtensionUtils.ExtensionError('Liste d\'exceptions invalide');
+            if (!/^[a-z0-9.*\-:\[\]\/,\s<>]*$/i.test(bypass) || bypass.length > 2000) throw new ExtensionUtils.ExtensionError('Liste d\'exceptions invalide.');
             if (bypass.trim()) P.setStringPref('network.proxy.no_proxies_on', bypass.trim()); else P.clearUserPref('network.proxy.no_proxies_on');
           }
           P.setIntPref('network.proxy.type', 1);
@@ -2389,8 +2481,8 @@ this.kaon = class extends ExtensionAPI {
           return out;
         },
         async setPref(name, value) {
-          if (!PREFS.has(name)) throw new Error('Réglage non autorisé : ' + name);
-          if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new Error('Fournisseur DNS non proposé : ' + value);
+          if (!PREFS.has(name)) throw new Error('Réglage non autorisé : ' + name + '.');
+          if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new Error('Fournisseur DNS non proposé : ' + value + '.');
           if (value === null) return Services.prefs.clearUserPref(name); // retour à la valeur par défaut
           if (typeof value === 'boolean') Services.prefs.setBoolPref(name, value);
           else if (Number.isInteger(value)) Services.prefs.setIntPref(name, value);
@@ -2514,7 +2606,7 @@ this.kaon = class extends ExtensionAPI {
           if (!win) return;
           switch (command) {
             case 'private': win.OpenBrowserWindow({ private: true }); break;
-            case 'tor': { const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })); w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); break; }
+            case 'tor': { const o = win.OpenBrowserWindow({ private: true }); if (!o) break; const w = Cu.waiveXrays(o); if (!torWindows().length) w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true }); break; }
             case 'torToggle': await setTor(win, !win.__kaonTor); break;
             case 'torNew': await torNewIdentity(); for (const b of win.gBrowser.browsers) b.reload(); break;
             case 'clear': win.Sanitizer.showUI(win); break;
