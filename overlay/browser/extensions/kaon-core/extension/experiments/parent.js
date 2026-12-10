@@ -18,6 +18,7 @@ const PREFS = new Set([
   'signon.rememberSignons', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode',
   'media.videocontrols.picture-in-picture.enabled', 'browser.tabs.unloadOnLowMemory', 'privacy.sanitize.sanitizeOnShutdown', 'browser.startup.page', 'kaon.accent', 'kaon.version', 'kaon.theme', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'browser.uidensity', 'layers.acceleration.disabled', 'gfx.webrender.dcomp-video-hw-overlay-win', 'kaon.sleep.enabled', 'kaon.sleep.minutes', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
   'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
+  'kaon.shortcuts', 'kaon.archive.hours', 'kaon.forceDark',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
@@ -227,29 +228,39 @@ function openZone(win, browser, r) {
 // Raccourcis de l'ancien Kaon. Ceux de Firefox déjà identiques (Ctrl+T, W, L, F, H, J, D, P, R, Tab, zoom, Ctrl+1…9,
 // F11, Ctrl+M, Ctrl+Maj+B/O/T/Suppr) sont gardés ; les touches Firefox en conflit sont remplacées par celles de Kaon.
 const SHORTCUTS = [
-  { key: 'S', mods: 'accel,shift', run: (w) => ACTIONS['kaon-split'](w) },         // écran partagé (Firefox : capture d'écran)
-  { key: 'K', mods: 'accel,shift', run: (w) => ACTIONS['kaon-compact'](w) },       // mode compact (Firefox : console web)
-  { key: 'P', mods: 'accel,shift', soft: true, run: (w) => ACTIONS['kaon-ontop'](w) },         // toujours au premier plan (Firefox : fenêtre privée)
-  { key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // fenêtre privée (Firefox : rouvrir une fenêtre)
-  { key: ',', mods: 'accel', run: (w) => w.openPreferences() },                    // paramètres
-  { key: 'K', mods: 'accel', soft: true, run: (w) => openPalette(w) },                         // palette (Firefox : recherche web)
-  { key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') },           // recherche d'onglets (Firefox : extensions, aussi dans les réglages rapides)
-  { key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() }, // incrustation vidéo
-  { keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },  // mode lecture
+  { id: 'split', label: 'Écran partagé', key: 'S', mods: 'accel,shift', run: (w) => ACTIONS['kaon-split'](w) },         // (Firefox : capture d'écran)
+  { id: 'compact', label: 'Mode compact', key: 'K', mods: 'accel,shift', run: (w) => ACTIONS['kaon-compact'](w) },       // (Firefox : console web)
+  { id: 'ontop', label: 'Toujours au premier plan', key: 'P', mods: 'accel,shift', soft: true, run: (w) => ACTIONS['kaon-ontop'](w) }, // (Firefox : fenêtre privée)
+  { id: 'private', label: 'Nouvelle fenêtre privée', key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // (Firefox : rouvrir une fenêtre)
+  { id: 'settings', label: 'Paramètres', key: ',', mods: 'accel', run: (w) => w.openPreferences() },
+  { id: 'palette', label: 'Palette de commandes', key: 'K', mods: 'accel', soft: true, run: (w) => openPalette(w) },     // (Firefox : recherche web)
+  { id: 'tabsearch', label: 'Rechercher un onglet', key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') }, // (Firefox : extensions)
+  { id: 'pip', label: 'Incrustation vidéo', key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() },
+  { id: 'reader', label: 'Mode lecture', keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },
 ];
 const normMods = (m) => (m || '').split(/[\s,]+/).filter(Boolean).map((x) => (x === 'control' ? 'accel' : x)).sort().join(',');
+let kaonLogicLib = null;
+const logic = () => { if (!kaonLogicLib) { kaonLogicLib = {}; Services.scriptloader.loadSubScript('resource://builtin-addons/kaon-core/logic.js', kaonLogicLib); } return kaonLogicLib.KaonLogic; };
+// raccourcis choisis dans les réglages (kaon.shortcuts : { id: "accel,shift+S" }), sinon ceux de SHORTCUTS
+function userShortcuts() { try { const o = JSON.parse(Services.prefs.getStringPref('kaon.shortcuts', '{}')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+function effectiveShortcuts() {
+  const u = userShortcuts();
+  return SHORTCUTS.map((s) => { const p = u[s.id] && logic().parseCombo(u[s.id]); return p ? { ...s, key: p.key, keycode: p.keycode, mods: p.mods } : s; });
+}
 
+// (re)construit les raccourcis de la fenêtre : appelé au démarrage et à chaque changement de kaon.shortcuts
 function addShortcuts(win) {
   const d = win.document, w = Cu.waiveXrays(win);
-  if (d.getElementById('kaon-keyset')) return;
+  d.getElementById('kaon-keyset')?.remove();
+  for (const old of d.querySelectorAll('key[kaon-off]')) { old.removeAttribute('disabled'); old.removeAttribute('kaon-off'); } // touches Firefox rendues
   const keyset = d.createXULElement('keyset');
   keyset.id = 'kaon-keyset';
-  const oldKeys = [...d.querySelectorAll('key')]; // raccourcis de Firefox, lus une seule fois
-  for (const s of SHORTCUTS) {
+  const oldKeys = [...d.querySelectorAll('key')]; // raccourcis de Firefox
+  for (const s of effectiveShortcuts()) {
     for (const old of oldKeys) {
       const same = s.key ? (old.getAttribute('key') || '').toUpperCase() === s.key.toUpperCase() : old.getAttribute('keycode') === s.keycode;
       // désactivée, pas supprimée : Firefox relit certaines touches (mode lecture…) et planterait sans elles
-      if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods)) old.setAttribute('disabled', 'true');
+      if (same && normMods(old.getAttribute('modifiers')) === normMods(s.mods) && old.getAttribute('disabled') !== 'true') { old.setAttribute('disabled', 'true'); old.setAttribute('kaon-off', 'true'); }
     }
     const el = d.createXULElement('key');
     if (s.key) el.setAttribute('key', s.key); else el.setAttribute('keycode', s.keycode);
@@ -261,6 +272,16 @@ function addShortcuts(win) {
   }
   const main = d.getElementById('mainKeyset');
   if (main) main.after(keyset); else d.documentElement.append(keyset);
+}
+// pendant la saisie d'une combinaison dans les réglages : raccourcis de Kaon coupés, sinon la touche tapée lancerait l'action
+// remis au bout de 15 s quoi qu'il arrive (panneau fermé pendant la saisie)
+let pauseTimer = 0;
+function pauseShortcuts(on) {
+  clearTimeout(pauseTimer);
+  if (on) pauseTimer = setTimeout(() => pauseShortcuts(false), 15000);
+  for (const w of Services.wm.getEnumerator('navigator:browser')) {
+    if (on) w.document.getElementById('kaon-keyset')?.remove(); else addShortcuts(w);
+  }
 }
 // ---------- Tor pour les fenêtres privées ----------
 // Paquet officiel « Tor Expert Bundle » téléchargé depuis dist.torproject.org à la première utilisation, empreinte SHA-256
@@ -1377,7 +1398,8 @@ async function openShield(win) {
   box.append(reload);
   const foot = H('div', 'ksh-foot');
   const settings = H('button', 'ksh-link', 'Paramètres'); settings.onclick = () => { panel.hidePopup(); win.openPreferences('privacy'); };
-  foot.append(H('small', '', `${shield.total.toLocaleString('fr-FR')} bloqué${shield.total > 1 ? 's' : ''} au total`), settings);
+  const boost = H('button', 'ksh-link', 'Personnaliser ce site'); boost.hidden = !web; boost.onclick = () => { panel.hidePopup(); openBoost(win); };
+  foot.append(H('small', '', `${shield.total.toLocaleString('fr-FR')} bloqué${shield.total > 1 ? 's' : ''} au total`), boost, settings);
   box.append(foot);
   panel.replaceChildren(box);
   panel.openPopup(d.getElementById('kaon-shield') || d.getElementById('urlbar-container') || d.getElementById('nav-bar'), 'bottomright topright', 0, 0, false);
@@ -1414,6 +1436,8 @@ function paletteActions(win) {
     ['Mode compact', 'Ctrl+Maj+K', () => ACTIONS['kaon-compact'](win)],
     ['Détacher une zone en mini-fenêtre', '', () => selectZone(win)],
     ['Bouclier', '', () => openShield(win)],
+    ['Personnaliser ce site (CSS)', '', () => openBoost(win)],
+    [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false))],
     ['Incrustation vidéo', 'Alt+P', cmd('View:PictureInPicture')],
     ['Mode lecture', 'F9', cmd('View:ReaderView')],
     ['Rechercher dans la page', 'Ctrl+F', () => win.gLazyFindCommand('onFindCommand')],
@@ -1827,7 +1851,8 @@ function applyAccent(win) {
   set('--k-toolbox-bg', k.tbFlat); set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent'); set('--k-tb-image', k.tbImage);
   root.style.colorScheme = k.dark ? 'dark' : 'light'; // menus, barres de défilement et champs natifs suivent le thème
   // les sites (prefers-color-scheme : YouTube, etc.) suivent le thème Kaon : 0 = sombre, 1 = clair
-  Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', k.dark ? 0 : 1);
+  // kaon.forceDark : sites toujours en sombre, même avec un thème Kaon clair
+  Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', k.dark || Services.prefs.getBoolPref('kaon.forceDark', false) ? 0 : 1);
   if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, k.line);
   root.toggleAttribute('kaon-round', k.radius >= 12); root.toggleAttribute('kaon-bubble', k.radius >= 18);
   root.toggleAttribute('kaon-light', !k.dark);
@@ -1855,6 +1880,147 @@ function scheduleSleep() {
   clearTimeout(sleepTimer); sleepTimer = 0;
   if (!Services.prefs.getBoolPref('kaon.sleep.enabled', true)) return; // réglage coupé : aucun minuteur
   sleepTimer = setTimeout(scheduleSleep, Math.max(60000, sleepTabs() - Date.now()));
+}
+
+// ---------- Archivage des onglets inutilisés ----------
+// kaon.archive.hours (0 = jamais) : toutes les 30 min, les onglets non affichés depuis ce délai sont fermés.
+// Fermés normalement : récupérables par Ctrl+Maj+T et la recherche d'onglets (Ctrl+Maj+A).
+function archiveTabs() {
+  const ms = Services.prefs.getIntPref('kaon.archive.hours', 0) * 3600e3;
+  for (const w of Services.wm.getEnumerator('navigator:browser')) {
+    const g = Cu.waiveXrays(w).gBrowser;
+    if (!g) continue;
+    const cands = g.tabs.filter((t) => !t.closing).map((t) => ({
+      tab: t, pinned: t.pinned, selected: t.selected, soundPlaying: t.soundPlaying, lastAccessed: t.lastAccessed, busy: t.hasAttribute('busy'),
+      // incrustation, écran partagé, Bibliothèque, ou page qui retiendrait sa fermeture (beforeunload : brouillon, formulaire)
+      keep: t.pictureinpicture || t.splitview || t.linkedBrowser.currentURI.spec === LIBRARY || t.linkedBrowser.hasBeforeUnload,
+    }));
+    for (const c of logic().tabsToArchive(cands, Date.now(), ms)) {
+      // formulaire modifié : la restauration de session garde son contenu (formdata) ; on n'y touche pas
+      try { if (JSON.parse(SessionStore.getTabState(c.tab)).formdata) continue; } catch {}
+      try { g.removeTab(c.tab, { animate: false }); } catch (e) { Cu.reportError(e); }
+    }
+  }
+}
+let archiveTimer = 0;
+function scheduleArchive() {
+  clearTimeout(archiveTimer); archiveTimer = 0;
+  if (Services.prefs.getIntPref('kaon.archive.hours', 0) <= 0) return; // « jamais » : aucun minuteur
+  archiveTimer = setTimeout(() => { try { archiveTabs(); } catch (e) { Cu.reportError(e); } scheduleArchive(); }, 30 * 60000);
+}
+
+// ---------- Notes d'onglet : fonction native de Firefox (browser.tabs.notes.enabled, prefs/kaon.js) ----------
+// Firefox fournit « Ajouter une note » / « Modifier la note », l'éditeur, l'icône sur l'onglet et l'aperçu au survol ;
+// notes rangées par adresse dans tabnotes.sqlite. Kaon ajoute seulement « Supprimer la note » au menu de l'onglet.
+function tabNoteMenu(win) {
+  const d = win.document, ctx = d.getElementById('tabContextMenu');
+  if (!ctx || d.getElementById('kaon-del-note') || !Services.prefs.getBoolPref('browser.tabs.notes.enabled', false)) return;
+  const { TabNotes } = ChromeUtils.importESModule('moz-src:///browser/components/tabnotes/TabNotes.sys.mjs');
+  const m = d.createXULElement('menuitem'); m.id = 'kaon-del-note'; m.setAttribute('label', 'Supprimer la note'); m.hidden = true;
+  const at = d.getElementById('context_editNote'); if (at) at.after(m); else ctx.append(m);
+  ctx.addEventListener('popupshowing', (e) => {
+    if (e.target !== ctx) return;
+    const tab = win.TabContextMenu.contextTab;
+    m.hidden = true;
+    if (TabNotes.isEligible(tab)) TabNotes.has(tab).then((has) => { m.hidden = !has; }).catch(() => {});
+  });
+  m.addEventListener('command', () => TabNotes.delete(win.TabContextMenu.contextTab).catch((e) => Cu.reportError(e)));
+}
+
+// ---------- Aperçu de lien (comme Glance de Zen) : Maj+clic ouvre le lien dans un panneau au-dessus de la page ----------
+// <browser> distant dans le chrome, comme le panneau latéral des extensions (webext-panels.js) : il hérite du mode privé
+// de la fenêtre (nsFrameLoader::CreateBrowsingContext). Le lien est chargé avec le principal de la page cliquée.
+function glanceLinks(win) {
+  const orig = win.openLinkIn;
+  if (typeof orig !== 'function' || win.__kaonGlance) return;
+  win.__kaonGlance = true;
+  // ClickHandlerParent : Maj+clic sur un lien d'une page donne where = "window" avec openerBrowser (le menu contextuel n'en donne pas)
+  win.openLinkIn = function (url, where, params) {
+    if (where === 'window' && params?.openerBrowser && /^https?:/i.test(url) && Services.prefs.getBoolPref('kaon.glance.enabled', true)) {
+      try { return openGlance(win, url, params); } catch (e) { Cu.reportError(e); }
+    }
+    return orig.apply(this, arguments);
+  };
+}
+function openGlance(win, url, params) {
+  const d = win.document;
+  d.getElementById('kaon-glance')?.__close();
+  const H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const back = H('div'); back.id = 'kaon-glance';
+  const box = H('div', 'kgl-box'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Aperçu du lien');
+  const bar = H('div', 'kgl-bar'), title = H('span', 'kgl-title', url);
+  const openTab = H('button', 'kgl-btn', 'Ouvrir dans un onglet'), close = H('button', 'kgl-btn', 'Fermer');
+  close.title = 'Fermer (Échap)';
+  bar.append(title, openTab, close);
+  const b = d.createXULElement('browser');
+  b.className = 'kgl-browser';
+  for (const [k, v] of [['type', 'content'], ['remote', 'true'], ['maychangeremoteness', 'true'], ['flex', '1'], ['context', 'contentAreaContextMenu'], ['tooltip', 'aHTMLTooltip'], ['autocompletepopup', 'PopupAutoComplete'],
+    ['remoteType', ChromeUtils.predictRemoteTypeForURI(url, { window: win })]]) b.setAttribute(k, v);
+  box.append(bar, b); back.append(box);
+  d.documentElement.append(back);
+  const done = () => { win.removeEventListener('keydown', onKey, true); back.remove(); win.gBrowser.selectedBrowser.focus(); };
+  back.__close = done;
+  // Échap : vu par la fenêtre avant la page (événements clavier du chrome d'abord)
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+  win.addEventListener('keydown', onKey, true);
+  close.onclick = done;
+  back.onmousedown = (e) => { if (e.target === back) done(); };
+  openTab.onclick = () => {
+    const u = b.currentURI?.spec;
+    // l'onglet recharge la page (l'état du panneau, comme un formulaire en cours, n'est pas transféré)
+    if (/^https?:/i.test(u || '')) win.gBrowser.selectedTab = win.gBrowser.addTab(u, { triggeringPrincipal: b.contentPrincipal || params.triggeringPrincipal, relatedToCurrent: true });
+    done();
+  };
+  b.addEventListener('pagetitlechanged', () => { title.textContent = b.contentTitle || b.currentURI?.spec || url; });
+  b.loadURI(Services.io.newURI(url), { triggeringPrincipal: params.triggeringPrincipal || Services.scriptSecurityManager.createNullPrincipal({}), referrerInfo: params.referrerInfo, policyContainer: params.policyContainer, hasValidUserGestureActivation: true });
+  win.gBrowser.tabContainer.addEventListener('TabSelect', done, { once: true }); // autre onglet : l'aperçu se ferme
+  b.focus();
+}
+
+// ---------- Personnalisation par site (comme les Boosts d'Arc) ----------
+// kaon.boosts : { "domaine": { css, on } }. Une seule feuille utilisateur (@-moz-document domain(...)), refaite à chaque changement.
+let boostURI = null;
+function boostsList() { try { const o = JSON.parse(Services.prefs.getStringPref('kaon.boosts', '{}')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+function applyBoosts() {
+  const sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
+  if (boostURI && sss.sheetRegistered(boostURI, sss.USER_SHEET)) sss.unregisterSheet(boostURI, sss.USER_SHEET);
+  boostURI = null;
+  const css = logic().boostSheet(boostsList());
+  if (!css) return;
+  boostURI = Services.io.newURI('data:text/css;charset=utf-8,' + encodeURIComponent(css));
+  sss.loadAndRegisterSheet(boostURI, sss.USER_SHEET);
+}
+const siteDomain = (b) => { try { return /^https?$/.test(b.currentURI.scheme) ? b.currentURI.host.replace(/^www\./, '') : ''; } catch { return ''; } };
+function openBoost(win) {
+  const d = win.document, dom = siteDomain(win.gBrowser.selectedBrowser);
+  if (!dom || d.getElementById('kaon-boost')) return;
+  const H = (tag, cls, txt) => { const x = d.createElementNS(XHTML, tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const cur = boostsList()[dom] || { css: '', on: true };
+  const back = H('div'); back.id = 'kaon-boost';
+  const box = H('div', 'kbo-box'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', 'kaon-boost-t');
+  const h = H('b', 'kbo-title', 'Personnaliser ' + dom); h.id = 'kaon-boost-t';
+  const help = H('small', 'kbo-msg', 'CSS appliqué à toutes les pages de ce site. Exemple : body { font-size: 18px }');
+  const ta = H('textarea', 'kbo-css'); ta.value = cur.css; ta.spellcheck = false; ta.setAttribute('aria-label', 'CSS pour ' + dom);
+  const row = H('div', 'kbo-row');
+  const save = H('button', 'kgl-btn kbo-main', 'Enregistrer'), toggle = H('button', 'kgl-btn', cur.on === false ? 'Activer' : 'Désactiver'), del = H('button', 'kgl-btn', 'Supprimer'), close = H('button', 'kgl-btn', 'Fermer');
+  toggle.hidden = del.hidden = !boostsList()[dom];
+  row.append(save, toggle, del, close);
+  box.append(h, help, ta, row); back.append(box);
+  d.documentElement.append(back);
+  const done = () => { back.remove(); win.gBrowser.selectedBrowser.focus(); };
+  const write = (fn) => { const l = boostsList(); fn(l); Services.prefs.setStringPref('kaon.boosts', JSON.stringify(l)); };
+  save.onclick = () => {
+    const css = ta.value.trim();
+    if (css && !logic().okCss(css)) { help.textContent = 'CSS refusé : accolades non équilibrées, commentaire non fermé, barre oblique inverse ou règle @import / @namespace.'; return; }
+    write((l) => { if (css) l[dom] = { css, on: true }; else delete l[dom]; });
+    done();
+  };
+  toggle.onclick = () => { write((l) => { if (l[dom]) l[dom].on = l[dom].on === false; }); done(); };
+  del.onclick = () => { write((l) => { delete l[dom]; }); done(); };
+  close.onclick = done;
+  back.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } };
+  back.onmousedown = (e) => { if (e.target === back) done(); };
+  ta.focus();
 }
 
 // ---------- Flèches à gauche des boutons de la fenêtre : barre d'outils en haut/en bas, barre latérale à gauche/à droite ----------
@@ -2112,7 +2278,7 @@ function setupWindow(win, css) {
     // fenêtre privée ouverte depuis une fenêtre Tor (lien, fenêtre surgissante…) : en Tor aussi, sinon elle révélerait votre adresse
     // toutes les fenêtres privées sont déjà en Tor : on marque la nouvelle sans tout effacer ni recharger les autres
     if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) { win.__kaonTor = true; try { torFP(win); paintTor(win); } catch (err) { Cu.reportError(err); } }
-    for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu]) {
+    for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu, tabNoteMenu, glanceLinks]) {
       try { step(win); } catch (err) { Cu.reportError(err); }
     }
   });
@@ -2274,6 +2440,12 @@ this.kaon = class extends ExtensionAPI {
     for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
     scheduleSleep();
     Services.prefs.addObserver('kaon.sleep.', scheduleSleep);
+    scheduleArchive();
+    Services.prefs.addObserver('kaon.archive.hours', scheduleArchive);
+    Services.prefs.addObserver('kaon.forceDark', repaint);
+    Services.prefs.addObserver('kaon.shortcuts', () => { for (const w of Services.wm.getEnumerator('navigator:browser')) addShortcuts(w); });
+    try { applyBoosts(); } catch (e) { Cu.reportError(e); }
+    Services.prefs.addObserver('kaon.boosts', () => { try { applyBoosts(); } catch (e) { Cu.reportError(e); } });
     // aperçus et analyses de la navigation privée : effacés avec elle ; tout vidé si la mémoire manque
     Services.obs.addObserver(() => { for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k); media.jobs = media.jobs.filter((j) => !j.priv || ['queued', 'preparing', 'running'].includes(j.state)); }, 'last-pb-context-exited');
     Services.obs.addObserver(() => { analyses.clear(); thumbs.clear(); }, 'memory-pressure');
@@ -2601,6 +2773,11 @@ this.kaon = class extends ExtensionAPI {
           const a = await AddonManager.getAddonByID(id);
           if (a) await (on ? a.enable() : a.disable());
         },
+        // raccourcis de Kaon pour les réglages : nom, combinaison par défaut et actuelle
+        async getShortcuts() {
+          const cur = effectiveShortcuts(), L = logic();
+          return SHORTCUTS.map((s, i) => ({ id: s.id, label: s.label, def: L.comboOf(s), cur: L.comboOf(cur[i]) }));
+        },
         async run(command) {
           const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
           if (!win) return;
@@ -2619,6 +2796,8 @@ this.kaon = class extends ExtensionAPI {
             case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) { clearPrivateData(); for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload(); } break;
             case 'reset': { const { ResetProfile } = ChromeUtils.importESModule('resource://gre/modules/ResetProfile.sys.mjs'); ResetProfile.openConfirmationDialog(win); break; }
             case 'resetAll': await resetAll(); break;
+            case 'keysPause': pauseShortcuts(true); break;
+            case 'keysResume': pauseShortcuts(false); break;
           }
         },
       },

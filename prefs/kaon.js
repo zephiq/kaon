@@ -154,3 +154,10 @@ pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
 // Les sites reconnaissent Kaon comme un navigateur Gecko complet (« Firefox/153.0 Kaon/153.8.0 ») :
 // sans ce mot, YouTube et d'autres servent une version réduite (thème sombre ignoré, fonctions en moins)
 pref("general.useragent.compatMode.firefox", true);
+// Notes d'onglet natives de Firefox (clic droit sur un onglet > Ajouter une note), rangées par adresse
+pref("browser.tabs.notes.enabled", true);
+pref("kaon.shortcuts", "{}");      // raccourcis modifiés dans les Réglages : { "id": "accel,shift+S" }
+pref("kaon.archive.hours", 0);     // fermer les onglets inutilisés après 12, 24 ou 168 h ; 0 = jamais
+pref("kaon.forceDark", false);     // sites en sombre (prefers-color-scheme) même avec un thème Kaon clair
+pref("kaon.glance.enabled", true); // Maj+clic sur un lien : aperçu dans un panneau
+pref("kaon.boosts", "{}");         // CSS par site : { "domaine": { "css": "…", "on": true } }
