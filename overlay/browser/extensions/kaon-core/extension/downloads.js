@@ -9,7 +9,7 @@ const SVG = {
   stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
   retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
 };
-const btn = (kind, title, action, id, prim) => { const b = el('button', { className: 'ib' + (prim ? ' prim' : ''), title }); b.innerHTML = SVG[kind]; b.onclick = () => K.mediaAction(id, action).then(render); return b; };
+const btn = (kind, title, action, id, prim) => { const b = el('button', { className: 'ib' + (prim ? ' prim' : ''), title }); b.innerHTML = SVG[kind]; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; K.mediaAction(id, action).then(render); }; return b; };
 
 async function render() {
   const jobs = await K.mediaJobs();

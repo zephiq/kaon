@@ -275,3 +275,6 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 :root:not([kaon-vt]) .kaon-arr-side { display: none; } /* barre latérale seulement en onglets verticaux */
 /* passage animé : l'ancienne disposition glisse en fondu vers la nouvelle */
 ::view-transition-group(root) { animation-duration: .35s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+
+/* plein écran (vidéo, F11) : la bande du mode compact disparaît aussi */
+:root[inFullscreen] #kaon-compactbar { display: none !important; }
