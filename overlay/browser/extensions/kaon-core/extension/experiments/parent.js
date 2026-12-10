@@ -228,10 +228,10 @@ function openZone(win, browser, r) {
 const SHORTCUTS = [
   { key: 'S', mods: 'accel,shift', run: (w) => ACTIONS['kaon-split'](w) },         // écran partagé (Firefox : capture d'écran)
   { key: 'K', mods: 'accel,shift', run: (w) => ACTIONS['kaon-compact'](w) },       // mode compact (Firefox : console web)
-  { key: 'P', mods: 'accel,shift', run: (w) => ACTIONS['kaon-ontop'](w) },         // toujours au premier plan (Firefox : fenêtre privée)
+  { key: 'P', mods: 'accel,shift', soft: true, run: (w) => ACTIONS['kaon-ontop'](w) },         // toujours au premier plan (Firefox : fenêtre privée)
   { key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) }, // fenêtre privée (Firefox : rouvrir une fenêtre)
   { key: ',', mods: 'accel', run: (w) => w.openPreferences() },                    // paramètres
-  { key: 'K', mods: 'accel', run: (w) => openPalette(w) },                         // palette (Firefox : recherche web)
+  { key: 'K', mods: 'accel', soft: true, run: (w) => openPalette(w) },                         // palette (Firefox : recherche web)
   { key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') },           // recherche d'onglets (Firefox : extensions, aussi dans les réglages rapides)
   { key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() }, // incrustation vidéo
   { keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },  // mode lecture
@@ -253,7 +253,8 @@ function addShortcuts(win) {
     const el = d.createXULElement('key');
     if (s.key) el.setAttribute('key', s.key); else el.setAttribute('keycode', s.keycode);
     if (s.mods) el.setAttribute('modifiers', s.mods);
-    el.setAttribute('reserved', 'true'); // prioritaire même quand une page a le focus
+    // prioritaire sur la page, sauf les touches que les applications web utilisent (Ctrl+K : Slack, GitHub, Discord ; Ctrl+Maj+P : VS Code)
+    if (!s.soft) el.setAttribute('reserved', 'true');
     el.addEventListener('command', () => { try { s.run(w); } catch (err) { Cu.reportError(err); } });
     keyset.append(el);
   }
@@ -491,7 +492,7 @@ async function autoUpdateCheck() {
   const win = Cu.waiveXrays(w); // gNotificationBox n'est pas visible à travers l'enveloppe de sécurité
   const bar = (id, label, buttons = [], priority = win.gNotificationBox.PRIORITY_INFO_MEDIUM) => win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
   const u = await checkUpdate().catch(() => null);
-  if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => { installUpdate().catch((e) => Cu.reportError(e)); } }]);
+  if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la version ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => { installUpdate().catch((e) => Cu.reportError(e)); } }]);
   // correctifs de sécurité du moteur : Kaon ne les reçoit pas tout seul, il faut une nouvelle version compilée.
   // Seul le numéro de la dernière version ESR publiée par Mozilla est lu (rien n'est envoyé, aucun cookie).
   try {
@@ -964,6 +965,7 @@ async function captureStop(browser) {
     lowPriority(proc);
     let log = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
     if ((await proc.wait()).exitCode !== 0) throw new Error(log.trim().split(/\r?\n/).pop().slice(0, 200) || 'assemblage impossible');
+    if (job.state === 'cancelled') { await IOUtils.remove(out, { ignoreAbsent: true }); return; }
     Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
     addToDownloadsList(job);
   } catch (e) {
@@ -1116,7 +1118,7 @@ function analyzeUrl(win, url, referer) {
     if (win.__kaonTor && tor.state !== 'ready') throw new Error('Tor n\'est pas connecté'); // jamais d'analyse hors de Tor (erreur : pas gardée en cache)
     const cookies = cookiesAllowed(url, referer) ? await cookieFile(url, PrivateBrowsingUtils.isWindowPrivate(win)) : null;
     try {
-      const args = [...YTDLP_SAFE, ...(PrivateBrowsingUtils.isWindowPrivate(win) ? ['--no-cache-dir'] : []), '-J', '--no-playlist', '--no-warnings', ...(cookies ? ['--cookies', cookies] : []), ...(referer ? ['--referer', referer] : []), '--', url]; // lecteur intégré : il vérifie la page d'origine
+      const args = [...YTDLP_SAFE, ...(PrivateBrowsingUtils.isWindowPrivate(win) ? ['--no-cache-dir'] : []), '-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', ...(cookies ? ['--cookies', cookies] : []), ...(referer ? ['--referer', referer] : []), '--', url]; // lecteur intégré : il vérifie la page d'origine
       if (win.__kaonTor) args.unshift('--proxy', `socks5h://127.0.0.1:${tor.socks}`);
       const proc = await Subprocess.call({ command: YTDLP(), arguments: args, workdir: mediaDir(), stderr: 'stdout', environment: { PYTHONUTF8: '1' }, environmentAppend: true });
       let out = ''; for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
@@ -1233,7 +1235,7 @@ function paintShield(win) {
 
 const SHIELD_OPTS = [
   ['ublock', 'Pubs et traqueurs', 'Bloque les publicités et le pistage sur tous les sites (uBlock Origin).'],
-  ['dom.disable_open_during_load', 'Popups et redirections', 'Fenêtres et changements de page non demandés.'],
+  ['dom.disable_open_during_load', 'Fenêtres surgissantes et redirections', 'Fenêtres et changements de page non demandés.'],
   ['cookiebanners.service.mode', 'Refuser les bandeaux cookies', 'Répond « Tout refuser » à votre place.', 1, 0],
   ['privacy.fingerprintingProtection', 'Anti-empreinte', 'Brouille les informations qui permettent de vous reconnaître.'],
   ['dom.security.https_only_mode', 'HTTPS obligatoire', 'Connexion sécurisée automatique.'],
@@ -1584,6 +1586,7 @@ function switchSpace(win, id) { win.__kaonSpace = id; Services.prefs.setIntPref(
 function addSpace(win) {
   const l = spacesList(), id = Math.max(0, ...l.map((s) => s.id)) + 1;
   l.push({ id, name: 'Espace ' + id }); saveSpaces(l); switchSpace(win, id);
+  for (const w of allBrowserWindows()) if (w !== win) paintSpaces(w);
 }
 function renameSpace(win, id) {
   const l = spacesList(), s = l.find((x) => x.id === id), v = { value: s.name };
@@ -1682,7 +1685,10 @@ function setupSpaces(win, tries = 0) {
   // nouvel onglet : dans l'espace actif ; onglets restaurés : on réapplique l'espace
   win.gBrowser.tabContainer.addEventListener('TabOpen', (e) => { if (!tabSpace(e.target, 0)) { setTabSpace(e.target, curSpace(win)); e.target.__kaonSpace = curSpace(win); } });
   win.addEventListener('SSWindowRestored', () => applySpace(win));
-  win.gBrowser.tabContainer.addEventListener('SSTabRestored', () => win.setTimeout(() => applySpace(win), 0));
+  let apT = 0; // restauration de nombreux onglets : un seul passage regroupé
+  win.gBrowser.tabContainer.addEventListener('SSTabRestored', () => { win.clearTimeout(apT); apT = win.setTimeout(() => applySpace(win), 150); });
+  // onglets d'une fenêtre neuve (popup, onglet détaché) : dans l'espace actif, sinon ils seraient cachés derrière un onglet vide
+  for (const t of win.gBrowser.tabs) if (!tabSpace(t, 0)) { setTabSpace(t, curSpace(win)); t.__kaonSpace = curSpace(win); }
   applySpace(win);
   paintSpaces(win);
 }
@@ -2014,7 +2020,8 @@ function setupWindow(win, css) {
   // chaque étape isolée : une erreur dans l'une n'empêche pas les autres
   (win.delayedStartupPromise || Promise.resolve()).then(() => {
     // fenêtre privée ouverte depuis une fenêtre Tor (lien, fenêtre surgissante…) : en Tor aussi, sinon elle révélerait votre adresse
-    if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) { try { setTor(win, true); } catch (err) { Cu.reportError(err); } }
+    // toutes les fenêtres privées sont déjà en Tor : on marque la nouvelle sans tout effacer ni recharger les autres
+    if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) { win.__kaonTor = true; try { torFP(win); paintTor(win); } catch (err) { Cu.reportError(err); } }
     for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu]) {
       try { step(win); } catch (err) { Cu.reportError(err); }
     }
@@ -2178,7 +2185,7 @@ this.kaon = class extends ExtensionAPI {
     scheduleSleep();
     Services.prefs.addObserver('kaon.sleep.', scheduleSleep);
     // aperçus et analyses de la navigation privée : effacés avec elle ; tout vidé si la mémoire manque
-    Services.obs.addObserver(() => { for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k); }, 'last-pb-context-exited');
+    Services.obs.addObserver(() => { for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k); media.jobs = media.jobs.filter((j) => !j.priv || ['queued', 'preparing', 'running'].includes(j.state)); }, 'last-pb-context-exited');
     Services.obs.addObserver(() => { analyses.clear(); thumbs.clear(); }, 'memory-pressure');
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
     setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
@@ -2196,7 +2203,7 @@ this.kaon = class extends ExtensionAPI {
       for (const w of torWindows()) torFP(w);
       if (name === 'kaon.tor.nowebrtc') torGlobals(torWindows().length > 0);
     });
-    Services.obs.addObserver(() => { torStop(); torGlobals(false); for (const j of media.jobs) killTree(j.proc); Services.prefs.setIntPref('kaon.shield.total', shield.total); }, 'quit-application');
+    Services.obs.addObserver(() => { torStop(); torGlobals(false); for (const j of media.jobs) try { j.proc?.kill(0); } catch {} Services.prefs.setIntPref('kaon.shield.total', shield.total); }, 'quit-application');
     const onWin = (win) => { setupWindow(win, css); placeLater(win); };
     // fenêtres déjà prêtes seulement : une fenêtre encore en chargement sera préparée par le signal ci-dessous
     // (préparée trop tôt, il lui manquait des éléments, comme les flèches, et elle n'était jamais complétée)
@@ -2298,12 +2305,12 @@ this.kaon = class extends ExtensionAPI {
           return s ? streamThumb(s, PrivateBrowsingUtils.isWindowPrivate(win)) : { img: '', duration: 0 };
         },        async mediaAction(id, action) {
           if (action === 'folder') return (await Downloads.getPreferredDownloadsDirectory()) && new FileUtils.File(await Downloads.getPreferredDownloadsDirectory()).launch();
-          if (action === 'clear') { media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
+          if (action === 'clear') { for (const x of media.jobs) if (x.state === 'error') removeParts(x); media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)); return; }
           const j = media.jobs.find((x) => x.id === id);
           if (!j) return;
           if (action === 'cancel' && !['queued', 'preparing', 'running'].includes(j.state)) return; // jamais sur un téléchargement terminé
           if (action === 'cancel') { j.state = 'cancelled'; if (j.proc) await killTree(j.proc); else removeParts(j); mediaPump(); }
-          if (action === 'retry' && j.state === 'error') { j.state = 'queued'; j.error = ''; mediaPump(); } // reprend le fichier partiel
+          if (action === 'retry' && j.state === 'error' && j.url) { j.state = 'queued'; j.error = ''; mediaPump(); } // reprend le fichier partiel
           // seulement un fichier vidéo ou audio (jamais un programme), sinon on montre le dossier
           if (action === 'open' && j.file) { const f = new FileUtils.File(j.file); if (/\.(mp4|mkv|webm|mp3|m4a|mov|opus|aac|flac|ogg|wav)$/i.test(j.file)) f.launch(); else f.reveal(); }
           if (action === 'reveal' && j.file) new FileUtils.File(j.file).reveal();

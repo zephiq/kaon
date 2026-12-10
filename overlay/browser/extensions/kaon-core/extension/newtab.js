@@ -6,7 +6,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
 
 const APP_DEFAULTS = [
-  ['Proton Mail', 'https://mail.proton.me/'], ['Calendar', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
+  ['Proton Mail', 'https://mail.proton.me/'], ['Agenda', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
   ['Docs', 'https://docs.proton.me/'], ['Pass', 'https://pass.proton.me/'], ['Lumo', 'https://lumo.proton.me/'],
   ['SimpleLogin', 'https://app.simplelogin.io/'], ['Notes', 'https://app.standardnotes.com/'], ['DuckDuckGo', 'https://duckduckgo.com/'],
 ];
@@ -14,7 +14,7 @@ const APP_DEFAULTS = [
 const SUITES = {
   'Infomaniak': [['Mail', 'https://mail.infomaniak.com/'], ['kDrive', 'https://kdrive.infomaniak.com/'], ['Agenda', 'https://calendar.infomaniak.com/'],
     ['Contacts', 'https://contacts.infomaniak.com/'], ['kChat', 'https://kchat.infomaniak.com/'], ['kMeet', 'https://kmeet.infomaniak.com/'], ['SwissTransfer', 'https://www.swisstransfer.com/']],
-  'Proton': [['Proton Mail', 'https://mail.proton.me/'], ['Calendar', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
+  'Proton': [['Proton Mail', 'https://mail.proton.me/'], ['Agenda', 'https://calendar.proton.me/'], ['Drive', 'https://drive.proton.me/'],
     ['Docs', 'https://docs.proton.me/'], ['Pass', 'https://pass.proton.me/'], ['Lumo', 'https://lumo.proton.me/'], ['Wallet', 'https://wallet.proton.me/']],
   'Libres et chiffrés': [['CryptPad', 'https://cryptpad.fr/'], ['Element', 'https://app.element.io/'], ['Jitsi Meet', 'https://meet.jit.si/'],
     ['Ente Photos', 'https://web.ente.io/'], ['OpenStreetMap', 'https://www.openstreetmap.org/'], ['SimpleLogin', 'https://app.simplelogin.io/'], ['Notes', 'https://app.standardnotes.com/']],
@@ -193,7 +193,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim
     document.body.classList.toggle('tor', t.on);
     $('private').textContent = t.on
       ? 'Navigation privée avec Tor : votre trafic passe par le réseau Tor et les sites ne voient pas votre adresse IP. Pour un anonymat maximal, utilisez le Tor Browser.'
-      : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, en haut à droite, fait passer cette fenêtre par le réseau Tor.';
+      : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, dans la barre d\'onglets, fait passer cette fenêtre par le réseau Tor.';
   }
   { const st = await browser.kaon.takeImported().catch(() => null); if (st) await browser.storage.local.set(st); } // réglages importés en attente
   const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);

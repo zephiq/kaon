@@ -6,7 +6,7 @@
   --sh-pop: 0 14px 40px rgb(0 0 0 / .5); --sh-modal: 0 20px 60px rgb(0 0 0 / .5); --ease: cubic-bezier(.2,.8,.2,1); --t-fast: .12s; --t-med: .2s; }
 /* teintes dérivées de l'accent, recalculées aussi sur body (accent Tor) */
 :root, body { --accent2: color-mix(in srgb, var(--accent) 60%, white); --accent-bg: color-mix(in srgb, var(--accent) 78%, black); }
-body.private { --bg: #120c1c; --s1: #1a1226; --s2: #231833; --s3: #2f2142; --s4: #3a2a52; --line: #3a2a52; --line-soft: #2a1d3b; }
+body.private { --text: #ececf3; --muted: #9a9ab0; color-scheme: dark; --bg: #120c1c; --s1: #1a1226; --s2: #231833; --s3: #2f2142; --s4: #3a2a52; --line: #3a2a52; --line-soft: #2a1d3b; }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; color: var(--text); font: var(--fs-md) "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 body { background: radial-gradient(1000px 500px at 50% -10%, rgb(var(--accent-rgb) / .18), transparent 60%), var(--bg); min-height: 100vh; }

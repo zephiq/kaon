@@ -28,7 +28,7 @@ h4 { margin: 12px 4px 6px; font-size: var(--fs-xs); font-weight: 600; text-trans
 .job button.prim { background: var(--accent-bg); color: var(--accent-ink); }
 .bar { height: 4px; border-radius: 2px; background: var(--s3); margin-top: 6px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
-.err { color: var(--red) !important; } .ok { color: #4ade80 !important; }
+.err { color: var(--red) !important; } .ok { color: var(--ok, #4ade80) !important; }
 .rec { width: calc(100% - 4px); margin: 0 2px; height: 32px; border: 0; border-radius: var(--r-md); background: var(--s2); color: var(--text); cursor: pointer; font: inherit; }
 .rec:hover { background: var(--s3); }
 .rec.on { background: rgba(248,113,113,.18); color: var(--red); }

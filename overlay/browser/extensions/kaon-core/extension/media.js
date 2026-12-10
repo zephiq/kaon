@@ -89,7 +89,7 @@ async function renderJobs() {
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
     const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final (priorité basse)…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
-    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => K.mediaAction(j.id, action).then(renderJobs); return b; };
+    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; K.mediaAction(j.id, action).then(renderJobs); }; return b; };
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';
     const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
     const STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
@@ -114,7 +114,8 @@ async function renderJobs() {
   info = await K.mediaInfo(tabId);
   $('status').textContent = info.status;
   renderPage(); renderStreams(); renderJobs();
-  const analyse = () => K.mediaThumb(tabId).then((a) => { analysis = a; renderPage(); renderStreams(); }, () => { analysis = { error: 1 }; renderPage(); });
+  let seq = 0; // défilement rapide : seule la réponse de la dernière vidéo compte
+  const analyse = () => { const n = ++seq; return K.mediaThumb(tabId).then((a) => { if (n !== seq) return; analysis = a; renderPage(); renderStreams(); }, () => { if (n === seq) { analysis = { error: 1 }; renderPage(); } }); };
   analyse();
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
   // rappel seulement après la réponse précédente : jamais d'appels qui s'empilent sur une page lourde (YouTube)
