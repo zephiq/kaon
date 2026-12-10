@@ -161,7 +161,7 @@ const TB_ICONS = {
     b.disabled = true; msg.textContent = 'Recherche…';
     try {
       const u = await K.checkUpdate();
-      msg.textContent = u.state === 'available' ? `Kaon ${u.version} est disponible` : u.state === 'nourl' ? `Version ${u.version} · aucune source de mises à jour configurée` : u.state === 'portable' ? `Version ${u.version} · version portable : remplacez le dossier pour la mettre à jour` : `Version ${u.version} · Kaon est à jour`;
+      msg.textContent = u.state === 'available' ? `Mise à jour disponible : version ${u.version}` : u.state === 'nourl' ? `Version ${u.version} · aucune source de mises à jour configurée` : u.state === 'portable' ? `Version ${u.version} · version portable : remplacez le dossier pour la mettre à jour` : `Version ${u.version} · Kaon est à jour`;
       if (u.state === 'available') { b.textContent = 'Installer'; b.dataset.install = '1'; }
     } catch (e) { msg.textContent = e.message; }
     b.disabled = false;
@@ -172,7 +172,7 @@ document.getElementById('impBtn').onclick = async (ev) => {
   b.disabled = true; msg.textContent = 'Import en cours…';
   try {
     const r = await K.importOld();
-    if (!r.found) msg.textContent = 'Ancien Kaon introuvable sur ce PC.';
+    if (!r.found) msg.textContent = 'Ancien Kaon introuvable sur cet ordinateur.';
     else {
       const s = await browser.storage.local.get(['ntpPins', 'apps']);
       const merge = (old, add) => { const a = Array.isArray(old) ? old : []; for (const p of add) if (!a.some((x) => x.url === p.url)) a.push(p); return a; };
@@ -187,7 +187,7 @@ document.getElementById('impBtn').onclick = async (ev) => {
 // Navigateur par défaut
 (async () => {
   const b = document.getElementById('defBtn'), msg = document.getElementById('defMsg');
-  if (await K.isDefaultBrowser()) { msg.textContent = 'Kaon est votre navigateur par défaut'; b.hidden = true; }
+  if (await K.isDefaultBrowser()) { msg.textContent = 'Kaon est déjà votre navigateur par défaut.'; b.hidden = true; }
   b.onclick = async () => { b.disabled = true; try { await K.run('default'); msg.textContent = 'Demande envoyée : confirmez dans les Paramètres de Windows si besoin.'; } catch (e) { msg.textContent = e.message; } b.disabled = false; };
 })();
 // Export / import des réglages. Le panneau peut se fermer pendant le choix du fichier : les données de la page

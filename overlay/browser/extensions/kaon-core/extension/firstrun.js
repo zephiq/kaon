@@ -18,7 +18,7 @@ document.getElementById('impBtn').onclick = async (ev) => {
   b.disabled = true; msg.textContent = 'Import en cours…';
   try {
     const r = await K.importOld();
-    if (!r.found) msg.textContent = 'Ancien Kaon introuvable sur ce PC.';
+    if (!r.found) msg.textContent = 'Ancien Kaon introuvable sur cet ordinateur.';
     else {
       const s = await browser.storage.local.get(['ntpPins', 'apps']);
       const merge = (old, add) => { const a = Array.isArray(old) ? old : []; for (const p of add) if (!a.some((x) => x.url === p.url)) a.push(p); return a; };

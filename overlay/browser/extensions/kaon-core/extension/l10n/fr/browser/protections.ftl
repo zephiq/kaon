@@ -37,7 +37,7 @@ protections-close-button2 =
     .title = Fermer
 mobile-app-title = Bloquez les traqueurs publicitaires sur plusieurs appareils
 mobile-app-card-content = Utilisez le navigateur mobile avec une protection intégrée contre le pistage publicitaire.
-mobile-app-links = Navigateur { -brand-product-name } pour <a data-l10n-name="android-mobile-inline-link">Android</a> et <a data-l10n-name="ios-mobile-inline-link">iOS</a>
+mobile-app-links = Navigateur mobile pour <a data-l10n-name="android-mobile-inline-link">Android</a> et <a data-l10n-name="ios-mobile-inline-link">iOS</a>
 lockwise-title = N’oubliez plus jamais vos mots de passe
 passwords-title-logged-in = Gérer vos mots de passe
 passwords-header-content = { -brand-product-name } conserve de manière sécurisée vos mots de passe dans votre navigateur.
@@ -183,14 +183,14 @@ privacy-metrics-loading = Chargement des statistiques de protection…
 privacy-metrics-error = Impossible de charger les statistiques de protection.
 privacy-metrics-private-window = { -brand-short-name } continue de bloquer les traqueurs dans les fenêtres de navigation privée, mais ne conserve aucune trace de ce qui a été bloqué.
 protections-vpn-title = Protégez votre vie privée au-delà du navigateur
-protections-vpn-header-content = Sécurisez tout votre appareil avec { -mozilla-vpn-brand-name }. En un seul geste, tout votre trafic est chiffré et votre position reste cachée.
-protections-get-vpn-link = Obtenir { -mozilla-vpn-brand-name }
+protections-vpn-header-content = Un { -mozilla-vpn-brand-name } chiffre tout le trafic de votre appareil et masque votre position.
+protections-get-vpn-link = En savoir plus sur le { -mozilla-vpn-brand-name }
 protections-vpn-title-subscribed = VPN : abonné·e
 protections-vpn-header-content-subscribed =
     { $count ->
-        [1] L’utilisation de { -mozilla-vpn-brand-name } permet de chiffrer tout votre trafic et de masquer votre localisation sur un seul appareil. Tirez le meilleur parti de votre abonnement ; installez-le depuis le <a data-l10n-name="playstore-link">Google Play Store</a> ou l’<a data-l10n-name="appstore-link">App Store d’Apple</a>.
-       *[other] L’utilisation de { -mozilla-vpn-brand-name } permet de chiffrer tout votre trafic et de masquer votre localisation sur un maximum de { $count } appareils. Tirez le meilleur parti de votre abonnement ; installez-le depuis le <a data-l10n-name="playstore-link">Google Play Store</a> ou l’<a data-l10n-name="appstore-link">App Store d’Apple</a>.
+        [1] Un { -mozilla-vpn-brand-name } permet de chiffrer tout votre trafic et de masquer votre localisation sur un seul appareil. Tirez le meilleur parti de votre abonnement ; installez-le depuis le <a data-l10n-name="playstore-link">Google Play Store</a> ou l’<a data-l10n-name="appstore-link">App Store d’Apple</a>.
+       *[other] Un { -mozilla-vpn-brand-name } permet de chiffrer tout votre trafic et de masquer votre localisation sur un maximum de { $count } appareils. Tirez le meilleur parti de votre abonnement ; installez-le depuis le <a data-l10n-name="playstore-link">Google Play Store</a> ou l’<a data-l10n-name="appstore-link">App Store d’Apple</a>.
     }
 protections-vpn-banner-header = Une protection qui va au-delà du navigateur
-protections-vpn-banner-content = Essayez { -mozilla-vpn-brand-name } sans risque et voyez pourquoi TechRadar affirme : « sa rapidité, sa simplicité, et son tarif mensuel abordable valent le détour ».
-protections-vpn-banner-link = Obtenir { -mozilla-vpn-brand-name }
+protections-vpn-banner-content = Un { -mozilla-vpn-brand-name } chiffre le trafic de tout votre appareil, pas seulement celui du navigateur.
+protections-vpn-banner-link = En savoir plus sur le { -mozilla-vpn-brand-name }

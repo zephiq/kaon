@@ -1,5 +1,5 @@
 'use strict';
-// Page Nouvel onglet de Kaon : recherche, liens Proton Mail / Images, grille de raccourcis (9 points), raccourcis épinglés.
+// Page Nouvel onglet de Kaon : recherche, liens Proton Mail / Images, grille d'applications (9 points), raccourcis épinglés.
 // Simples liens vers les sites : rien n'est intégré au navigateur. Données dans browser.storage.local (profil).
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -139,12 +139,12 @@ function renderApps() {
   const mine = el('div', { className: 'apps-grid' }), more = el('div', { className: 'apps-grid' });
   // en-tête : menu pour choisir ce qui s'affiche en haut (vos favoris, Infomaniak, Proton, Google…)
   const pick = el('select', { className: 'apps-suite', title: 'Choisir les services affichés' });
-  pick.append(el('option', { value: '', textContent: 'Vos favoris', selected: !suite }));
+  pick.append(el('option', { value: '', textContent: 'Vos applications', selected: !suite }));
   for (const k of Object.keys(SUITES)) pick.append(el('option', { value: k, textContent: k, selected: k === suite }));
   pick.onchange = () => { suite = pick.value; appsEdit = false; browser.storage.local.set({ appsSuite: suite }); renderApps(); };
   const head = el('div', { className: 'apps-head' }, pick);
   if (!suite) {
-    const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos favoris', textContent: appsEdit ? '✓' : '✎' });
+    const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos applications', textContent: appsEdit ? '✓' : '✎' });
     edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
     head.append(edit);
   }
@@ -165,7 +165,7 @@ function renderApps() {
     fav.append(el('div', { className: 'apps-add' }, inp, btn));
   }
   for (const [name, url] of APP_SUGGEST) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, !suite && appsEdit ? 'add' : ''));
-  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos favoris.' }));
+  if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos applications.' }));
   $('apps').replaceChildren(fav, el('div', { className: 'apps-sub', textContent: 'Autres suggestions' }), more);
 }
 
@@ -259,7 +259,7 @@ function renderThemePanel() {
     try { ntImage = await loadImage(f); await browser.storage.local.set({ ntImage }); themeChanged('kaon.theme.nt', 'image'); }
     catch (e) { toast(e.message); }
   };
-  const pick = tpEl('button', { className: 'btn', textContent: ntImage ? 'Changer l\u2019image' : 'Choisir une image' });
+  const pick = tpEl('button', { className: 'btn', textContent: ntImage ? 'Changer l\'image' : 'Choisir une image' });
   pick.onclick = () => file.click();
   const imgRow = tpEl('div', { className: 'tp-img' }, pick, file);
   if (ntImage) {
@@ -269,9 +269,9 @@ function renderThemePanel() {
   }
   box.replaceChildren(
     head('Thème'), chips,
-    head('Couleur d\u2019accent'), acc,
-    head('Fond de la page d\u2019accueil'), bgs, imgRow,
-    head('Barre d\u2019outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb'),
+    head('Couleur d\'accent'), acc,
+    head('Fond de la page d\'accueil'), bgs, imgRow,
+    head('Barre d\'outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb'),
     head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number),
     head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number),
   );

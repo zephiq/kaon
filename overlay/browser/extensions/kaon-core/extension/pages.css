@@ -6,7 +6,7 @@
   #category-home, #category-ai-features, #category-experimental,
   a[href*="support.mozilla.org"], moz-support-link, .learnMore, [support-page], #category-more-from-mozilla, #helpButton,
   setting-group:has(#fxaAccountDisabled), setting-group:has(#noFxaAccountGroup) { display: none !important; }
-  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--accent) 88%, white) !important; --color-accent-primary-active: color-mix(in srgb, var(--accent) 88%, black) !important; --focus-outline-color: var(--accent) !important; --border-radius-small: 6px !important; --border-radius-medium: 8px !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
+  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--accent) 88%, white) !important; --color-accent-primary-active: color-mix(in srgb, var(--accent) 88%, black) !important; --focus-outline-color: var(--accent) !important; --r-xs: 6px; --r-sm: 8px; --border-radius-small: var(--r-xs) !important; --border-radius-medium: var(--r-sm) !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
 }
 @-moz-document url-prefix("about:addons") {
   #recommended-addons-footer, .discopane-notice, taar-notice, recommended-addon-list, #categories button[name="discover"] { display: none !important; }
@@ -16,10 +16,10 @@
 @-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
 /* Page des téléchargements (ouverte dans un onglet) : couleurs et mesures Kaon */
 @-moz-document url-prefix("about:downloads") {
-  :root { --in-content-page-background: #0d0d11 !important; --in-content-box-background: #15151b !important; --in-content-item-hover: #1d1d25 !important; --in-content-item-selected: #272732 !important; --in-content-item-selected-text: #ececf3 !important; --in-content-page-color: #ececf3 !important; --focus-outline-color: #8b7bff !important; }
+  :root { --r-md: 12px; --in-content-page-background: #0d0d11 !important; --in-content-box-background: #15151b !important; --in-content-item-hover: #1d1d25 !important; --in-content-item-selected: #272732 !important; --in-content-item-selected-text: #ececf3 !important; --in-content-page-color: #ececf3 !important; --focus-outline-color: #8b7bff !important; }
   body { background: #0d0d11 !important; color: #ececf3 !important; }
   #downloadsListBox { background: transparent !important; border: 0 !important; max-width: 900px; margin: 24px auto !important; }
-  #downloadsListBox > richlistitem { border-radius: 12px !important; margin: 4px 0 !important; padding: 8px 12px !important; border: 0 !important; }
+  #downloadsListBox > richlistitem { border-radius: var(--r-md) !important; margin: 4px 0 !important; padding: 8px 12px !important; border: 0 !important; }
   #downloadsListBox > richlistitem:hover { background: #1d1d25 !important; }
   #downloadsListBox > richlistitem[selected] { background: #272732 !important; }
   .downloadDetails { color: #9a9ab0 !important; opacity: 1 !important; }

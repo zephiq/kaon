@@ -1,0 +1,30 @@
+name: Proposer une fonction
+description: Une idée d'amélioration pour Kaon
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Le besoin
+      description: Quel problème voulez-vous résoudre ? Décrivez la situation concrète.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: La proposition
+      description: Comment cela pourrait fonctionner.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Solutions existantes
+      description: Extension, réglage de Firefox ou autre navigateur qui répond déjà au besoin ?
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Cadre
+      options:
+        - label: Cette demande concerne Kaon, pas Firefox lui-même (sinon, voir bugzilla.mozilla.org).
+          required: true
