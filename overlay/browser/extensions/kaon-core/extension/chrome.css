@@ -154,7 +154,8 @@ toolbarbutton.kaon-pill[busy] { opacity: .6; }
 .ksh-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: var(--k-r-sm); } .ksh-opt:hover { background: var(--k-s2); } .ksh-opt b { font-weight: 500; }
 .ksh-reload { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-radius: var(--k-r-sm); background: color-mix(in srgb, var(--k-accent) 14%, transparent); }
 .ksh-foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--k-line); padding: 8px 4px 0; } .ksh-foot small { color: var(--k-muted); }
-.ksh-link { border: 0; background: none; color: var(--k-accent2); cursor: pointer; font: inherit; font-size: var(--k-fs-sm); }
+/* cible d'au moins 24 px de haut (WCAG 2.5.8) */
+.ksh-link { min-height: 24px; padding: 4px 6px; border: 0; border-radius: var(--k-r-xs); background: none; color: var(--k-accent2); cursor: pointer; font: inherit; font-size: var(--k-fs-sm); }
 .ksh-link:hover { color: var(--k-text); text-decoration: underline; }
 .ksh-btn { border: 0; border-radius: var(--k-r-xs); background: var(--k-accent-bg); color: var(--k-accent-ink); height: 28px; padding: 0 12px; cursor: pointer; font: inherit; font-size: var(--k-fs-sm); }
 .ksh-btn:hover { filter: brightness(1.1); }
@@ -295,3 +296,19 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 
 /* plein écran (vidéo, F11) : la bande du mode compact disparaît aussi */
 :root[inFullscreen] #kaon-compactbar { display: none !important; }
+
+/* Contraste élevé de Windows : jetons remplacés par les couleurs système ; bordures, interrupteurs, onglet actif et focus visibles */
+@media (forced-colors: active) {
+  :root:is(*, [kaon-tor], [kaon-light]) {
+    --k-bg: Canvas !important; --k-s1: Canvas !important; --k-s2: Canvas !important; --k-s3: Canvas !important; --k-s4: Canvas !important;
+    --k-line: CanvasText !important; --k-line-soft: CanvasText !important; --k-text: CanvasText !important; --k-muted: CanvasText !important;
+    --k-accent: Highlight !important; --k-accent2: LinkText !important; --k-accent-bg: Highlight !important; --k-accent-ink: HighlightText !important;
+  }
+  .tab-background:is([selected], [multiselected]) { outline: 2px solid Highlight !important; outline-offset: -2px; }
+  .ksw { forced-color-adjust: none; background: Canvas; border: 1px solid ButtonText; }
+  .ksw::after { background: ButtonText; }
+  .ksw:checked { background: Highlight; border-color: Highlight; } .ksw:checked::after { background: HighlightText; }
+  .ksh-head, .ksh-reload, .kcmd-box, .kgl-box, .kbo-box, .kaon-pill, .ksh-btn { border: 1px solid ButtonText; }
+  .ksh-link { color: LinkText; }
+  [id^="kaon-"]:focus-visible, .kaon-pill:focus-visible, .kaon-cb:focus-visible, .ksh button:focus-visible, .ksh input:focus-visible, .kcmd-row:focus-visible { outline-color: Highlight !important; }
+}

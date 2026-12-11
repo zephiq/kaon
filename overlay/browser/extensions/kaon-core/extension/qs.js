@@ -127,7 +127,7 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
 // Icônes de la barre : les mêmes icônes que dans la barre ; un clic affiche ou retire, le nom apparaît au survol
 const TB_ICONS = {
   'kaon-shield': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
-  'unified-extensions-button': '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6H4V4h3v3a2 2 0 1 0 2 0z"/>',
+  'unified-extensions-button': '<path d="M15.4 4.4a1 1 0 0 0 1.7-.5 2.5 2.5 0 1 1 3 3 1 1 0 0 0-.5 1.7l1.7 1.7a2.4 2.4 0 0 1 0 3.4l-1.7 1.7a1 1 0 0 1-1.7-.5 2.5 2.5 0 1 0-3 3 1 1 0 0 1 .5 1.7l-1.7 1.7a2.4 2.4 0 0 1-3.4 0l-1.7-1.7a1 1 0 0 0-1.7.5 2.5 2.5 0 1 1-3-3 1 1 0 0 0 .5-1.7l-1.7-1.7a2.4 2.4 0 0 1 0-3.4l1.7-1.7a1 1 0 0 1 1.7.5 2.5 2.5 0 1 0 3-3 1 1 0 0 1-.5-1.7l1.7-1.7a2.4 2.4 0 0 1 3.4 0z"/>',
   'kaon-split': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   'kaon-vtabs': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   'kaon-ontop': '<path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
@@ -141,10 +141,12 @@ const TB_ICONS = {
 (async () => {
   const box = document.getElementById('tbItems');
   const paintItems = async () => {
-    box.replaceChildren(...(await K.getToolbarItems()).map((it) => {
+    // élément sans icône connue (ajouté côté parent.js sans dessin ici) : écarté plutôt que d'afficher une case vide
+    box.replaceChildren(...(await K.getToolbarItems()).filter((it) => TB_ICONS[it.id]).map((it) => {
       const b = document.createElement('button');
       b.className = 'tbi' + (it.on ? ' on' : ''); b.title = it.label + (it.on ? ' : affiché' : ' : masqué');
-      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TB_ICONS[it.id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+      b.setAttribute('aria-pressed', String(!!it.on)); b.setAttribute('aria-label', it.label);
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TB_ICONS[it.id]}</svg>`;
       b.onclick = async () => { await K.setToolbarItem(it.id, !it.on); paintItems(); };
       return b;
     }));

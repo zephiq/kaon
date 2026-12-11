@@ -5,7 +5,7 @@ body { width: 440px; }
 .mp-head b, .mp-head small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mp-head b { font-size: var(--fs-md); font-weight: 600; } .mp-head small { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
 .mp-thumb { width: 96px; height: 54px; border-radius: var(--r-sm); object-fit: cover; background: var(--s3); flex: none; }
-h4 { margin: 12px 4px 8px; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+h4 { margin: 16px 4px 8px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
 .mp-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--s2); border-radius: var(--r-md); margin-bottom: 8px; }
 .mp-prev { width: 64px; height: 36px; border-radius: var(--r-xs); object-fit: cover; flex: none; background: var(--s3); display: grid; place-items: center; color: var(--muted); font-size: var(--fs-lg); }
 .mp-info { flex: 1; min-width: 0; }
@@ -26,10 +26,13 @@ h4 { margin: 12px 4px 8px; font-size: var(--fs-xs); font-weight: 600; text-trans
 .bar { height: 4px; border-radius: var(--r-pill); background: var(--s3); margin-top: 8px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .err { color: var(--red) !important; } .ok { color: var(--ok, #4ade80) !important; }
-.rec { width: calc(100% - 4px); margin: 0 2px; height: 32px; border: 0; border-radius: var(--r-md); background: var(--s2); color: var(--text); cursor: pointer; font: inherit; }
-.rec:hover { background: var(--s3); }
+/* capture : action principale du panneau */
+.mp-cap { margin-top: 12px; padding: 4px 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
+.mp-cap h4 { margin-top: 8px; }
+.rec { width: 100%; height: 36px; border: 0; border-radius: var(--r-sm); background: var(--accent-bg); color: var(--accent-ink); cursor: pointer; font: inherit; font-weight: 600; }
+.rec:hover { filter: brightness(1.1); }
 .rec.on { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
-details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: pointer; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 4px; }
+details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; padding: 4px; }
 .redetect { flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s2); color: var(--text); cursor: pointer; font-size: var(--fs-lg); display: grid; place-items: center; padding: 0; }
 .redetect:hover { background: var(--s3); }
 .redetect svg { width: 16px; height: 16px; }
@@ -55,3 +58,20 @@ details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: poin
 .lnk:hover { color: var(--text); text-decoration: underline; }
 /* états pressés */
 .go:active, .jb:active, .rec:active, .redetect:active, .job button:active { filter: brightness(.9); }
+/* état vide : icône et phrase utile, à la place des sections vides */
+.mp-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 24px 16px; text-align: center; }
+.mp-empty svg { width: 40px; height: 40px; color: var(--accent); }
+.mp-empty b { font-size: var(--fs-lg); font-weight: 600; }
+.mp-empty p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; max-width: 320px; }
+body.empty :is(#pageHead, #page, #streamsTitle, #streams) { display: none; }
+.mp-head small:empty { display: none; }
+/* Contraste élevé de Windows */
+@media (forced-colors: active) {
+  .mp-row, .job, .mp-cap, .go, .jb, .rec, .redetect, .badge, .mp-head { border: 1px solid ButtonText; }
+  .rec, .go, .jb.prim, .job button.prim { forced-color-adjust: none; background: ButtonText; color: ButtonFace; }
+  .rec.on { background: Highlight; color: HighlightText; }
+  .bar { border: 1px solid ButtonText; } .bar i { forced-color-adjust: none; background: Highlight; }
+  .lnk { color: LinkText; }
+  .mp-empty svg { color: CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; }
+}

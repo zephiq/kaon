@@ -41,3 +41,11 @@ main { max-width: 980px; margin: 0 auto; padding: 12px 24px 48px; display: flex;
 /* titre de l'état vide, quand downloads.js l'ajoutera */
 .empty b { color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* Contraste élevé de Windows : couleurs système ; bordures, barres et focus restent visibles */
+@media (forced-colors: active) {
+  .card, .btn, .ib, .badge, .bar { border: 1px solid ButtonText; }
+  .ib.prim { forced-color-adjust: none; background: ButtonText; color: ButtonFace; }
+  .bar i { forced-color-adjust: none; background: Highlight; }
+  .empty::before { forced-color-adjust: none; background: CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; }
+}

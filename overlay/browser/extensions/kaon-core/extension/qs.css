@@ -17,9 +17,13 @@ body { margin: 0; width: 340px; padding: 12px; background: var(--s1); color: var
 button, select, input { font: inherit; color: inherit; }
 /* anneau de focus commun */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-h2 { margin: 16px 8px 4px; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-/* en-têtes de section : trait discret au-dessus */
-h2.sec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+h2 { margin: 16px 8px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+/* rubriques en cartes : titre de section, puis les réglages */
+.card { margin-top: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
+.card > h2.sec { margin: 4px 8px 4px; padding: 4px 0; }
+#torCard:has(#privSec[hidden]):has(#torSettings[hidden]) { display: none; }
+.row.static { cursor: default; padding-bottom: 0; } .row.static:hover { background: none; }
+.page-title { margin: 0 0 16px; font-size: var(--fs-xl); font-weight: 600; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; border-radius: var(--r-sm); cursor: pointer; transition: background var(--t-fast); }
 .row:hover { background: var(--s2); }
 .row:has(:focus-visible) { background: var(--s2); }
@@ -46,12 +50,13 @@ input:disabled { opacity: .4; }
 .txt.port { flex: none; width: 64px; }
 #pxManual .row { gap: 8px; }
 #pxMsg { color: var(--muted); flex: 1; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px; }
-.tbi { width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; opacity: .7; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
+/* icône masquée : grise et sans fond (pas d'opacité : un calque translucide disparaissait au rendu, d'où la « case vide ») */
+.tbi { width: 28px; height: 28px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
 .tbi svg { width: 16px; height: 16px; }
-.tbi:hover { background: var(--s2); opacity: 1; }
+.tbi:hover { background: var(--s2); color: var(--text); }
 .tbi:active { background: var(--s3); }
-.tbi.on { background: var(--s3); color: var(--accent); opacity: 1; }
+.tbi.on { border: 1px solid transparent; background: var(--s3); color: var(--accent); }
 .chip { height: 26px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); cursor: pointer; font-size: var(--fs-sm); }
 .chip:hover { background: var(--s2); color: var(--text); }
 .chip.on { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--accent-ink); }
@@ -59,8 +64,10 @@ input:disabled { opacity: .4; }
 
 /* Page complète « Réglages de Kaon » (onglet) et éléments réservés à l'une ou l'autre vue */
 body:not(.full) .full-only, body.full .qs-only, body.full .win-only { display: none !important; }
-body.full { width: auto; max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; min-height: 100vh; box-sizing: border-box; }
-body.full .row { padding-top: 12px; padding-bottom: 12px; }
+body.full { width: auto; max-width: 720px; margin: 0 auto; padding: 40px 24px 64px; min-height: 100vh; box-sizing: border-box; }
+body.full .row { padding: 12px; }
+body.full .card { margin-top: 16px; padding: 8px; }
+body.full .card > h2.sec { margin: 4px 12px 4px; font-size: var(--fs-lg); }
 /* bulle ⓘ et son explication */
 .info { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-inline-start: 6px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: transparent; color: var(--muted); font: italic 600 10px/1 Georgia, serif; cursor: pointer; vertical-align: 1px; }
 .info:hover, .info[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
@@ -92,3 +99,17 @@ body { background: var(--bg, var(--s1)); }
 .keys-msg.err { color: var(--red); }
 .key-btn { flex: none; min-width: 96px; padding: 0 10px; font-variant-numeric: tabular-nums; }
 .key-btn[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Contraste élevé de Windows : couleurs système ; bordures, interrupteurs, choix actifs et focus restent visibles */
+@media (forced-colors: active) {
+  .card, .more-themes, .act, .links button, .danger, select, .txt, .chip, .seg button, .theme-chip, .tbi { border: 1px solid ButtonText; }
+  input[type=checkbox] { border: 1px solid ButtonText; forced-color-adjust: none; background: Canvas; }
+  input[type=checkbox]::after { background: ButtonText; }
+  input[type=checkbox]:checked { background: Highlight; border-color: Highlight; }
+  input[type=checkbox]:checked::after { background: HighlightText; }
+  .tbi.on, .chip.on, .seg button.on, .theme-chip.on, .sw-c.on { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .sw-c { forced-color-adjust: none; border-color: ButtonText; }
+  .row:hover, .row:has(:focus-visible) { outline: 1px solid Highlight; }
+  :focus-visible { outline: 2px solid Highlight; }
+  a.act { color: LinkText; }
+}

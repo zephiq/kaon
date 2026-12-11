@@ -1,0 +1,88 @@
+/* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
+'use strict';
+// Kaon, mises à jour de Kaon et alerte sur la version du moteur.
+// Chargé par parent.js dans sa portée globale : voir docs/architecture.md.
+// ---------- Mises à jour de Kaon ----------
+// Fichier de version publié à l'adresse kaon.update.url : { "version": "1.0.1", "url": "https://…/Kaon-setup.exe", "sha256": "<empreinte de l'exe>", "notes": "…" }
+// La mise à jour = le nouvel installateur, lancé par-dessus : profil et données sont conservés.
+const KAON_VERSION = () => Services.prefs.getStringPref('kaon.version', '1.0.0');
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+let update = null;
+async function checkUpdate() {
+  const url = Services.prefs.getStringPref('kaon.update.url', '');
+  // la version portable se met à jour en remplaçant son dossier
+  if (Services.prefs.getBoolPref('kaon.portable', false)) return { state: 'portable', version: KAON_VERSION() };
+  if (!/^https:\/\//.test(url)) return { state: 'nourl', version: KAON_VERSION() };
+  const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
+  const m = await r.json();
+  Services.prefs.setIntPref('kaon.update.lastCheck', Math.floor(Date.now() / 1000));
+  if (!/^https:\/\/\S+$/i.test(m.url || '') || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION()))
+    return { state: 'uptodate', version: KAON_VERSION() };
+  update = { version: String(m.version), url: m.url, sha256: m.sha256.toLowerCase(), notes: String(m.notes || '').slice(0, 500) };
+  return { state: 'available', version: KAON_VERSION(), ...update };
+}
+async function installUpdate() {
+  if (!update) throw new Error('Aucune mise à jour trouvée.');
+  const r = await fetch(update.url, { credentials: 'omit' });
+  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
+  const buf = new Uint8Array(await r.arrayBuffer());
+  // empreinte annoncée dans le fichier de version : un installateur modifié n'est jamais lancé
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hash !== update.sha256) throw new Error('Installateur corrompu ou modifié : refusé.');
+  // dans le profil, pas dans %TEMP% : un programme local ne peut pas remplacer l'exe vérifié avant son lancement
+  const dir = PathUtils.join(PathUtils.profileDir, 'kaon-tmp');
+  await IOUtils.makeDirectory(dir, { ignoreExisting: true });
+  const file = PathUtils.join(dir, `Kaon-${update.version.replace(/[^\d.]/g, '')}-setup.exe`);
+  await IOUtils.write(file, buf);
+  new FileUtils.File(file).launch(); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
+  Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+}
+// Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre
+// Alerte moteur d'après les versions ESR publiées par Mozilla (toutes les clés FIREFOX_ESR*, car deux branches coexistent
+// quelques semaines) : correctif dans notre branche, préavis d'une nouvelle branche, ou branche abandonnée (critique).
+function engineAlert(version, versions) {
+  const clean = (v) => String(v || '').replace(/esr$/, ''), major = (v) => parseInt(v, 10) || 0;
+  const mine = clean(version),
+    all = Object.entries(versions || {}).filter(([k]) => /^FIREFOX_ESR/.test(k)).map(([, v]) => clean(v)).filter(Boolean);
+  const same = all.filter((v) => major(v) === major(mine)).sort((x, y) => (newer(x, y) ? -1 : 1));
+  const later = all.filter((v) => major(v) > major(mine)).sort((x, y) => (newer(x, y) ? -1 : 1));
+  if (!mine || !all.length) return null;
+  if (!same.length && later.length) return { id: 'kaon-engine-eol', critical: true, label: `Le moteur de Kaon (ESR ${major(mine)}) n'est plus maintenu par Mozilla : plus aucun correctif de sécurité. Kaon doit être recompilé sur l'ESR ${later[0]}.` };
+  if (same.length && newer(same[0], mine)) return { id: 'kaon-engine', label: `Correctif de sécurité du moteur disponible (${same[0]}, vous avez la version ${mine}). Une nouvelle version de Kaon doit intégrer ce correctif.` };
+  if (later.length) return { id: 'kaon-engine-next', label: `La prochaine branche du moteur (ESR ${later[0]}) est publiée : Kaon devra migrer.` };
+  return null;
+}
+async function autoUpdateCheck() {
+  if (!torWindows().length) weekly('kaon.tor.updateChecked', torUpdateFetch); // Tor : préparé ici, appliqué au prochain démarrage de Tor
+  if (Date.now() / 1000 - Services.prefs.getIntPref('kaon.update.lastAuto', 0) < 86400) return;
+  const w = Services.wm.getMostRecentWindow('navigator:browser');
+  if (!w) return;
+  const win = Cu.waiveXrays(w); // gNotificationBox n'est pas visible à travers l'enveloppe de sécurité
+  const bar = (
+    id,
+    label,
+    buttons = [],
+    priority = win.gNotificationBox.PRIORITY_INFO_MEDIUM
+  ) => win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
+  const u = await checkUpdate().catch(() => null);
+  if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la version ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => {
+      installUpdate().catch((e) => Cu.reportError(e));
+    } }]);
+  // correctifs de sécurité du moteur : Kaon ne les reçoit pas tout seul, il faut une nouvelle version compilée.
+  // Seul le numéro de la dernière version ESR publiée par Mozilla est lu (rien n'est envoyé, aucun cookie).
+  try {
+    const r = await fetch('https://product-details.mozilla.org/1.0/firefox_versions.json', { credentials: 'omit', cache: 'no-store' });
+    const a = engineAlert(Services.appinfo.version, await r.json());
+    Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
+    if (a) bar(a.id, a.label, [], a.critical ? win.gNotificationBox.PRIORITY_CRITICAL_HIGH : undefined);
+  } catch (e) {
+    Cu.reportError(e);
+  }
+}
