@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
-  "url": "https://github.com/zephiq/kaon/releases/download/v1.1.1/Kaon-1.1.1-setup.exe",
-  "sha256": "a6fe82159db2c5bb63d66a29599dfc5eef9530ee5eaa2d65405171d3a0fabc3d",
-  "notes": "Firefox ESR 153.9 (correctifs de sécurité de Mozilla), protections Tor renforcées, plus léger au repos."
+  "version": "1.2.0",
+  "url": "https://github.com/zephiq/kaon/releases/download/v1.2.0/Kaon-1.2.0-setup.exe",
+  "sha256": "e4baa749cf94259b51dc77a34a6404843133918ffbca99dafdb4fc58ab3046c3",
+  "notes": "Réglages en cartes, téléchargeur repensé, contraste élevé de Windows, code réorganisé et testé automatiquement."
 }
