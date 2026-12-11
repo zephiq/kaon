@@ -1,6 +1,6 @@
 # Compiler Kaon
 
-Kaon n'est pas un programme qui se compile seul : le dépôt contient uniquement ce que Kaon ajoute à Firefox (marque, réglages, politiques, extension, correctifs). Les scripts de `tools/` copient ces fichiers dans les sources de Firefox ESR, puis lancent la compilation de Firefox.
+Le dépôt ne contient que ce que Kaon ajoute à Firefox : marque, réglages, politiques, extension, correctifs. Les scripts de `tools/` copient ces fichiers dans les sources de Firefox ESR, puis lancent la compilation.
 
 Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfig.win64`](../mozconfig.win64). Ils sont modifiables, mais `mozconfig.win64` (ligne `MOZ_OBJDIR`) et `base.json` doivent rester d'accord.
 
@@ -16,7 +16,7 @@ Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfi
 
 | Rôle | Chemin (`base.json`) |
 |---|---|
-| Sources de Firefox | `C:\kaon-build\src\firefox-153.8.0` |
+| Sources de Firefox | `C:\kaon-build\src\firefox-153.9.0` |
 | Dossier d'objets | `C:\kaon-build\obj` |
 | État de MozillaBuild | `C:\kaon-build\mozbuild` |
 | Fichiers produits par `release.ps1` | `C:\kaon-build\release` |
@@ -25,9 +25,9 @@ Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfi
 
 1. **Sources.** Téléchargez l'archive indiquée par `url` dans `base.json`, vérifiez son SHA-256 (champ `sha256`) :
    ```powershell
-   Get-FileHash .\firefox-153.8.0esr.source.tar.xz -Algorithm SHA256
+   Get-FileHash .\firefox-153.9.0esr.source.tar.xz -Algorithm SHA256
    ```
-   puis extrayez-la pour que les sources se trouvent dans `C:\kaon-build\src\firefox-153.8.0`.
+   puis extrayez-la pour que les sources se trouvent dans `C:\kaon-build\src\firefox-153.9.0`.
 2. **Outils de compilation (une fois).**
    ```powershell
    .\tools\mach.ps1 bootstrap --application-choice browser --no-interactive
@@ -55,7 +55,7 @@ Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfi
 
 ## Durées
 
-Elles dépendent beaucoup de la machine et n'ont pas été mesurées de façon systématique pour ce dépôt. À titre indicatif, la première compilation complète de Firefox prend de l'ordre de une à plusieurs heures ; les suivantes sont nettement plus courtes grâce à `sccache` et à la compilation incrémentale. Si `apply.ps1` modifie un fichier de moteur (`overlay/widget/…`, `overlay/toolkit/…`), seule la partie concernée est recompilée.
+Je ne les ai pas mesurées. La première compilation complète de Firefox prend plusieurs heures sur une machine ordinaire ; les suivantes sont plus courtes grâce à `sccache` et à la compilation incrémentale. Si `apply.ps1` modifie un fichier de moteur (`overlay/widget/…`, `overlay/toolkit/…`), seule la partie concernée est recompilée.
 
 ## Tester sans risque
 

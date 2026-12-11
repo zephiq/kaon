@@ -4,7 +4,7 @@ Kaon est construit à partir de, ou télécharge, les composants suivants. Chacu
 
 | Composant | Rôle dans Kaon | Licence | Source |
 |---|---|---|---|
-| Firefox ESR 153.8.0 | Moteur et interface (compilés à partir des sources, voir `base.json`) | MPL-2.0 (avec des composants sous d'autres licences, détaillées dans l'archive source) | https://www.mozilla.org/firefox/ |
+| Firefox ESR 153.9.0 | Moteur et interface (compilés à partir des sources, voir `base.json`) | MPL-2.0 (avec des composants sous d'autres licences, détaillées dans l'archive source) | https://www.mozilla.org/firefox/ |
 | Paquet de langue français de Firefox | Interface en français, fourni dans `distribution/extensions/` | MPL-2.0 | https://www.mozilla.org/firefox/ |
 | uBlock Origin | Bloqueur de publicités et de traqueurs, installé par la règle `distribution/policies.json` depuis addons.mozilla.org | GPL-3.0 | https://github.com/gorhill/uBlock |
 | yt-dlp | Téléchargement de vidéos, téléchargé à la première utilisation depuis ses releases GitHub (empreinte SHA-256 vérifiée) | Unlicense (domaine public) | https://github.com/yt-dlp/yt-dlp |

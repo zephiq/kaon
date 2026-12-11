@@ -4,7 +4,7 @@
 
 ## Sécurité
 
-<!-- Correctifs de Firefox repris avec cette ESR. Écrivez « Aucun changement » si la base ne change pas. -->
+<!-- Écrivez « Aucun changement » si la base ne change pas. -->
 
 - Base : Firefox ESR A.B.C. Avis Mozilla repris : [MFSA AAAA-NN](https://www.mozilla.org/security/advisories/mfsa20AA-NN/)
 - Correctifs propres à Kaon : ...
@@ -19,7 +19,7 @@
 
 ## Fichiers et empreintes SHA-256
 
-Vérification : `Get-FileHash .\<fichier> -Algorithm SHA256` (PowerShell).
+Les fichiers ne sont pas signés. Vérifiez l'empreinte avant de lancer : `Get-FileHash .\<fichier> -Algorithm SHA256` (PowerShell).
 
 | Fichier | SHA-256 |
 |---|---|

@@ -1,6 +1,6 @@
 # Passer à une nouvelle version de Firefox ESR
 
-Kaon fixe sa version de base dans [`base.json`](../base.json) (actuellement `153.8.0esr`). Pour reprendre les correctifs de sécurité de Mozilla, il faut recompiler sur la nouvelle version.
+Kaon fixe sa version de base dans [`base.json`](../base.json) (actuellement `153.9.0esr`). Pour reprendre les correctifs de sécurité de Mozilla, je recompile sur la nouvelle version.
 
 ## Procédure
 

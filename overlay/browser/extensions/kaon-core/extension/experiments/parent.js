@@ -331,7 +331,7 @@ async function torLatest() {
 async function torFetch(dest, { file, version }) {
   const buf = await fetchVerified(`${TOR_DIST}${version}/${file}`, `${TOR_DIST}${version}/sha256sums-signed-build.txt`, file);
   await IOUtils.makeDirectory(dest, { ignoreExisting: true });
-  const archive = PathUtils.join(PathUtils.tempDir, `kaon-${file}`);
+  const archive = PathUtils.join(PathUtils.profileDir, `kaon-${file}`); // pas dans %TEMP% : un autre programme pourrait l'échanger entre vérification et extraction
   await IOUtils.write(archive, buf);
   const code = await untar(['-xzf', archive, '-C', dest]);
   await IOUtils.remove(archive, { ignoreAbsent: true });
@@ -523,7 +523,10 @@ async function installUpdate() {
   // empreinte annoncée dans le fichier de version : un installateur modifié n'est jamais lancé
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
   if (hash !== update.sha256) throw new Error('Installateur corrompu ou modifié : refusé.');
-  const file = PathUtils.join(PathUtils.tempDir, `Kaon-${update.version.replace(/[^\d.]/g, '')}-setup.exe`);
+  // dans le profil, pas dans %TEMP% : un programme local ne peut pas remplacer l'exe vérifié avant son lancement
+  const dir = PathUtils.join(PathUtils.profileDir, 'kaon-tmp');
+  await IOUtils.makeDirectory(dir, { ignoreExisting: true });
+  const file = PathUtils.join(dir, `Kaon-${update.version.replace(/[^\d.]/g, '')}-setup.exe`);
   await IOUtils.write(file, buf);
   new FileUtils.File(file).launch(); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
   Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
@@ -634,6 +637,8 @@ const FFMPEG_DIR = () => PathUtils.join(mediaDir(), 'ffmpeg');
 const YTDLP_SAFE = ['--ignore-config', '--no-plugin-dirs'];
 const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const media = { found: new WeakMap(), jobs: [], nextId: 1, installing: null, status: '' };
+// travaux terminés gardés au plus 50 : la liste ne grossit pas sans fin pendant une longue session
+const trimJobs = () => { let n = 0; media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state) || n++ < 50); };
 
 async function fetchVerified(url, sumsUrl, name) {
   const sums = await getText(sumsUrl);
@@ -670,7 +675,7 @@ async function ytdlpUpdate() {
 const FFMPEG_BASE = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/', FFMPEG_ZIP = 'ffmpeg-master-latest-win64-gpl-shared.zip';
 // ffmpeg téléchargé, vérifié et extrait à côté (ffmpeg-new) ; renvoie son empreinte
 async function ffmpegFetch() {
-  const zip = PathUtils.join(PathUtils.tempDir, 'kaon-' + FFMPEG_ZIP);
+  const zip = PathUtils.join(mediaDir(), 'kaon-' + FFMPEG_ZIP); // pas dans %TEMP% (échange possible entre vérification et extraction)
   const buf = await fetchVerified(FFMPEG_BASE + FFMPEG_ZIP, FFMPEG_BASE + 'checksums.sha256', FFMPEG_ZIP);
   await IOUtils.write(zip, buf);
   const tmp = PathUtils.join(mediaDir(), 'ffmpeg-tmp'), ready = PathUtils.join(mediaDir(), 'ffmpeg-new');
@@ -821,7 +826,7 @@ async function mediaStart(win, browser, { url, preset = 'best', headers = {}, ti
   job.priv = PrivateBrowsingUtils.isWindowPrivate(win);
   job.tor = !!win.__kaonTor;
   job.headers = headers;
-  media.jobs.unshift(job);
+  media.jobs.unshift(job); trimJobs();
   mediaPump();
   return job.id;
 }
@@ -1050,7 +1055,7 @@ async function captureStop(browser) {
   capture.byBrowser.delete(browser);
   capture.ids.delete(browser.browserId); publishCapture();
   const job = { id: media.nextId++, kind: 'Capture', title: st.title || 'Capture', state: 'running', pct: 0, speed: 'assemblage…', eta: '', file: '', error: '', priv: st.priv, tor: st.tor };
-  media.jobs.unshift(job);
+  media.jobs.unshift(job); trimJobs();
   const tracks = [...st.tracks.values()].filter((t) => t.size > 0 && t.win === st.lastWin.get(t.frame)); // page rechargée : seule la dernière compte
   try {
     await Promise.all(tracks.map((t) => t.queue));
@@ -1484,7 +1489,7 @@ function openPalette(win, mode) {
   d.documentElement.append(back);
   let items = [], sel = 0, gen = 0;
   const close = () => { back.remove(); win.gBrowser.selectedBrowser.focus(); };
-  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const host = (u) => { try { const x = new URL(u); return x.protocol === 'moz-extension:' ? 'Kaon' : x.hostname.replace(/^www\./, ''); } catch { return u; } }; // pas d'identifiant interne de l'extension
   const go = (url, newTab) => (newTab ? win.gBrowser.addTrustedTab(url, { inBackground: false }) : win.gBrowser.selectedBrowser.fixupAndLoadURIString(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }));
   const paint = () => {
     list.replaceChildren(...items.map((it, i) => {
@@ -1956,6 +1961,7 @@ function openGlance(win, url, params) {
   b.className = 'kgl-browser';
   for (const [k, v] of [['type', 'content'], ['remote', 'true'], ['maychangeremoteness', 'true'], ['flex', '1'], ['context', 'contentAreaContextMenu'], ['tooltip', 'aHTMLTooltip'], ['autocompletepopup', 'PopupAutoComplete'],
     ['remoteType', ChromeUtils.predictRemoteTypeForURI(url, { window: win })]]) b.setAttribute(k, v);
+  if (params.userContextId) b.setAttribute('usercontextid', String(params.userContextId)); // conteneur de l'onglet d'origine : ses cookies, pas ceux du conteneur par défaut
   box.append(bar, b); back.append(box);
   d.documentElement.append(back);
   const done = () => { win.removeEventListener('keydown', onKey, true); back.remove(); win.gBrowser.selectedBrowser.focus(); };
@@ -1968,7 +1974,7 @@ function openGlance(win, url, params) {
   openTab.onclick = () => {
     const u = b.currentURI?.spec;
     // l'onglet recharge la page (l'état du panneau, comme un formulaire en cours, n'est pas transféré)
-    if (/^https?:/i.test(u || '')) win.gBrowser.selectedTab = win.gBrowser.addTab(u, { triggeringPrincipal: b.contentPrincipal || params.triggeringPrincipal, relatedToCurrent: true });
+    if (/^https?:/i.test(u || '')) win.gBrowser.selectedTab = win.gBrowser.addTab(u, { triggeringPrincipal: b.contentPrincipal || params.triggeringPrincipal, relatedToCurrent: true, userContextId: params.userContextId || 0 });
     done();
   };
   b.addEventListener('pagetitlechanged', () => { title.textContent = b.contentTitle || b.currentURI?.spec || url; });
