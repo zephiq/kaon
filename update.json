@@ -1,0 +1,6 @@
+{
+  "version": "1.1.1",
+  "url": "https://github.com/zephiq/kaon/releases/download/v1.1.1/Kaon-1.1.1-setup.exe",
+  "sha256": "a6fe82159db2c5bb63d66a29599dfc5eef9530ee5eaa2d65405171d3a0fabc3d",
+  "notes": "Firefox ESR 153.9 (correctifs de sécurité de Mozilla), protections Tor renforcées, plus léger au repos."
+}

@@ -134,7 +134,7 @@ pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans �
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
 pref("kaon.version", "1.1.1");   // version de Kaon (comparée au fichier de mises à jour)
-pref("kaon.update.url", "");      // adresse du fichier de version (https), vide = pas de vérification
+pref("kaon.update.url", "https://raw.githubusercontent.com/zephiq/kaon/main/update.json"); // fichier de version publié avec chaque release (vide = pas de vérification)
 // Résolutions DNS anticipées : coupées par défaut (bloc Sécurité plus bas) et forcées coupées pendant une session Tor (torGlobals)
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
 // Réseau un peu plus rapide sur les pages lourdes (réglages éprouvés de Betterfox/Fastfox, sans effet sur la vie privée)
