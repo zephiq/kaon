@@ -217,6 +217,8 @@ const nWin = [...Services.wm.getEnumerator('navigator:browser')].length;
 open();
 const back = d.getElementById('kaon-glance');
 ok(back, "l'aperçu ne s'est pas ouvert");
+const urlbarBottom = d.getElementById('urlbar').getBoundingClientRect().bottom;
+ok(back.getBoundingClientRect().top >= urlbarBottom - 1, "l'aperçu passe sous la barre d'adresse");
 const b = back.querySelector('browser');
 await until(() => b.currentURI?.spec === A.url && b.contentTitle === 'Glance Kaon', 8000, 'page non chargée dans l\\'aperçu : ' + b.currentURI?.spec);
 win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

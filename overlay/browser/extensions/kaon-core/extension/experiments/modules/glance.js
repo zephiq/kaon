@@ -48,7 +48,15 @@ function openGlance(win, url, params) {
   box.append(bar, b);
   back.append(box);
   d.documentElement.append(back);
+  // la barre d'adresse est dans la couche supérieure : l'aperçu couvre seulement la zone des pages, sous la barre d'outils
+  const fit = () => {
+    const area = d.getElementById('tabbrowser-tabbox')?.getBoundingClientRect();
+    if (area) Object.assign(back.style, { top: area.top + 'px', left: area.left + 'px', width: area.width + 'px', height: area.height + 'px' });
+  };
+  fit();
+  win.addEventListener('resize', fit);
   const done = () => {
+    win.removeEventListener('resize', fit);
     win.removeEventListener('keydown', onKey, true);
     back.remove();
     win.gBrowser.selectedBrowser.focus();
