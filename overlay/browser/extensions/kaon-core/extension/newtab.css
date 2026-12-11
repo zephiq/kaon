@@ -112,3 +112,11 @@ html body.private { background: radial-gradient(1000px 500px at 50% -10%, rgb(va
 /* fond image : couvre toute la page, reste fixe */
 body.has-image { background-size: cover !important; background-position: center !important; background-attachment: fixed !important; }
 #themeBtn svg { fill: none; stroke: currentColor; }
+/* Contraste élevé de Windows : couleurs système ; bordures, choix actifs et focus restent visibles */
+@media (forced-colors: active) {
+  #search, .tile .ti, .btn, .app, #apps, #themePanel, #toast, .tile-form input, .apps-add input, .tp-theme, .tp-seg button { border: 1px solid ButtonText; }
+  .btn.primary, .ib.on, .tp-seg button.on, .tp-theme.on { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .tp-sw { forced-color-adjust: none; border: 1px solid ButtonText; } .tp-sw.on { outline: 2px solid Highlight; outline-offset: 2px; }
+  #top a, .apps-suite { color: LinkText; }
+  :focus-visible, #search:focus { outline: 2px solid Highlight; outline-offset: 2px; }
+}

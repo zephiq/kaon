@@ -26,7 +26,11 @@ function renderPage() {
   // nom : celui du site de vidéos s'il est reconnu, sinon le titre nettoyé de la page (« Voir … en streaming — Site » → titre)
   const a = analysis, title = (a && !a.generic && a.title) || info.name || info.title || host(info.url);
   $('htitle').textContent = title;
-  $('hsub').textContent = [a?.uploader && 'par ' + a.uploader, host(info.url), dur(a?.duration)].filter(Boolean).join(' · ');
+  const web = /^https?:/.test(info.url || ''); // page interne (ce panneau ouvert dans un onglet…) : pas d'identifiant moz-extension affiché
+  $('hsub').textContent = [a?.uploader && 'par ' + a.uploader, web && host(info.url), dur(a?.duration)].filter(Boolean).join(' · ');
+  // rien à proposer : état vide au lieu de sections vides
+  document.body.classList.toggle('empty', !info.items.length && (!web || !!a && (!!a.error || !a.heights)));
+  $('empty').hidden = !document.body.classList.contains('empty');
   const pic = (a && !a.generic && a.thumb) || info.image || a?.thumb;
   if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; }
   $('pageHead').textContent = info.target && info.target !== info.url ? 'Vidéo en cours de lecture' : 'Vidéo de la page';
