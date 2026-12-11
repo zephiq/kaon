@@ -133,9 +133,9 @@ pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
-pref("kaon.version", "1.1.0");   // version de Kaon (comparée au fichier de mises à jour)
+pref("kaon.version", "1.1.1");   // version de Kaon (comparée au fichier de mises à jour)
 pref("kaon.update.url", "");      // adresse du fichier de version (https), vide = pas de vérification
-// Résolutions DNS anticipées : coupées seulement pendant une session Tor (torGlobals), le reste du temps la navigation reste rapide
+// Résolutions DNS anticipées : coupées par défaut (bloc Sécurité plus bas) et forcées coupées pendant une session Tor (torGlobals)
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
 // Réseau un peu plus rapide sur les pages lourdes (réglages éprouvés de Betterfox/Fastfox, sans effet sur la vie privée)
 pref("network.http.max-connections", 1800);
@@ -161,3 +161,46 @@ pref("kaon.archive.hours", 0);     // fermer les onglets inutilisés après 12, 
 pref("kaon.forceDark", false);     // sites en sombre (prefers-color-scheme) même avec un thème Kaon clair
 pref("kaon.glance.enabled", true); // Maj+clic sur un lien : aperçu dans un panneau
 pref("kaon.boosts", "{}");         // CSS par site : { "domaine": { "css": "…", "on": true } }
+
+// --- Légèreté (revue 2) --- (Fission intact)
+pref("dom.ipc.processPrelaunch.fission.number", 1);        // un seul processus vide préchauffé au lieu de 3
+pref("browser.newtab.preload", false);                      // pas de page Nouvel onglet chargée d'avance en arrière-plan
+pref("browser.sessionstore.interval", 60000);               // session enregistrée toutes les 60 s au lieu de 15 s
+pref("browser.sessionhistory.max_total_viewers", 4);        // au plus 4 pages gardées en mémoire pour Précédent
+pref("browser.cache.memory.capacity", 65536);               // cache mémoire plafonné à 64 Mo
+pref("browser.tabs.unloadOnLowMemory", true);               // onglets déchargés quand la mémoire manque
+pref("browser.tabs.min_inactive_duration_before_unload", 300000);
+
+// --- Sécurité (revue 2) ---
+// Fenêtres Tor : DNS toujours chez le proxy, et jamais de repli « en direct » des requêtes système (OCSP…) si Tor échoue
+pref("network.proxy.socks_remote_dns", true);
+pref("network.proxy.socks5_remote_dns", true);
+pref("network.proxy.failover_direct", false);
+pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);
+// Connexions et résolutions anticipées : elles contactent des sites jamais visités (et sortiraient hors de Tor)
+pref("network.prefetch-next", false);
+pref("network.dns.disablePrefetch", true);
+pref("network.dns.disablePrefetchFromHTTPS", true);
+pref("network.http.speculative-parallel-limit", 0);
+pref("browser.places.speculativeConnect.enabled", false);
+pref("browser.urlbar.speculativeConnect.enabled", false);
+// TLS et certificats
+pref("dom.security.https_only_mode_send_http_background_request", false); // pas de requête HTTP en clair en parallèle
+pref("security.tls.enable_0rtt_data", false);               // pas de 0-RTT (rejouable)
+pref("security.remote_settings.crlite_filters.enabled", true);
+pref("security.pki.crlite_mode", 2);                         // révocation vérifiée en local (CRLite), sans OCSP
+pref("security.ssl.require_safe_negotiation", true);        // peut refuser de très vieux serveurs (renégociation non sûre)
+pref("security.cert_pinning.enforcement_level", 2);
+// Divers
+pref("network.file.disable_unc_paths", true);               // pas de chemin réseau \\serveur (fuite du hachage NTLM de Windows)
+pref("network.gio.supported-protocols", "");
+pref("geo.provider.ms-windows-location", false);            // géolocalisation par Mozilla seulement sur demande, jamais par Windows
+pref("pdfjs.enableScripting", false);                        // pas de JavaScript dans les PDF
+pref("network.IDN_show_punycode", true);                     // adresses en caractères trompeurs affichées en xn--…
+pref("security.csp.reporting.enabled", false);
+pref("browser.download.always_ask_before_handling_new_types", true);
+pref("browser.contentanalysis.enabled", false);
+pref("security.dialog_enable_delay", 1000);
+pref("network.auth.subresource-http-auth-allow", 1);         // pas de fenêtre d'identifiants ouverte par une image d'un autre site
+pref("extensions.webcompat-reporter.enabled", false);
+pref("security.webauthn.always_allow_direct_attestation", false);

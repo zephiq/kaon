@@ -1,6 +1,6 @@
 # Réglages GitHub à faire à la main
 
-Ces réglages ne peuvent pas être faits par les fichiers du dépôt. Ils se font sur la page du dépôt, dans l'interface GitHub.
+Ce que les fichiers du dépôt ne peuvent pas régler se fait sur la page GitHub du dépôt.
 
 ## Après la création du dépôt
 
@@ -10,7 +10,7 @@ Ces réglages ne peuvent pas être faits par les fichiers du dépôt. Ils se fon
 - [ ] **Topics** : `firefox`, `firefox-esr`, `gecko`, `browser`, `web-browser`, `windows`, `privacy`, `mozilla`, `yt-dlp`, `tor`.
 - [ ] **Security Advisories** : Settings > Security > Code security > activer « Private vulnerability reporting » (nécessaire pour [SECURITY.md](../SECURITY.md)).
 - [ ] **Issues** : activées ; le formulaire vide est désactivé par `.github/ISSUE_TEMPLATE/config.yml`.
-- [ ] **Captures d'écran** : ajouter des PNG dans `docs/images/` et décommenter le bloc du README.
+- [ ] **Capture d'écran** : enregistrer une image `docs/images/kaon.png` (fenêtre de Kaon avec la page d'accueil, ou le panneau du téléchargeur ouvert sur une vidéo), puis retirer le commentaire HTML autour de l'image en haut du README. Sous Windows : Maj+Win+S, ou la capture intégrée de Kaon. Fenêtre à environ 1200 px de large, sans onglet ni donnée personnelle visibles.
 
 ## Publier une release
 
