@@ -32,6 +32,18 @@ Section "Kaon"
   StrCpy $1 "$INSTDIR" "" -4
   StrCmp $1 "Kaon" +2
   StrCpy $INSTDIR "$INSTDIR\Kaon"
+  ; jamais dans le dossier du profil (%APPDATA%\Mozilla\Kaon) ni du cache : le désinstalleur effacerait le profil
+  StrLen $5 "$APPDATA\Mozilla"
+  StrCpy $6 "$INSTDIR" $5
+  StrCmp $6 "$APPDATA\Mozilla" bad_dir
+  StrLen $5 "$LOCALAPPDATA\Mozilla"
+  StrCpy $6 "$INSTDIR" $5
+  StrCmp $6 "$LOCALAPPDATA\Mozilla" bad_dir 0
+  Goto dir_fine
+  bad_dir:
+  MessageBox MB_ICONSTOP "Kaon ne peut pas être installé dans $INSTDIR : ce dossier est réservé au profil (favoris, historique). Choisissez un autre dossier." /SD IDOK
+  Abort
+  dir_fine:
   ; dossier déjà rempli par autre chose que Kaon : refusé (le désinstalleur effacera tout le dossier)
   IfFileExists "$INSTDIR\Desinstaller Kaon.exe" ok_dir
   FindFirst $3 $4 "$INSTDIR\*.*"
@@ -88,9 +100,21 @@ Section "Uninstall"
   ; le programme seulement : le profil (favoris, historique…) reste dans %APPDATA%\Mozilla\Kaon
   Delete "$DESKTOP\Kaon.lnk"
   Delete "$SMPROGRAMS\Kaon.lnk"
-  ; seulement un dossier qui contient bien Kaon
+  ; Kaon ouvert : on n'efface rien (une désinstallation à moitié faite casserait l'installation)
+  IfFileExists "$INSTDIR\kaon.exe" 0 +7
+  ClearErrors
+  FileOpen $0 "$INSTDIR\kaon.exe" a
+  IfErrors 0 +3
+  MessageBox MB_ICONSTOP "Kaon est ouvert. Fermez-le puis relancez la désinstallation." /SD IDOK
+  Abort
+  FileClose $0
+  ; seulement un dossier qui contient bien Kaon, et jamais le dossier du profil
+  StrLen $5 "$APPDATA\Mozilla"
+  StrCpy $6 "$INSTDIR" $5
+  StrCmp $6 "$APPDATA\Mozilla" skip_rm
   IfFileExists "$INSTDIR\kaon.exe" 0 +2
   RMDir /r "$INSTDIR"
+  skip_rm:
   DeleteRegKey HKCU "${UNINST}"
   DeleteRegKey HKCU "Software\Kaon"
 SectionEnd

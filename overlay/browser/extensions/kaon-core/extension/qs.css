@@ -11,7 +11,7 @@
   --ease: cubic-bezier(.2,.8,.2,1); --t-fast: .12s; --t-med: .2s;
 }
 * { box-sizing: border-box; }
-body { margin: 0; width: 340px; padding: 12px; background: var(--s1); color: var(--text); font: var(--fs-md) "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+body { margin: 0; width: 340px; max-width: 100%; padding: 12px; background: var(--s1); color: var(--text); font: var(--fs-md) "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   animation: k-pop var(--t-med) var(--ease); }
 @keyframes k-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 button, select, input { font: inherit; color: inherit; }

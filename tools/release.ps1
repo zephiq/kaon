@@ -2,6 +2,9 @@
 #   C:\kaon-build\release\Kaon-<version>-setup.exe      installateur (sans droits administrateur)
 #   C:\kaon-build\release\Kaon-<version>-portable.zip   version portable (clé USB) : Kaon.exe + App\ + Profil\
 # Usage : .\tools\mach.ps1 package ; .\tools\release.ps1
+#   C:\kaon-build\release\update.json                   fichier de mises à jour À PUBLIER À LA MAIN (copier dans le dépôt, git push) ; jamais publié par ce script
+# Refuse de travailler si le paquet « mach package » est plus ancien que la dernière compilation.
+param([string]$Notes)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $base = Get-Content (Join-Path $root 'base.json') -Raw | ConvertFrom-Json
@@ -10,6 +13,12 @@ $ver = [regex]::Match((Get-Content (Join-Path $root 'prefs\kaon.js') -Raw), 'pre
 if (-not $ver) { throw 'kaon.version introuvable dans prefs\kaon.js' }
 $zip = Get-ChildItem $dist -Filter 'kaon-*.win64.zip' | Where-Object Name -notmatch 'xpt' | Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $zip) { throw 'Paquet introuvable : lancez d''abord .\tools\mach.ps1 package' }
+# le paquet doit être postérieur à tout fichier compilé (hors dossier distribution, réécrit par apply.ps1) : sinon il contient une ancienne version
+$bin = Join-Path $dist 'bin'
+$newest = Get-ChildItem $bin -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike (Join-Path $bin 'distribution\*') } | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($newest -and $newest.LastWriteTime -gt $zip.LastWriteTime) {
+  throw "Paquet périmé : $($zip.Name) date du $($zip.LastWriteTime) mais $($newest.FullName) a été compilé le $($newest.LastWriteTime). Lancez d'abord .\tools\mach.ps1 package"
+}
 $out = 'C:\kaon-build\release'
 $work = Join-Path $out 'work'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
@@ -44,4 +53,17 @@ $pzip = Join-Path $out "Kaon-$ver-portable.zip"
 if (Test-Path $pzip) { Remove-Item $pzip -Force }
 Compress-Archive (Join-Path $port '*') $pzip
 Remove-Item $work -Recurse -Force
+
+# 4. update.json (lu par Kaon à l'adresse kaon.update.url) : à vérifier puis à publier à la main
+$notesOut = $Notes
+if (-not $notesOut -and (Test-Path (Join-Path $root 'update.json'))) {
+  $old = Get-Content (Join-Path $root 'update.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($old.version -eq $ver) { $notesOut = $old.notes } # même version : on garde les notes déjà écrites
+}
+if (-not $notesOut) { Write-Warning 'Aucune note de version : relancez avec -Notes "..." ou complétez update.json.' }
+$sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+$upd = [ordered]@{ version = $ver; url = "https://github.com/zephiq/kaon/releases/download/v$ver/Kaon-$ver-setup.exe"; sha256 = $sha; notes = [string]$notesOut }
+$updFile = Join-Path $out 'update.json'
+[IO.File]::WriteAllText($updFile, (($upd | ConvertTo-Json) -replace '\\u0027', "'") + "`n", (New-Object System.Text.UTF8Encoding $false))
+Write-Host "update.json écrit dans $updFile (non publié : le copier dans le dépôt puis pousser)."
 Get-Item $setup, $pzip | Select-Object Name, @{ n = 'Mo'; e = { [math]::Round($_.Length / 1MB) } }

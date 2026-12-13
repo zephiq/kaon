@@ -1,5 +1,7 @@
 ﻿/* Panneau du téléchargeur, mise en page de l'ancien Kaon */
-body { width: 440px; }
+body { width: 440px; max-width: 100%; }
+/* ouvert dans un onglet : centré */
+@media (min-width: 600px) { body { margin-inline: auto; } }
 .mp-head { display: flex; align-items: center; gap: 12px; padding: 4px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .mp-head > div { flex: 1; min-width: 0; }
 .mp-head b, .mp-head small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -11,7 +13,7 @@ h4 { margin: 16px 4px 8px; font-size: var(--fs-md); font-weight: 600; color: var
 .mp-info { flex: 1; min-width: 0; }
 .mp-info b, .mp-info small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mp-info b { font-weight: 500; font-size: var(--fs-md); } .mp-info small { color: var(--muted); font-size: var(--fs-xs); }
-.badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .03em; padding: 2px 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 20%, transparent); color: color-mix(in srgb, var(--accent) 60%, white); margin-right: 4px; vertical-align: 1px; }
+.badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .03em; padding: 2px 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 20%, transparent); color: color-mix(in srgb, var(--accent) 60%, var(--text)); margin-right: 4px; vertical-align: 1px; }
 .mp-row select { height: 28px; font-size: var(--fs-sm); max-width: 128px; }
 .go { width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--accent-bg); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; padding: 0; }
 .go:hover { filter: brightness(1.1); }

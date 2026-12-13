@@ -91,7 +91,12 @@ async function ffmpegUpdate() {
     const old = PathUtils.join(mediaDir(), 'ffmpeg-old');
     await IOUtils.remove(old, { recursive: true, ignoreAbsent: true });
     await IOUtils.move(FFMPEG_DIR(), old);
-    await IOUtils.move(ready, FFMPEG_DIR());
+    try {
+      await IOUtils.move(ready, FFMPEG_DIR());
+    } catch (e) {
+      await IOUtils.move(old, FFMPEG_DIR()); // jamais sans ffmpeg (fenêtre Tor : réinstallation impossible)
+      throw e;
+    }
     IOUtils.remove(old, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage de ffmpeg', e));
   })().finally(() => {
     media.installing = null;
@@ -190,14 +195,19 @@ function watchMedia(win) {
     },
   });
   // onglet fermé pendant une capture : capture abandonnée, fichiers temporaires effacés
-  win.gBrowser.tabContainer.addEventListener('TabClose', (e) => {
-    const b = e.target.linkedBrowser, st = capture.byBrowser.get(b);
+  const abort = (b) => {
+    const st = capture.byBrowser.get(b);
     if (!st) return;
     st.on = false;
     capture.byBrowser.delete(b);
     capture.ids.delete(b.browserId);
     publishCapture();
     for (const t of st.tracks.values()) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true }));
+  };
+  win.gBrowser.tabContainer.addEventListener('TabClose', (e) => abort(e.target.linkedBrowser));
+  // fenêtre fermée : pas de TabClose pour ses onglets
+  win.addEventListener('unload', () => {
+    for (const b of win.gBrowser.browsers) abort(b);
   });
 }
 

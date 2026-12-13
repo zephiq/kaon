@@ -10,17 +10,23 @@ const dur = (s) => { s = Math.round(s || 0); if (!s) return ''; const h = Math.f
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const STATE = { queued: 'En attente', preparing: 'Préparation…', running: 'Téléchargement', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
 const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-let tabId, info = null, analysis = null;
+let tabId, info = null, analysis = null, seq = 0; // seq : défilement rapide ou relance, seule la réponse de la dernière analyse compte
+const analyse = () => { const n = ++seq; return K.mediaThumb(tabId).then((a) => { if (n !== seq) return; analysis = a; renderPage(); renderStreams(); }, () => { if (n === seq) { analysis = { error: 1 }; renderPage(); } }); };
 const previews = new Map(); // url du flux → { img, duration, height, hasVideo, hasAudio }
 
-function goButton(onclick) { const b = el('button', { className: 'go', title: 'Télécharger' }); b.innerHTML = DL_ICON; b.onclick = onclick; return b; }
+// un seul clic compte : le bouton reste inactif jusqu'à la réponse (un double clic lançait deux téléchargements)
+function goButton(onclick) {
+  const b = el('button', { className: 'go', type: 'button', title: 'Télécharger' }); b.innerHTML = DL_ICON;
+  b.onclick = async () => { b.disabled = true; try { await onclick(); } catch (e) { $('status').textContent = e.message; } b.disabled = false; };
+  return b;
+}
 function row({ thumb, icon = '🎞', badge, name, sub, select, onGo }) {
   const prev = thumb ? el('img', { className: 'mp-prev', src: thumb, alt: '' }) : el('span', { className: 'mp-prev', textContent: icon });
   return el('div', { className: 'mp-row' }, prev,
     el('div', { className: 'mp-info' }, el('b', {}, el('span', { className: 'badge', textContent: badge, title: badge === 'HLS' || badge === 'DASH' ? `Flux en morceaux (${badge})` : '' }), name), el('small', { textContent: sub })),
     select || null, goButton(() => onGo(select ? select.value : 'best')));
 }
-const options = (list) => { const s = el('select'); for (const [v, l] of list) s.add(new Option(l, v)); return s; };
+const options = (list) => { const s = el('select'); s.setAttribute('aria-label', 'Qualité'); for (const [v, l] of list) s.add(new Option(l, v)); return s; };
 
 function renderPage() {
   // nom : celui du site de vidéos s'il est reconnu, sinon le titre nettoyé de la page (« Voir … en streaming — Site » → titre)
@@ -32,7 +38,7 @@ function renderPage() {
   document.body.classList.toggle('empty', !info.items.length && (!web || !!a && (!!a.error || !a.heights)));
   $('empty').hidden = !document.body.classList.contains('empty');
   const pic = (a && !a.generic && a.thumb) || info.image || a?.thumb;
-  if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; }
+  if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; } else $('hthumb').hidden = true; // vidéo suivante sans image : pas celle de la précédente
   $('pageHead').textContent = info.target && info.target !== info.url ? 'Vidéo en cours de lecture' : 'Vidéo de la page';
   const box = $('page');
   if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: '⟳ Analyse de la vidéo en cours…' }));
@@ -77,23 +83,24 @@ function renderStreams() {
       langs.length ? 'Audio : ' + langs.join(', ') : '', stl.length ? `Sous-titres : ${stl.length > 3 ? stl.length : stl.join(', ')}` : ''].filter(Boolean).join(' · ');
     const r = row({ thumb: pv?.img || (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
       const s = stream || v === 'audio' || v === 'best' ? m : g.list[+v] || m;
-      K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs); // toutes les langues et tous les sous-titres inclus
+      return K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs); // toutes les langues et tous les sous-titres inclus
     } });
     return r;
   }));
 }
 
 async function renderJobs() {
-  const jobs = await K.mediaJobs(); // léger : pas d'analyse de la page
+  const n = (renderJobs.n = (renderJobs.n || 0) + 1), jobs = await K.mediaJobs(); // léger : pas d'analyse de la page
+  if (n !== renderJobs.n) return; // une réponse plus récente est déjà passée
   const key = JSON.stringify(jobs); if (key === renderJobs.key) return; renderJobs.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
   $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
     const step = j.total > 1 && j.state === 'running' ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
-    const detail = j.state === 'error' ? j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
-      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state];
-    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), title }); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; K.mediaAction(j.id, action).then(renderJobs); }; return b; };
+    const detail = j.state === 'error' ? j.error || STATE.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
+      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state] || '';
+    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), type: 'button', title }); b.setAttribute('aria-label', title + ' : ' + j.title); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(j.id, action).then(renderJobs, () => { b.disabled = false; }); }; return b; };
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';
     const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
     const STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
@@ -105,7 +112,7 @@ async function renderJobs() {
         el('div', { className: 'job-info' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
           el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail })),
         el('span', { className: 'job-act' }, ...actions)),
-      live ? el('div', { className: 'bar' }, Object.assign(el('i'), { style: `width:${j.pct || 0}%` })) : '');
+      live ? el('div', { className: 'bar' }, Object.assign(el('i'), { style: `width:${Math.max(0, Math.min(100, +j.pct || 0))}%` })) : '');
   }) : [el('div', { className: 'mp-note', textContent: 'Aucun téléchargement.' })]));
 }
 
@@ -115,16 +122,16 @@ async function renderJobs() {
   if (/[?&]tab=(\d+)/.test(location.search)) tabId = +RegExp.$1; // ouverture directe pour un onglet donné (vérifications)
   $('folder').onclick = () => K.mediaAction(0, 'folder');
   $('clear').onclick = () => K.mediaAction(0, 'clear').then(renderJobs);
-  info = await K.mediaInfo(tabId);
+  info = await K.mediaInfo(tabId).catch(() => ({ items: [], others: [], url: '', status: 'Onglet inaccessible.' })); // jamais une page blanche
   $('status').textContent = info.status;
   renderPage(); renderStreams(); renderJobs();
-  let seq = 0; // défilement rapide : seule la réponse de la dernière vidéo compte
-  const analyse = () => { const n = ++seq; return K.mediaThumb(tabId).then((a) => { if (n !== seq) return; analysis = a; renderPage(); renderStreams(); }, () => { if (n === seq) { analysis = { error: 1 }; renderPage(); } }); };
   analyse();
   // progression en direct ; les nouveaux flux apparaissent pendant la lecture
   // rappel seulement après la réponse précédente : jamais d'appels qui s'empilent sur une page lourde (YouTube)
   const tick = async () => { try { const n = await K.mediaInfo(tabId); $('status').textContent = n.status; const moved = n.target !== info.target; // vidéo suivante (TikTok, Shorts) : nouvelle analyse
-      if (moved || JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name) { info = n; renderStreams(); renderPage(); }
+      const changed = moved || JSON.stringify(n.items) !== JSON.stringify(info.items) || n.name !== info.name;
+      info = n; // toujours : « Autres éléments » (renderOthers) lit info.others
+      if (changed) { renderStreams(); renderPage(); }
       if (moved) { analysis = null; renderPage(); analyse(); } renderOthers(); await renderJobs(); } finally { setTimeout(tick, 1500); } };
   tick();
 })();
@@ -140,9 +147,9 @@ async function renderJobs() {
   };
   paintRec(await K.mediaCapture(tabId, 'status'));
   btn.onclick = async () => {
-    const st = await K.mediaCapture(tabId, 'status');
     btn.disabled = true;
-    paintRec(await K.mediaCapture(tabId, st.on ? 'stop' : 'start'));
+    try { const st = await K.mediaCapture(tabId, 'status'); paintRec(await K.mediaCapture(tabId, st.on ? 'stop' : 'start')); }
+    catch (e) { $('status').textContent = e.message; }
     btn.disabled = false;
     recTick();
     renderJobs();
@@ -164,14 +171,16 @@ function renderOthers() {
 // Bouton ⟳ : relance toute la détection de la page
 document.getElementById('redetect').onclick = async () => {
   const btn = document.getElementById('redetect');
-  btn.classList.add('spin');
-  analysis = null; previews.clear(); renderPage();
-  await K.mediaRefresh(tabId);
-  info = await K.mediaInfo(tabId);
-  renderStreams(); renderPage();
-  analysis = await K.mediaThumb(tabId);
-  renderPage(); renderStreams();
-  btn.classList.remove('spin');
+  if (btn.disabled || !info) return; // pas de relance en double, ni avant le premier affichage
+  btn.disabled = true; btn.classList.add('spin');
+  try {
+    analysis = null; previews.clear(); renderPage();
+    await K.mediaRefresh(tabId);
+    info = await K.mediaInfo(tabId);
+    renderStreams(); renderPage();
+    await analyse();
+  } catch (e) { $('status').textContent = e.message; }
+  btn.disabled = false; btn.classList.remove('spin');
 };
 // page complète des téléchargements de vidéos, dans un onglet
 document.getElementById('allDl').onclick = () => { browser.tabs.create({ url: browser.runtime.getURL('downloads.html') }); window.close(); };

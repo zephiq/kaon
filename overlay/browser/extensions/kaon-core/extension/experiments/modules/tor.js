@@ -64,6 +64,8 @@ async function torUpdateFetch() {
   if (!(await IOUtils.exists(torExe()))) return; // pas encore installé : rien à mettre à jour
   const latest = await torLatest();
   if (latest.version === Services.prefs.getStringPref('kaon.tor.version', '')) return;
+  // ancienne version préparée oubliée d'abord : torApplyUpdate ne doit jamais déplacer un dossier à moitié extrait
+  Services.prefs.clearUserPref('kaon.tor.staged');
   await IOUtils.remove(torNewDir(), { recursive: true, ignoreAbsent: true });
   await torFetch(torNewDir(), latest);
   Services.prefs.setStringPref('kaon.tor.staged', latest.version);
@@ -154,8 +156,9 @@ function torStart() {
   return mine;
 }
 function torStop() {
-  const p = tor.proc;
-  if (p) tor.killing = killTree(p).catch(() => { /* processus déjà arrêté */ });
+  const p = tor.proc, prev = tor.ready;
+  // le prochain lancement attend aussi l'ancien (installation en cours) : jamais deux extractions dans le même dossier
+  tor.killing = Promise.all([tor.killing, prev?.catch(() => {}), p && killTree(p).catch(() => { /* processus déjà arrêté */ })]);
   tor.proc = null;
   tor.ready = null;
   torStatus({ state: 'off', pct: 0, message: '' });

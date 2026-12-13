@@ -17,8 +17,9 @@ const val = (b, on) => { const v = b.dataset[on ? 'on' : 'off']; return v === un
     b.onchange = () => K.setAddonEnabled(b.dataset.addon, b.checked);
   }
   const doh = document.getElementById('doh');
-  doh.value = prefs['network.trr.mode'] === 5 || prefs['network.trr.mode'] === 0 ? 'off' : prefs['network.trr.uri'];
-  if (!doh.value) doh.value = 'off';
+  const uri = prefs['network.trr.uri'], dohOn = ![0, 5].includes(prefs['network.trr.mode']) && !!uri;
+  if (dohOn && ![...doh.options].some((o) => o.value === uri)) doh.add(new Option(uri, uri)); // serveur choisi ailleurs : affiché tel quel, pas « Désactivé »
+  doh.value = dohOn ? uri : 'off';
   doh.onchange = async () => {
     if (doh.value === 'off') return K.setPref('network.trr.mode', 5);
     await K.setPref('network.trr.uri', doh.value);
@@ -77,23 +78,23 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
   const box = document.getElementById('accents');
   for (const c of ACCENTS) {
     const b = document.createElement('button');
-    b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c;
+    b.type = 'button'; b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c; b.setAttribute('aria-label', 'Accent ' + c);
     b.onclick = () => changed('kaon.accent', c);
     box.append(b);
   }
   const grid = document.getElementById('themeGrid');
   for (const t of KAON_THEMES) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'theme-chip'; b.dataset.id = t.id; b.title = t.desc;
+    b.type = 'button'; b.className = 'theme-chip'; b.dataset.id = t.id; b.title = t.desc; b.setAttribute('aria-pressed', 'false');
     const dot = document.createElement('i'); dot.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
-    b.append(dot, t.name);
+    b.append(dot, Object.assign(document.createElement('span'), { textContent: t.name }));
     // nouveau thème : son propre accent (le choix d'accent précédent est oublié)
     b.onclick = async () => { await K.setPref('kaon.accent', null); delete p['kaon.accent']; changed('kaon.theme', t.id); };
     grid.append(b);
   }
   const seg = (id, items, name, conv = (v) => v) => {
     const el = document.getElementById(id);
-    for (const [v, label] of items) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = label; b.onclick = () => changed(name, conv(v)); el.append(b); }
+    for (const [v, label] of items) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = label; b.setAttribute('aria-pressed', 'false'); b.onclick = () => changed(name, conv(v)); el.append(b); }
   };
   seg('segTb', [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], 'kaon.theme.tb');
   seg('segR', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], 'kaon.theme.radius', Number);
@@ -102,9 +103,10 @@ const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185
   nt.onchange = () => changed('kaon.theme.nt', nt.value);
   function paintThemeUI() {
     const k = KaonTheme.tokens(p);
-    for (const b of box.children) b.classList.toggle('on', b.dataset.c === k.accent);
-    for (const b of grid.children) b.classList.toggle('on', b.dataset.id === k.id);
-    const pick = (id, v) => { for (const b of document.getElementById(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
+    const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    for (const b of box.children) mark(b, b.dataset.c === k.accent);
+    for (const b of grid.children) mark(b, b.dataset.id === k.id);
+    const pick = (id, v) => { for (const b of document.getElementById(id).children) mark(b, b.dataset.v === String(v)); };
     pick('segTb', p['kaon.theme.tb'] || 'plain'); pick('segR', k.radius); pick('segD', p['browser.uidensity'] ?? 0);
     nt.value = p['kaon.theme.nt'] || 'theme';
   }
@@ -140,14 +142,18 @@ const TB_ICONS = {
 };
 (async () => {
   const box = document.getElementById('tbItems');
+  let seq = 0; // deux clics rapprochés : seule la dernière réponse est dessinée
   const paintItems = async () => {
+    const n = ++seq, items = await K.getToolbarItems();
+    if (n !== seq) return;
     // élément sans icône connue (ajouté côté parent.js sans dessin ici) : écarté plutôt que d'afficher une case vide
-    box.replaceChildren(...(await K.getToolbarItems()).filter((it) => TB_ICONS[it.id]).map((it) => {
+    box.replaceChildren(...items.filter((it) => TB_ICONS[it.id]).map((it) => {
       const b = document.createElement('button');
       b.className = 'tbi' + (it.on ? ' on' : ''); b.title = it.label + (it.on ? ' : affiché' : ' : masqué');
       b.setAttribute('aria-pressed', String(!!it.on)); b.setAttribute('aria-label', it.label);
       b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TB_ICONS[it.id]}</svg>`;
-      b.onclick = async () => { await K.setToolbarItem(it.id, !it.on); paintItems(); };
+      b.dataset.id = it.id;
+      b.onclick = async () => { await K.setToolbarItem(it.id, !it.on); await paintItems(); box.querySelector(`[data-id="${it.id}"]`)?.focus(); }; // le bouton est redessiné : le focus clavier y revient
       return b;
     }));
   };
@@ -223,7 +229,8 @@ document.getElementById('setImpBtn').onclick = async () => {
   const box = document.getElementById('keys'), msg = document.getElementById('keysMsg'), L = KaonLogic;
   const say = (t, err) => { msg.textContent = t; msg.classList.toggle('err', !!err); };
   let list = await K.getShortcuts(), user = {};
-  try { user = JSON.parse((await K.getPrefs(['kaon.shortcuts']))['kaon.shortcuts'] || '{}') || {}; } catch {}
+  try { user = JSON.parse((await K.getPrefs(['kaon.shortcuts']))['kaon.shortcuts'] || '{}'); } catch {}
+  if (!user || typeof user !== 'object' || Array.isArray(user)) user = {};
   const save = async (id, combo) => {
     if (combo) user[id] = combo; else delete user[id];
     await K.setPref('kaon.shortcuts', JSON.stringify(user));
@@ -239,7 +246,7 @@ document.getElementById('setImpBtn').onclick = async () => {
     def.onclick = async () => {
       const other = list.find((o) => o.id !== s.id && o.cur === s.def);
       if (other) return say(`${L.label(s.def)} est déjà utilisé par « ${other.label} ».`, true);
-      await save(s.id, null); say(`${s.label} : ${L.label(s.def)}.`);
+      await save(s.id, null); say(`${s.label} : ${L.label(s.def)}.`); box.querySelector(`[data-id="${s.id}"]`)?.focus();
     };
     let listening = false;
     const stop = () => { listening = false; k.setAttribute('aria-pressed', 'false'); k.textContent = L.label(s.cur); K.run('keysResume'); };

@@ -152,7 +152,8 @@ async function playingTarget(browser) {
 }
 function analyzePage(win, url, browser) {
   if (!/^https?:/.test(url)) return Promise.resolve({ error: 'Page non prise en charge.' });
-  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + 'page|' + url;
+  // Tor séparé : une analyse faite hors Tor (miniature) n'est jamais resservie à une fenêtre Tor
+  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + (win.__kaonTor ? 't|' : '') + 'page|' + url;
   if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
     const first = await analyzeUrl(win, url);
@@ -173,7 +174,7 @@ function analyzePage(win, url, browser) {
 }
 function analyzeUrl(win, url, referer) {
   if (!/^https?:/.test(url)) return Promise.resolve({ error: 'Page non prise en charge.' });
-  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + url; // analyses privées séparées
+  const key = (PrivateBrowsingUtils.isWindowPrivate(win) ? 'p|' : 'n|') + (win.__kaonTor ? 't|' : '') + url; // analyses privées et Tor séparées
   if (analyses.has(key)) return analyses.get(key);
   const p = (async () => {
     await mediaReady(win);
@@ -204,9 +205,12 @@ function analyzeUrl(win, url, referer) {
         environment: { PYTHONUTF8: '1' },
         environmentAppend: true
       });
+      // site muet : jamais d'analyse (gardée en cache) bloquée sans fin
+      const kill = setTimeout(() => killTree(proc).catch(() => { /* processus déjà arrêté */ }), 90000);
       let out = '';
       for (let c; (c = await proc.stdout.readString().catch(() => ''));) out += c;
       await proc.wait();
+      clearTimeout(kill);
       const line = out.split(/\r?\n/).find((l) => l.startsWith('{')); // la ligne JSON (les avertissements éventuels sont à part)
       if (!line) throw new Error(out.trim().split(/\r?\n/).pop() || 'Aucune réponse.');
       const j = JSON.parse(line);

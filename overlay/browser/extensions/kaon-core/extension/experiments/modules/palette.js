@@ -113,11 +113,12 @@ function openPalette(win, mode) {
   };
   const run = (i, newTab) => {
     const it = items[i];
-    if (!it) return;
+    if (!it || !back.isConnected) return; // déjà lancée (Entrée tapée deux fois pendant la recherche)
     close();
     it.run(newTab);
   };
   const render = async () => {
+    dirty = false;
     const raw = input.value.trim(), q = norm(raw), words = q.split(/\s+/).filter(Boolean), my = ++gen;
     const hit = (...t) => {
       const s = norm(t.join(' '));
@@ -126,7 +127,7 @@ function openPalette(win, mode) {
     const next = [];
     for (const t of win.gBrowser.tabs) {
       const u = t.linkedBrowser.currentURI.spec;
-      if (t.closing || /^about:(newtab|home|blank)/.test(u) || !hit(t.label, u)) continue;
+      if (t.closing || (/^about:(newtab|home|blank)/.test(u) || /^moz-extension:.*\/newtab\.html/.test(u)) || !hit(t.label, u)) continue;
       next.push({ kind: 'Onglet', kindId: 'tab', title: t.label, sub: host(u), icon: t.image || '', run: () => {
           if (t.__kaonSpace && t.__kaonSpace !== curSpace(win)) switchSpace(win, t.__kaonSpace);
           win.gBrowser.selectedTab = t;
@@ -162,10 +163,12 @@ function openPalette(win, mode) {
     sel = 0;
     paint();
   };
-  let typing = 0;
+  // Entrée tapée avant la fin de la recherche : on attend les résultats du texte saisi, sinon l'ancienne liste serait lancée
+  let typing = 0, dirty = false, ready = null;
   input.oninput = () => {
+    dirty = true;
     win.clearTimeout(typing);
-    typing = win.setTimeout(render, 120);
+    typing = win.setTimeout(() => (ready = render()), 120);
   }; // une recherche dans l'historique par pause de frappe, pas par touche
   input.onkeydown = (e) => {
     if (e.key === 'ArrowDown') {
@@ -180,7 +183,12 @@ function openPalette(win, mode) {
     }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      run(sel, e.ctrlKey);
+      const nt = e.ctrlKey;
+      if (dirty) {
+        win.clearTimeout(typing);
+        ready = render();
+      }
+      ready.then(() => run(sel, nt));
     }
     else if (e.key === 'Escape') {
       e.preventDefault();
@@ -190,6 +198,6 @@ function openPalette(win, mode) {
   back.onmousedown = (e) => {
     if (e.target === back) close();
   };
-  render();
+  ready = render();
   input.focus();
 }

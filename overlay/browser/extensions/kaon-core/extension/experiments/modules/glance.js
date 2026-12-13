@@ -58,6 +58,7 @@ function openGlance(win, url, params) {
   const done = () => {
     win.removeEventListener('resize', fit);
     win.removeEventListener('keydown', onKey, true);
+    win.gBrowser.tabContainer.removeEventListener('TabSelect', done);
     back.remove();
     win.gBrowser.selectedBrowser.focus();
   };
@@ -101,6 +102,6 @@ function openGlance(win, url, params) {
       hasValidUserGestureActivation: true
     }
   );
-  win.gBrowser.tabContainer.addEventListener('TabSelect', done, { once: true }); // autre onglet : l'aperçu se ferme
+  win.gBrowser.tabContainer.addEventListener('TabSelect', done); // autre onglet : l'aperçu se ferme
   b.focus();
 }

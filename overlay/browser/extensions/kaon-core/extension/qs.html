@@ -17,7 +17,7 @@
     <summary>Plus de thèmes</summary>
     <div id="themeGrid" class="theme-grid"></div>
     <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb"></div></div>
-    <div class="row"><div><b>Fond de l'accueil</b></div><select id="selNt"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image" title="Choisie avec Personnaliser, sur la page d'accueil">Image</option></select></div>
+    <div class="row"><div><b>Fond de l'accueil</b></div><select id="selNt" aria-label="Fond de l'accueil"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image" title="Choisie avec Personnaliser, sur la page d'accueil">Image</option></select></div>
     <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR"></div></div>
     <div class="row"><div><b>Densité</b></div><div class="seg" id="segD"></div></div>
   </details>
@@ -30,7 +30,7 @@
   <label class="row"><div><b>Onglets verticaux</b><small>S'agrandit au survol</small></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
   <label class="row"><div><b>Barre latérale à droite</b></div><input type="checkbox" data-pref="sidebar.position_start" data-on="false" data-off="true"></label>
   <label class="row"><div><b>Barre d'outils en bas</b></div><input type="checkbox" data-pref="kaon.ui.toolbarBottom"></label>
-  <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs</small></div><select id="sleepMin" title="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
+  <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs</small></div><select id="sleepMin" title="Mettre en veille après" aria-label="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
   <div class="row"><div><b>Fermer les onglets inactifs</b><small>Sauf épinglés, sonores ou en saisie ; Ctrl+Maj+T pour rouvrir</small></div><select id="archiveH" aria-label="Fermer les onglets inactifs après"><option value="0">Jamais</option><option value="12">12 h</option><option value="24">24 h</option><option value="168">7 jours</option></select></div>
   <label class="row"><div><b>Restaurer la session</b><small>Rouvre vos onglets au démarrage</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
   </section>
@@ -45,7 +45,7 @@
   <label class="row"><div><b data-info="Empêche les sites de connaître l'adresse de votre ordinateur sur votre réseau local par WebRTC (la technologie des appels vidéo).">Masquer l'IP locale</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
   <label class="row"><div><b>Bloquer les pop-ups</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
   <div class="row"><div><b data-info="Le DNS traduit un nom de site (exemple.fr) en adresse. Sans chiffrement, votre fournisseur d'accès voit tous les sites que vous visitez. Chiffré, il ne les voit plus.">DNS chiffré</b></div>
-    <select id="doh">
+    <select id="doh" aria-label="DNS chiffré">
       <option value="off">Désactivé</option>
       <option value="https://mozilla.cloudflare-dns.com/dns-query">Cloudflare</option>
       <option value="https://dns.quad9.net/dns-query">Quad9</option>
@@ -85,25 +85,25 @@
 
   <section class="card">
   <h2 class="sec">Avancé</h2>
-  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine"></select></div>
+  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine" aria-label="Moteur de recherche"></select></div>
   <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
   <label class="row"><div><b data-info="Kaon utilise votre carte graphique pour afficher les pages et les vidéos : plus fluide, et moins de travail pour le processeur. À couper seulement si l'affichage a des bugs.">Accélération graphique</b></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
   <label class="row"><div><b data-info="Les vidéos sont envoyées directement à l'écran par la carte graphique. Plus économe, mais peut figer les vidéos en grand avec certaines cartes NVIDIA.">Affichage direct des vidéos</b></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
   <div class="row"><div><b data-info="Un proxy est un intermédiaire par lequel passe votre connexion (souvent fourni par un VPN ou une entreprise). « Proxy du système » utilise celui de Windows.">Proxy</b></div>
-    <select id="pxMode"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
+    <select id="pxMode" aria-label="Proxy"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
   <div id="pxManual" hidden>
-    <div class="row"><select id="pxKind"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
-      <input id="pxHost" class="txt" placeholder="adresse" spellcheck="false"><input id="pxPort" class="txt port" placeholder="port" inputmode="numeric"></div>
-    <div class="row"><input id="pxBypass" class="txt" placeholder="sans proxy : localhost, 192.168.0.0/16, .intranet" spellcheck="false"></div>
-    <div class="row"><small id="pxMsg"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
+    <div class="row"><select id="pxKind" aria-label="Type de proxy"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
+      <input id="pxHost" class="txt" aria-label="Adresse du proxy" placeholder="adresse" spellcheck="false"><input id="pxPort" class="txt port" aria-label="Port du proxy" placeholder="port" inputmode="numeric"></div>
+    <div class="row"><input id="pxBypass" class="txt" aria-label="Adresses sans proxy" placeholder="sans proxy : localhost, 192.168.0.0/16, .intranet" spellcheck="false"></div>
+    <div class="row"><small id="pxMsg" role="status"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
   </div>
-  <div class="row"><div><b>Mises à jour</b><small id="updMsg">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
+  <div class="row"><div><b>Mises à jour</b><small id="updMsg" role="status">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
   <div class="row full-only"><div><b>Premiers pas</b><small>Import et navigateur par défaut</small></div><a class="act" href="firstrun.html" target="_blank" style="flex:none;padding:0 12px">Ouvrir</a></div>
-  <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg">Historique, favoris, raccourcis et réglages</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg" role="status">Historique, favoris, raccourcis et réglages</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
   <div class="row full-only"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox…</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
-  <div class="row full-only"><div><b>Navigateur par défaut</b><small id="defMsg">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
-  <div class="row full-only"><div><b>Exporter les réglages</b><small id="expMsg">Réglages, espaces et accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
-  <div class="row full-only"><div><b>Importer des réglages</b><small id="setImpMsg">Depuis un fichier exporté</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
+  <div class="row full-only"><div><b>Navigateur par défaut</b><small id="defMsg" role="status">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
+  <div class="row full-only"><div><b>Exporter les réglages</b><small id="expMsg" role="status">Réglages, espaces et accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
+  <div class="row full-only"><div><b>Importer des réglages</b><small id="setImpMsg" role="status">Depuis un fichier exporté</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
   </section>
 
   <div class="links">
