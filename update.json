@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "url": "https://github.com/zephiq/kaon/releases/download/v1.2.0/Kaon-1.2.0-setup.exe",
-  "sha256": "e4baa749cf94259b51dc77a34a6404843133918ffbca99dafdb4fc58ab3046c3",
-  "notes": "Réglages en cartes, téléchargeur repensé, contraste élevé de Windows, code réorganisé et testé automatiquement."
+    "version":  "1.2.1",
+    "url":  "https://github.com/zephiq/kaon/releases/download/v1.2.1/Kaon-1.2.1-setup.exe",
+    "sha256":  "a787db7b2591c0ca9c4591495fc5e6b9765b6ae7f521cd9609a4c39c1671b37c",
+    "notes":  "Version corrective : une trentaine de bugs corrigés (Tor, téléchargeur, Ctrl+K, espaces, thème clair, aperçu de lien), 22 tests automatiques."
 }
