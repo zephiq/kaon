@@ -91,13 +91,15 @@ async function captureStop(browser) {
   trimJobs();
   // page rechargée : seule la dernière compte
   const tracks = [...st.tracks.values()].filter((t) => t.size > 0 && t.win === st.lastWin.get(t.frame));
+  let out = '', base = '';
   try {
     await Promise.all(tracks.map((t) => t.queue));
     if (!tracks.length) throw new Error('Rien n\'a été capturé : lancez la lecture de la vidéo pendant la capture.');
     await mediaReady(!!st.tor);
     const dir = await Downloads.getPreferredDownloadsDirectory();
     const ext = tracks.every((t) => /webm/i.test(t.mime)) ? '.webm' : tracks.every((t) => /mp4/i.test(t.mime) || !t.mime) ? '.mp4' : '.mkv';
-    const out = PathUtils.join(dir, (await uniqueBase(dir, safeName(job.title), [ext])) + ext);
+    base = await uniqueBase(dir, safeName(job.title), [ext]);
+    out = PathUtils.join(dir, base + ext);
     const args = [
       '-hide_banner',
       '-nostats',
@@ -125,8 +127,10 @@ async function captureStop(browser) {
     Object.assign(job, { state: 'done', pct: 100, speed: '', file: out });
     addToDownloadsList(job);
   } catch (e) {
-    Object.assign(job, { state: 'error', speed: '', error: String(e.message || e).slice(0, 300) });
+    if (out) await IOUtils.remove(out, { ignoreAbsent: true }).catch(() => {}); // pas de fichier à moitié assemblé dans Téléchargements
+    if (job.state !== 'cancelled') Object.assign(job, { state: 'error', speed: '', error: String(e.message || e).slice(0, 300) });
   } finally {
+    if (base) reservedBases.delete(base.toLowerCase());
     for (const t of st.tracks.values()) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true }));
   }
   return job.id;

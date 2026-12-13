@@ -1,11 +1,18 @@
 ﻿# Copie les fichiers Kaon (marque, réglages, politiques) dans l'arbre Firefox avant la compilation.
+# Sûr à relancer : chaque étape est idempotente. En cas d'échec le script s'arrête (code de sortie 1) sans rien défaire ;
+# corriger puis relancer. Chemins toujours entre guillemets : un dossier contenant des espaces est accepté.
 $ErrorActionPreference = 'Stop'
-$root = Resolve-Path (Join-Path $PSScriptRoot '..')
-$base = Get-Content "$root\base.json" -Raw | ConvertFrom-Json
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$base = Get-Content -LiteralPath "$root\base.json" -Raw | ConvertFrom-Json
+if (-not (Test-Path -LiteralPath (Join-Path $base.srcdir 'browser\moz.build'))) { throw "Sources Firefox introuvables dans $($base.srcdir) (voir base.json)" }
+# tout ce dont on a besoin est vérifié avant de toucher à l'arbre : pas d'état à moitié appliqué pour un fichier manquant
+foreach ($need in 'branding\kaon', 'overlay', 'prefs\kaon.js', 'distribution\policies.json') {
+  if (-not (Test-Path -LiteralPath "$root\$need")) { throw "Fichier ou dossier Kaon manquant : $root\$need" }
+}
 $brand = Join-Path $base.srcdir 'browser\branding\kaon'
 
-if (Test-Path $brand) { Remove-Item $brand -Recurse -Force }
-Copy-Item "$root\branding\kaon" $brand -Recurse
+if (Test-Path -LiteralPath $brand) { Remove-Item -LiteralPath $brand -Recurse -Force }
+Copy-Item -LiteralPath "$root\branding\kaon" $brand -Recurse
 # Nouveaux fichiers de Kaon (extension intégrée…), copiés tels quels dans l'arbre
 Copy-Item "$root\overlay\*" $base.srcdir -Recurse -Force
 # Copy-Item garde la date d'origine : on date les fichiers d'aujourd'hui sinon la compilation peut ne pas les reprendre
@@ -17,10 +24,14 @@ foreach ($p in Get-ChildItem "$root\patches\*.patch" | Sort-Object Name) {
   $applied = $LASTEXITCODE -eq 0
   $ErrorActionPreference = 'Stop'
   if ($applied) { continue }
-  git -C $base.srcdir apply --check $p.FullName
-  if ($LASTEXITCODE) { throw "Correctif $($p.Name) : ne s'applique pas sur $($base.srcdir)" }
-  git -C $base.srcdir apply $p.FullName
-  if ($LASTEXITCODE) { throw "Correctif $($p.Name) : échec de l'application" }
+  $ErrorActionPreference = 'Continue'
+  $why = git -C $base.srcdir apply --check $p.FullName 2>&1 | Out-String
+  $okCheck = $LASTEXITCODE -eq 0
+  if ($okCheck) { git -C $base.srcdir apply $p.FullName 2>&1 | Out-Null }
+  $okApply = $LASTEXITCODE -eq 0
+  $ErrorActionPreference = 'Stop'
+  if (-not $okCheck) { throw "Correctif $($p.Name) : ne s'applique pas sur $($base.srcdir) (déjà appliqué en partie, ou source modifiée) :`n$why" }
+  if (-not $okApply) { throw "Correctif $($p.Name) : échec de l'application" }
 }
 $ext = Join-Path $base.srcdir 'browser\extensions\moz.build'
 $t = [IO.File]::ReadAllText($ext)

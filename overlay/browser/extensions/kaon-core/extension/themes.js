@@ -59,7 +59,8 @@ var KaonTheme = (() => {
   const PREFS = ['kaon.theme', 'kaon.accent', 'kaon.theme.tb', 'kaon.theme.nt', 'kaon.theme.radius', 'kaon.theme.density'];
   // pages de Kaon : applique le thème, puis à nouveau à chaque changement fait dans les réglages
   async function live(K, root) {
-    const run = async () => applyPage(await K.getPrefs(PREFS), root);
+    let n = 0; // réponses dans le désordre : seule la dernière lecture est appliquée
+    const run = async () => { const i = ++n, p = await K.getPrefs(PREFS); if (i === n) return applyPage(p, root); };
     browser.runtime.onMessage.addListener((m) => { if (m?.theme) run(); });
     return run();
   }

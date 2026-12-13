@@ -22,8 +22,9 @@ export class KaonCaptureChild extends JSWindowActorChild {
     const self = this, proto = w.SourceBuffer.prototype, msProto = w.MediaSource?.prototype;
     this.tracks = new Map(); // SourceBuffer → { id, mime }
     this.nextId = 1;
-    this.orig = proto.appendBuffer;
-    this.origAdd = msProto?.addSourceBuffer;
+    // copies locales : une référence gardée par la page après stop() appelle toujours l'original (jamais null)
+    const orig = this.orig = proto.appendBuffer;
+    const origAdd = this.origAdd = msProto?.addSourceBuffer;
     const track = (sb, mime) => {
       let t = self.tracks.get(sb);
       if (!t) { t = { id: self.nextId++, mime: mime || '' }; self.tracks.set(sb, t); }
@@ -32,19 +33,19 @@ export class KaonCaptureChild extends JSWindowActorChild {
     };
     if (msProto && this.origAdd) {
       msProto.addSourceBuffer = Cu.exportFunction(function (mime) {
-        const sb = self.origAdd.call(this, mime);
+        const sb = origAdd.call(this, mime);
         try { track(sb, String(mime)); } catch {}
         return sb;
       }, w);
     }
     proto.appendBuffer = Cu.exportFunction(function (data) {
-      try {
+      if (self.tracks) try { // capture arrêtée : rien n'est copié
         const t = track(this);
         const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
         const bytes = new Uint8Array(view); // copie dans Kaon : la page peut réutiliser son tampon
         self.sendAsyncMessage('chunk', { id: t.id, win: self.manager.innerWindowId, mime: t.mime, bytes }); // win : un rechargement renumérote ses pistes
       } catch {}
-      return self.orig.call(this, data);
+      return orig.call(this, data);
     }, w);
     return true;
   }

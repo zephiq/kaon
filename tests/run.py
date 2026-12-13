@@ -262,9 +262,11 @@ def t09_bouclier_palette(k, ctx):
     k.kx("""
 const d = win.document, until = async (f, ms, m) => { for (let t = 0; t < ms; t += 100) { if (f()) return; await sleep(100); } throw new Error(m); };
 // bouclier
+win.focus(); await sleep(200); // un panneau se ferme si la fenêtre perd le focus : on réessaie une fois
 await openShield(win);
-const panel = d.getElementById('kaon-shield-panel');
+let panel = d.getElementById('kaon-shield-panel');
 ok(panel, 'panneau du bouclier absent');
+try { await until(() => panel.state === 'open', 2500, 'x'); } catch { win.focus(); await openShield(win); panel = d.getElementById('kaon-shield-panel'); }
 await until(() => panel.state === 'open', 3000, 'panneau du bouclier non ouvert (état ' + panel.state + ')');
 ok(panel.querySelector('.ksh .ksh-head b')?.textContent, 'panneau du bouclier vide');
 panel.hidePopup();
@@ -286,8 +288,20 @@ def t10_pages(k, ctx):
         since = now_ms(k)
         k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", base + p)
         wait_loaded(k, base + p)
+        if p == 'qs.html':
+            # sonde : une vraie erreur de page (rapportée avec le fichier de l'extension) doit être vue par le détecteur, sinon ce test ne prouve rien
+            k.m.set_context('content')
+            k.m.execute_script("window.wrappedJSObject.reportError(new window.wrappedJSObject.Error('kaon-sonde', arguments[0] + 'qs.js', 7));", script_args=[base])
+            k.m.set_context('chrome')
+            time.sleep(0.5)
+            sonde = [e for e in console_errors(k, since, base) if 'kaon-sonde' in e]
+            assert sonde, 'détecteur aveugle : une erreur de page injectée dans qs.html n\'a pas été vue'
         time.sleep(1.5)
-        errs = console_errors(k, since, base)
+        k.m.set_context('content')
+        vide = not k.m.execute_script("return document.body && document.body.children.length > 0 && document.body.innerText.trim().length > 0;")
+        k.m.set_context('chrome')
+        errs = [e for e in console_errors(k, since, base) if 'kaon-sonde' not in e]
+        if vide: errs.append('page vide')
         k.chrome("gBrowser.removeTab(gBrowser.selectedTab);")
         if errs: bad.append(p + ' : ' + ' | '.join(errs[:5]))
     assert not bad, '\n  '.join(bad)
@@ -372,6 +386,249 @@ ok(end === 'fini', 'killTree : processus toujours en vie');
 await killTree(null);
 """)
 
+UNTIL = "const until = async (f, ms, m) => { for (let t = 0; t < ms; t += 100) { if (f()) return; await sleep(100); } throw new Error(m); };\n"
+
+def t14_compact_fleches(k, ctx):
+    k.kx(UNTIL + """
+const d = win.document, root = d.documentElement, P = Services.prefs, mm = Object.getOwnPropertyDescriptor(win, 'matchMedia');
+const keep = { tb: P.prefHasUserValue('kaon.ui.toolbarBottom') ? P.getBoolPref('kaon.ui.toolbarBottom') : null, side: P.prefHasUserValue('sidebar.position_start') ? P.getBoolPref('sidebar.position_start') : null };
+ok(!root.hasAttribute('kaon-compact'), 'mode compact déjà actif');
+try {
+  // mode compact : la bande apparaît avec ses 4 boutons, le bouton de la barre est coché, la sortie remet tout
+  toggleCompact(win);
+  ok(root.hasAttribute('kaon-compact'), 'mode compact non activé');
+  const bar = d.getElementById('kaon-compactbar');
+  ok(bar && ['kaon-cb-exit', 'kaon-cb-top', 'kaon-cb-zone', 'kaon-cb-close'].every((id) => bar.querySelector('#' + id)), 'bande compacte incomplète');
+  ok(win.getComputedStyle(d.getElementById('navigator-toolbox')).visibility === 'collapse', 'barres non masquées en mode compact');
+  ok(win.getComputedStyle(bar).display === 'flex', 'bande compacte invisible');
+  const w = d.getElementById('kaon-compact'); // bouton de la barre d'outils (absent si l'utilisateur l'a retiré)
+  if (w) ok(w.hasAttribute('checked'), 'bouton Mode compact non coché');
+  d.getElementById('kaon-cb-exit').dispatchEvent(new win.Event('command'));
+  ok(!root.hasAttribute('kaon-compact') && win.getComputedStyle(d.getElementById('navigator-toolbox')).visibility !== 'collapse', 'sortie du mode compact : barres non rendues');
+  ok(win.getComputedStyle(bar).display === 'none', 'bande compacte encore visible hors mode compact');
+  if (w) ok(!w.hasAttribute('checked'), 'bouton Mode compact resté coché');
+  // flèches : deux boutons ; un clic bascule la préférence (animation coupée par prefers-reduced-motion) et l'attribut de la fenêtre
+  const arr = (c) => d.querySelector('.kaon-arrows .' + c);
+  ok(arr('kaon-arr-tb') && arr('kaon-arr-side'), 'flèches de disposition absentes');
+  Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
+  const tb0 = P.getBoolPref('kaon.ui.toolbarBottom', false), side0 = P.getBoolPref('sidebar.position_start', true);
+  arr('kaon-arr-tb').dispatchEvent(new win.Event('command'));
+  ok(P.getBoolPref('kaon.ui.toolbarBottom', false) === !tb0 && root.hasAttribute('kaon-tb-bottom') === !tb0, 'flèche barre d\\'outils sans effet');
+  arr('kaon-arr-side').dispatchEvent(new win.Event('command'));
+  ok(P.getBoolPref('sidebar.position_start', true) === !side0 && root.hasAttribute('kaon-side-right') === side0, 'flèche barre latérale sans effet');
+} finally {
+  if (mm) Object.defineProperty(win, 'matchMedia', mm); else delete win.matchMedia;
+  if (root.hasAttribute('kaon-compact')) toggleCompact(win);
+  for (const [n, v] of [['kaon.ui.toolbarBottom', keep.tb], ['sidebar.position_start', keep.side]]) if (v === null) P.clearUserPref(n); else P.setBoolPref(n, v);
+  await sleep(200);
+}
+""")
+
+def t15_onglets_verticaux(k, ctx):
+    k.kx(UNTIL + """
+const d = win.document, root = d.documentElement, P = Services.prefs, keep = P.prefHasUserValue('sidebar.verticalTabs') ? P.getBoolPref('sidebar.verticalTabs') : null;
+const vt0 = P.getBoolPref('sidebar.verticalTabs', false);
+try {
+  for (const on of [!vt0, vt0]) {
+    P.setBoolPref('sidebar.verticalTabs', on);
+    await until(() => root.hasAttribute('kaon-vt') === on, 3000, 'attribut kaon-vt : ' + root.hasAttribute('kaon-vt') + ' au lieu de ' + on);
+    // les pastilles d'espaces vont dans la barre de navigation en vertical, dans la barre d'onglets en horizontal
+    await until(() => root.hasAttribute('kaon-vtabs') === on && d.getElementById('kaon-spaces')?.closest(on ? '#nav-bar' : '#TabsToolbar'), 3000, 'pastilles mal placées en ' + (on ? 'vertical' : 'horizontal'));
+  }
+  // le bouton de la barre inverse la préférence
+  ACTIONS['kaon-vtabs'](win);
+  ok(P.getBoolPref('sidebar.verticalTabs', false) === !vt0, 'bouton Onglets verticaux sans effet');
+} finally {
+  if (keep === null) P.clearUserPref('sidebar.verticalTabs'); else P.setBoolPref('sidebar.verticalTabs', keep);
+  await sleep(300);
+}
+ok(P.getBoolPref('sidebar.verticalTabs', false) === vt0, 'préférence non remise');
+""")
+
+def t16_notes_onglet(k, ctx):
+    k.kx(UNTIL + """
+const d = win.document, g = win.gBrowser, ctxm = d.getElementById('tabContextMenu');
+const { TabNotes } = ChromeUtils.importESModule('moz-src:///browser/components/tabnotes/TabNotes.sys.mjs');
+ok(Services.prefs.getBoolPref('browser.tabs.notes.enabled', false), 'notes d\\'onglet désactivées');
+const del = d.getElementById('kaon-del-note');
+ok(del && del.hidden, '« Supprimer la note » absent ou visible sans note');
+const tab = g.addTrustedTab(A.url); g.selectedTab = tab;
+try {
+  await until(() => tab.linkedBrowser.currentURI.spec === A.url && tab.canonicalUrl, 8000, 'page non chargée');
+  ok(TabNotes.isEligible(tab), 'onglet http local non éligible');
+  const show = async () => { win.TabContextMenu.contextTab = tab; ctxm.dispatchEvent(new win.Event('popupshowing')); await sleep(300); };
+  await show();
+  ok(del.hidden, 'entrée visible alors que l\\'onglet n\\'a pas de note');
+  await TabNotes.set(tab, 'note de test Kaon');
+  await show();
+  ok(!del.hidden, 'entrée cachée alors que l\\'onglet a une note');
+  del.dispatchEvent(new win.Event('command'));
+  for (let i = 0; i < 30 && await TabNotes.has(tab); i++) await sleep(100);
+  ok(!(await TabNotes.has(tab)), 'la note n\\'a pas été supprimée');
+  await show();
+  ok(del.hidden, 'entrée visible après suppression');
+} finally { try { await TabNotes.delete(tab); } catch {} g.removeTab(tab, { animate: false }); }
+""", {'url': ctx['http'] + 'glance.html'})
+
+def t17_export_import(k, ctx):
+    path = os.path.join(ctx['tmp'], 'reglages.json')
+    # 1. logique pure de readSettings : ce qu'un fichier piégé ne doit pas obtenir
+    k.kx("""
+const names = (d) => readSettings(d).prefs.map((p) => p[0]);
+const ok1 = names({ prefs: { 'kaon.forceDark': true, 'kaon.archive.hours': 12, 'kaon.accent': '#112233' } });
+ok(ok1.length === 3, 'préférences saines refusées : ' + ok1);
+const bad = { 'dom.security.https_only_mode': false, 'network.trr.mode': 0, 'privacy.query_stripping.enabled': false, 'kaon.tor.safest': false, 'kaon.version': '0.0.1',
+  'app.update.auto': false, 'browser.startup.homepage': 'https://evil.test', 'network.trr.uri': 'https://evil.test/dns', 'kaon.forceDark': 'oui', 'kaon.archive.hours': 'beaucoup', 'kaon.spaces': '{pas du json', 'kaon.accent': 5 };
+ok(names({ prefs: bad }).length === 0, 'import dangereux accepté : ' + names({ prefs: bad }));
+ok(names({ prefs: { 'network.trr.uri': 'https://dns.quad9.net/dns-query' } }).length === 1, 'DNS proposé refusé');
+ok(names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 1, name: 'A' }]) } }).length === 1 && names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 'x', name: 'A' }]) } }).length === 0, 'validation de kaon.spaces');
+for (const d of [null, undefined, 5, 'x', [], { prefs: 5 }, { prefs: null }, { storage: 5 }]) readSettings(d);
+const st = readSettings({ storage: { ntpPins: [{ name: 'ok', url: 'https://a.test/' }, { name: 'js', url: 'javascript:alert(1)' }, { name: 'file', url: 'file:///C:/x' }, null, { url: 5 }], apps: 'non', appsSuite: 'x'.repeat(60) } }).storage;
+ok(st.ntpPins.length === 1 && st.ntpPins[0].url === 'https://a.test/' && !st.apps && !st.appsSuite, 'storage : ' + JSON.stringify(st));
+""")
+    # 2. aller-retour par l'API de l'extension (sélecteur de fichier remplacé par un chemin fixe)
+    base = ctx['base']
+    k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", base + 'qs.html')
+    wait_loaded(k, base + 'qs.html')
+    P = ["kaon.forceDark", "kaon.archive.hours", "kaon.accent"]
+    saved = k.chrome("const P = Services.prefs; return arguments[0].map((n) => [n, P.prefHasUserValue(n) ? [P.getPrefType(n), n === 'kaon.archive.hours' ? P.getIntPref(n) : n === 'kaon.forceDark' ? P.getBoolPref(n) : P.getStringPref(n)] : null]);", P)
+    call = """const done = arguments[arguments.length - 1], K = window.wrappedJSObject.browser.kaon;
+      const f = arguments[0]; Promise.resolve(f === 'export' ? K.exportSettings({ ntpPins: [{ name: 'Test', url: 'https://kaon.test/' }], apps: [] }) : K.importSettings())
+        .then((v) => done(JSON.stringify(v === undefined ? null : v)), (e) => done(JSON.stringify({ err: String(e.message || e) })));"""
+    def api(what):
+        k.m.set_context('content'); r = k.m.execute_async_script(call, script_args=[what]); k.m.set_context('chrome'); return json.loads(r)
+    try:
+        k.kx("globalThis.__pf = pickFile; pickFile = async () => A.p; const P = Services.prefs; P.setBoolPref('kaon.forceDark', true); P.setIntPref('kaon.archive.hours', 12); P.setStringPref('kaon.accent', '#112233');", {'p': path})
+        assert api('export') is True, "exportSettings n'a pas renvoyé true"
+        data = json.load(open(path, encoding='utf-8'))
+        assert data['kaon'] == 'reglages' and data['prefs'].get('kaon.forceDark') is True and data['prefs'].get('kaon.archive.hours') == 12, 'export incomplet : ' + json.dumps(data['prefs'])[:300]
+        assert data['storage'].get('ntpPins') == [{'name': 'Test', 'url': 'https://kaon.test/'}], 'export : raccourcis absents'
+        k.kx("const P = Services.prefs; P.setBoolPref('kaon.forceDark', false); P.setIntPref('kaon.archive.hours', 0); P.setStringPref('kaon.accent', '#ffffff');")
+        r = api('import')
+        assert r and r.get('prefs', 0) >= 3 and r.get('storage', 0) >= 1, "import : " + json.dumps(r)
+        v = k.chrome("const P = Services.prefs; return [P.getBoolPref('kaon.forceDark'), P.getIntPref('kaon.archive.hours'), P.getStringPref('kaon.accent'), P.getStringPref('kaon.import.pending', '')];")
+        assert v[:3] == [True, 12, '#112233'] and 'kaon.test' in v[3], 'import : réglages non rétablis ' + json.dumps(v)
+        # fichiers refusés : pas du JSON, mauvais type de fichier, réglages dangereux
+        k.chrome("Services.prefs.clearUserPref('kaon.import.pending');")
+        for body, attendu in [('{pas du json', 'illisible'), ('{"kaon": "autre"}', "pas un fichier de réglages")]:
+            open(path, 'w', encoding='utf-8').write(body)
+            r = api('import'); assert isinstance(r, dict) and attendu in r.get('err', ''), 'fichier refusé attendu (%s) : %s' % (body, json.dumps(r))
+        open(path, 'w', encoding='utf-8').write(json.dumps({'kaon': 'reglages', 'prefs': {'dom.security.https_only_mode': False, 'network.trr.uri': 'https://evil.test/', 'kaon.archive.hours': 'x'}}))
+        r = api('import'); assert r and r.get('prefs') == 0, 'import piégé accepté : ' + json.dumps(r)
+        assert k.chrome("return Services.prefs.getBoolPref('dom.security.https_only_mode');") is True, 'HTTPS seulement coupé par un import'
+    finally:
+        k.kx("pickFile = globalThis.__pf; delete globalThis.__pf;")
+        for n, s in saved:
+            k.chrome("const [n, s] = arguments; const P = Services.prefs; if (!s) P.clearUserPref(n); else if (s[0] === P.PREF_BOOL) P.setBoolPref(n, s[1]); else if (s[0] === P.PREF_INT) P.setIntPref(n, s[1]); else P.setStringPref(n, s[1]); P.clearUserPref('kaon.import.pending');", n, s)
+        k.chrome("gBrowser.removeTab(gBrowser.selectedTab);")
+
+def t18_sombre_force(k, ctx):
+    k.kx("""
+const P = Services.prefs, CO = 'layout.css.prefers-color-scheme.content-override', root = win.document.documentElement;
+const keep = { theme: P.prefHasUserValue('kaon.theme') ? P.getStringPref('kaon.theme') : null, fd: P.prefHasUserValue('kaon.forceDark') ? P.getBoolPref('kaon.forceDark') : null, co: P.prefHasUserValue(CO) ? P.getIntPref(CO) : null };
+const light = kaonThemeLib.KAON_THEMES.find((t) => !t.dark), dark = kaonThemeLib.KAON_THEMES.find((t) => t.dark);
+ok(light && dark, 'il faut un thème clair et un thème sombre');
+try {
+  P.setStringPref('kaon.theme', light.id); P.setBoolPref('kaon.forceDark', false);
+  ok(P.getIntPref(CO) === 1 && root.hasAttribute('kaon-light'), 'thème clair sans « sombre forcé » : sites en clair attendus (' + P.getIntPref(CO) + ')');
+  P.setBoolPref('kaon.forceDark', true);   // l'observateur repeint
+  ok(P.getIntPref(CO) === 0, 'sombre forcé : les sites devraient être en sombre (' + P.getIntPref(CO) + ')');
+  ok(root.hasAttribute('kaon-light'), "sombre forcé : l'interface Kaon doit rester claire");
+  P.setBoolPref('kaon.forceDark', false);
+  ok(P.getIntPref(CO) === 1, 'sombre forcé retiré : sites de nouveau en clair');
+  P.setStringPref('kaon.theme', dark.id);
+  ok(P.getIntPref(CO) === 0 && !root.hasAttribute('kaon-light'), 'thème sombre : sites en sombre attendus');
+} finally {
+  for (const [n, v] of [['kaon.theme', keep.theme], ['kaon.forceDark', keep.fd]]) if (v === null) P.clearUserPref(n); else if (typeof v === 'boolean') P.setBoolPref(n, v); else P.setStringPref(n, v);
+  if (keep.co === null) P.clearUserPref(CO); else P.setIntPref(CO, keep.co);
+  themeTokens();
+}
+""")
+
+def t19_fenetre_privee(k, ctx):
+    k.kx(UNTIL + """
+const nWin = [...Services.wm.getEnumerator('navigator:browser')].length;
+ok(torWindows().length === 0, 'fenêtre Tor inattendue');
+ok(win.document.getElementById('kaon-tab-private'), "« Ouvrir dans une fenêtre privée » absent du menu d'une fenêtre normale");
+const o = win.OpenBrowserWindow({ private: true }), w = Cu.waiveXrays(o);
+try {
+  await until(() => w.__kaon === true && w.gBrowser, 10000, 'Kaon non préparé dans la fenêtre privée');
+  await w.delayedStartupPromise; await sleep(500);
+  ok(PrivateBrowsingUtils.isWindowPrivate(w), 'la fenêtre n\\'est pas privée');
+  ok(w.__kaonTor === false, 'fenêtre privée ordinaire marquée Tor : ' + w.__kaonTor);
+  ok(torWindows().length === 0, 'fenêtre privée comptée comme fenêtre Tor');
+  ok(!w.document.getElementById('kaon-tab-private'), "pas d'« Ouvrir dans une fenêtre privée » dans une fenêtre privée");
+  ok(w.gBrowser.visibleTabs.length >= 1 && !w.gBrowser.selectedTab.hidden, 'aucun onglet visible (espaces appliqués à tort ?)');
+  ok(w.document.documentElement.hasAttribute('kaon-extbtn') === Services.prefs.getBoolPref('kaon.ui.extensionsButton', false), 'fenêtre privée non préparée comme les autres');
+  const chan = { loadInfo: { originAttributes: { privateBrowsingId: 1 }, browsingContext: w.gBrowser.selectedBrowser.browsingContext, isTopLevelLoad: true }, URI: Services.io.newURI('https://exemple.test/') };
+  let res = 'rien'; torFilter.applyFilter(chan, null, { onProxyFilterResult: (p) => { res = p; } });
+  ok(res === null, 'fenêtre privée hors Tor : requête déviée vers un proxy');
+} finally {
+  w.close();
+  await until(() => w.closed, 5000, 'fenêtre privée non fermée');
+  win.focus();
+}
+await sleep(300);
+ok([...Services.wm.getEnumerator('navigator:browser')].length === nWin, 'une fenêtre est restée ouverte');
+""")
+
+def t20_restauration_session(k, ctx):
+    k.kx(UNTIL + """
+const g = win.gBrowser, P = Services.prefs, keep = P.prefHasUserValue('kaon.spaces') ? P.getStringPref('kaon.spaces') : null, keepCur = P.prefHasUserValue('kaon.spaces.current') ? P.getIntPref('kaon.spaces.current') : null;
+const first = spacesList()[0].id, second = first + 1000;
+const tabs = [];
+try {
+  saveSpaces([...spacesList(), { id: second, name: 'Session' }]);
+  // 1. fermer puis rouvrir un onglet : il retrouve son espace
+  const t = g.addTrustedTab(A.url); tabs.push(t);
+  await until(() => t.linkedBrowser.currentURI.spec === A.url, 8000, 'page non chargée');
+  setTabSpace(t, second);
+  ok(tabSpace(t, 0) === second, 'espace non enregistré dans la session');
+  ok(JSON.stringify(JSON.parse(SessionStore.getTabState(t)).extData || {}).includes('kaonSpace'), 'kaonSpace absent de l\\'état de session');
+  const pre = JSON.stringify(JSON.parse(SessionStore.getTabState(t)).extData);
+  const { TabStateFlusher } = ChromeUtils.importESModule('resource:///modules/sessionstore/TabStateFlusher.sys.mjs');
+  await TabStateFlusher.flush(t.linkedBrowser); // l'historique de l'onglet est enregistré par la session
+  g.removeTab(t, { animate: false });
+  await sleep(100);
+  const closed = SessionStore.getClosedTabDataForWindow(win);
+  ok(closed.length, 'onglet fermé non gardé par la session');
+  const back = SessionStore.undoCloseTab(win, 0); tabs.push(back);
+  await until(() => tabSpace(back, 0) === second, 5000, 'onglet rouvert : espace perdu (' + tabSpace(back, 0) + ')'); // la session rend l\\'espace après l\\'ouverture
+  // 2. restauration d'un état complet (duplication) : même espace
+  const dup = SessionStore.duplicateTab(win, back); tabs.push(dup);
+  await until(() => tabSpace(dup, 0) === second, 5000, 'onglet dupliqué : espace perdu (' + tabSpace(dup, 0) + ')');
+  // 3. espace supprimé depuis (id inconnu) : l'onglet revient dans le premier espace, il n'est pas perdu
+  setTabSpace(back, 424242);
+  applySpace(win);
+  ok(tabSpace(back, 0) === first && back.__kaonSpace === first, 'onglet d\\'un espace disparu : premier espace attendu (' + tabSpace(back, 0) + ')');
+} finally {
+  for (const t of tabs) if (t?.isConnected) g.removeTab(t, { animate: false });
+  if (keep === null) P.clearUserPref('kaon.spaces'); else P.setStringPref('kaon.spaces', keep);
+  if (keepCur === null) P.clearUserPref('kaon.spaces.current'); else P.setIntPref('kaon.spaces.current', keepCur);
+  win.__kaonSpace = null; applySpace(win);
+}
+""", {'url': ctx['http'] + 'glance.html'})
+
+def t21_reglages_liste_blanche(k, ctx):
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'overlay', 'browser', 'extensions', 'kaon-core', 'extension')
+    html, js = [open(os.path.join(d, f), encoding='utf-8').read() for f in ('qs.html', 'qs.js')]
+    import re
+    names = set(re.findall(r'data-pref="([^"]+)"', html))
+    for call in re.findall(r'K\.(?:getPrefs|setPref)\(([^)]*)', js): names.update(re.findall(r"'([a-z][\w.-]*\.[\w.-]+)'", call))
+    assert len(names) > 15, 'trop peu de réglages trouvés (%d) : test à revoir' % len(names)
+    r = k.kx("""
+const miss = A.filter((n) => !PREFS.has(n));
+const none = A.filter((n) => Services.prefs.getPrefType(n) === Services.prefs.PREF_INVALID);
+return { miss, none };""", sorted(names))
+    assert not r['miss'], 'réglages de la page absents de la liste blanche PREFS : ' + ', '.join(r['miss'])
+    assert not r['none'], 'réglages sans valeur par défaut (bouton toujours décoché) : ' + ', '.join(r['none'])
+    return '%d réglages' % len(names)
+
+def t22_aucune_erreur(k, ctx):
+    # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
+    errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e]
+    assert not errs, 'erreurs pendant la suite :\n  ' + '\n  '.join(errs[:10])
+
 TESTS = [
     ('01 démarrage sans erreur Kaon', t01_demarrage),
     ("02 API de schema.json présente", t02_api),
@@ -386,6 +643,15 @@ TESTS = [
     ('11 préférences de sécurité', t11_prefs),
     ('12 mises à jour', t12_mises_a_jour),
     ('13 Tor et téléchargeur (local)', t13_tor_telechargeur),
+    ('14 mode compact et flèches', t14_compact_fleches),
+    ('15 onglets verticaux', t15_onglets_verticaux),
+    ('16 notes d\'onglet', t16_notes_onglet),
+    ('17 export et import des réglages', t17_export_import),
+    ('18 sombre forcé', t18_sombre_force),
+    ('19 fenêtre privée (sans Tor)', t19_fenetre_privee),
+    ('20 restauration de session', t20_restauration_session),
+    ('21 réglages : liste blanche', t21_reglages_liste_blanche),
+    ('22 aucune erreur Kaon pendant la suite', t22_aucune_erreur),
 ]
 
 def wait_loaded(k, url, timeout=15):
@@ -400,6 +666,7 @@ def main():
     only = sys.argv[1:]
     prof = tempfile.mkdtemp(prefix='kaon-tests-')
     www = tempfile.mkdtemp(prefix='kaon-tests-www-')
+    tmp = tempfile.mkdtemp(prefix='kaon-tests-tmp-')
     open(os.path.join(www, 'glance.html'), 'w', encoding='utf-8').write('<!doctype html><title>Glance Kaon</title><p>ok</p>')
     port = free_port()
     with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
@@ -425,7 +692,7 @@ def main():
             if k.chrome(FIND_G + 'return !!window.__kaonTestG && !!window.__kaon && !!document.getElementById("kaon-keyset");'): break
             time.sleep(0.5)
         time.sleep(2)
-        ctx = {'base': k.chrome("return WebExtensionPolicy.getByID(arguments[0]).getURL('');", ADDON), 'http': 'http://127.0.0.1:%d/' % srv.server_address[1]}
+        ctx = {'base': k.chrome("return WebExtensionPolicy.getByID(arguments[0]).getURL('');", ADDON), 'http': 'http://127.0.0.1:%d/' % srv.server_address[1], 'tmp': tmp}
         for name, fn in TESTS:
             if only and not any(name.startswith(o) for o in only): continue
             s = time.time()
@@ -448,7 +715,7 @@ def main():
         except Exception: pass
         srv.shutdown()
         time.sleep(1)
-        shutil.rmtree(prof, ignore_errors=True); shutil.rmtree(www, ignore_errors=True)
+        shutil.rmtree(prof, ignore_errors=True); shutil.rmtree(www, ignore_errors=True); shutil.rmtree(tmp, ignore_errors=True)
     bad = [r for r in results if not r[1]]
     print('\n=== Résumé : %d OK, %d ÉCHEC, %.0f s ===' % (len(results) - len(bad), len(bad), time.time() - t0))
     for n, okk, info in results: print('  %-6s %s%s' % ('OK' if okk else 'ÉCHEC', n, ('  (' + info + ')') if okk and info else ''))

@@ -39,6 +39,7 @@ const save = () => browser.storage.local.set({ ntpPins: pins, apps });
 function toUrl(v) {
   v = v.trim();
   if (!v || /\s/.test(v)) return null;
+  if (/^javascript:/i.test(v)) return null; // jamais exécuté depuis la page ; traité comme une recherche
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^about:/i.test(v)) return v;
   if (/^localhost(:\d+)?(\/|$)/i.test(v) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(v)) return 'https://' + v;
   return null;
@@ -56,7 +57,7 @@ let iconCache = null;
 const iconStore = async () => (iconCache ??= (await browser.storage.local.get(ICONS_KEY))[ICONS_KEY] || {});
 function icon(url, name) {
   const host = hostOf(url), box = el('div', { className: 'ti' }), img = el('img', { alt: '' });
-  const letter = () => { img.remove(); box.textContent = (name || host)[0]?.toUpperCase() || '?'; };
+  const letter = () => { img.remove(); box.textContent = [...(name || host)][0]?.toUpperCase() || '?'; };
   let queue = null;
   img.onload = async () => { const s = await iconStore(); if (s[host] !== img.src) { s[host] = img.src; browser.storage.local.set({ [ICONS_KEY]: s }); } };
   img.onerror = async () => {
@@ -74,6 +75,7 @@ function toast(text, onUndo) {
   const t = $('toast');
   t.querySelector('span').textContent = text;
   undo = onUndo;
+  t.querySelector('button').hidden = !onUndo; // message d'erreur : rien à annuler
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), 5000);
@@ -92,7 +94,8 @@ function renderTiles() {
   if (document.body.classList.contains('private')) return; // fenêtre privée : jamais vos sites habituels à l'écran
   for (const p of pins) {
     const a = el('a', { className: 'tile', href: p.url, title: p.url }, icon(p.url, p.name), el('span', { textContent: p.name }));
-    const x = el('button', { className: 'tile-x', title: 'Retirer ce raccourci', textContent: '×' });
+    const x = el('button', { className: 'tile-x', type: 'button', title: 'Retirer ce raccourci', textContent: '×' });
+    x.setAttribute('aria-label', 'Retirer le raccourci : ' + p.name);
     x.onclick = (e) => {
       e.preventDefault();
       const i = pins.indexOf(p);
@@ -103,11 +106,15 @@ function renderTiles() {
     box.append(a);
   }
   if (pinEditing) {
-    const u = el('input', { placeholder: 'Adresse du site', spellcheck: false });
-    const n = el('input', { placeholder: 'Nom (facultatif)', spellcheck: false });
+    const u = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
+    const n = el('input', { placeholder: 'Nom (facultatif)', spellcheck: false, ariaLabel: 'Nom du raccourci' });
     const no = el('button', { className: 'btn', textContent: 'Annuler' });
     const ok = el('button', { className: 'btn primary', textContent: 'Ajouter' });
-    const done = () => { pinEditing = false; addPin(n.value.trim(), toUrl(u.value)); };
+    const done = () => {
+      const url = toUrl(u.value);
+      if (!/^https?:/.test(url || '')) { u.setAttribute('aria-invalid', 'true'); return u.focus(); } // adresse invalide : le formulaire reste ouvert
+      pinEditing = false; addPin(n.value.trim(), url);
+    };
     const cancel = () => { pinEditing = false; renderTiles(); };
     ok.onclick = done; no.onclick = cancel;
     for (const i of [u, n]) i.onkeydown = (e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') cancel(); };
@@ -152,10 +159,11 @@ function renderApps() {
   if (suite) for (const [name, url] of SUITES[suite] || []) mine.append(appTile({ name, url }, ''));
   else for (const a of apps) mine.append(appTile(a, appsEdit ? 'remove' : ''));
   if (!suite && appsEdit) {
-    const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false });
+    const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
     const add = () => {
       const u = toUrl(inp.value);
-      if (!u || !/^https?:/.test(u)) return;
+      if (!u || !/^https?:/.test(u)) return inp.setAttribute('aria-invalid', 'true');
+      if (apps.some((a) => a.url === u)) return renderApps();
       const name = hostOf(u).replace(/^www\./, '').split('.')[0];
       apps.push({ name: name.charAt(0).toUpperCase() + name.slice(1), url: u }); save(); renderApps();
     };
@@ -182,7 +190,7 @@ addEventListener('drop', (e) => {
   try { const a = JSON.parse(raw); addPin(a.name, a.url); } catch {}
 });
 
-$('search').onkeydown = (e) => { if (e.key === 'Enter' && $('search').value.trim()) go($('search').value, e.altKey); };
+$('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('search').value.trim()) go($('search').value, e.altKey); };
 
 (async () => {
   await KaonTheme.live(browser.kaon); // thème choisi (couleurs, fond), mis à jour en direct depuis les réglages
@@ -210,7 +218,7 @@ let tp = null, ntImage = '';
 const tpEl = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 // image de fond choisie (gardée sur cet ordinateur, jamais envoyée) : affichée seulement avec le fond « Image »
 function applyImage() {
-  const on = document.documentElement.dataset.nt === 'image' && ntImage && !document.body.classList.contains('private');
+  const on = document.documentElement.dataset.nt === 'image' && /^data:image\//.test(ntImage) && !document.body.classList.contains('private');
   document.body.style.backgroundImage = on ? `linear-gradient(color-mix(in srgb, var(--bg) 35%, transparent), color-mix(in srgb, var(--bg) 35%, transparent)), url("${ntImage}")` : '';
   document.body.classList.toggle('has-image', !!on);
 }
@@ -225,6 +233,7 @@ function loadImage(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
+      if (!img.width || !img.height) return reject(new Error('Image illisible'));
       const s = Math.min(1, 1920 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -243,14 +252,15 @@ function renderThemePanel() {
   const head = (t) => tpEl('div', { className: 'tp-h', textContent: t });
   const chips = tpEl('div', { className: 'tp-themes' });
   for (const t of KAON_THEMES) {
-    const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), title: t.desc }, tpEl('i'), t.name);
+    const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), type: 'button', title: t.desc }, tpEl('i'), t.name);
+    b.setAttribute('aria-pressed', String(t.id === k.id));
     b.firstChild.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
     b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged('kaon.theme', t.id); };
     chips.append(b);
   }
   const acc = tpEl('div', { className: 'tp-acc' });
-  for (const c of ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), title: c }); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
-  const seg = (items, cur, name, conv = (v) => v) => tpEl('div', { className: 'tp-seg' }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', textContent: l }); b.onclick = () => themeChanged(name, conv(v)); return b; }));
+  for (const c of ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: c }); b.setAttribute('aria-label', 'Accent ' + c); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
+  const seg = (items, cur, name, conv = (v) => v) => tpEl('div', { className: 'tp-seg' }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
   const nt = tp['kaon.theme.nt'] || 'theme';
   const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt');
   const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });

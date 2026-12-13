@@ -39,7 +39,7 @@ function curSpace(win) {
 }
 
 // Affiche les onglets de l'espace actif, cache les autres
-function applySpace(win) {
+function applySpace(win, skip = new Set()) { // skip : onglets sur le point d'être fermés
   if (PrivateBrowsingUtils.isWindowPrivate(win)) return;
   const g = win.gBrowser, cur = curSpace(win), first = spacesList()[0].id, ids = new Set(spacesList().map((s) => s.id));
   for (const t of g.tabs) {
@@ -49,14 +49,14 @@ function applySpace(win) {
       setTabSpace(t, s);
     } t.__kaonSpace = s;
   }
-  const mine = g.tabs.filter((t) => t.__kaonSpace === cur && !t.closing);
+  const mine = g.tabs.filter((t) => t.__kaonSpace === cur && !t.closing && !skip.has(t));
   if (!mine.length) {
     const t = g.addTrustedTab(win.BROWSER_NEW_TAB_URL);
     setTabSpace(t, cur);
     t.__kaonSpace = cur;
     mine.push(t);
   }
-  if (g.selectedTab.__kaonSpace !== cur && !g.selectedTab.pinned)
+  if ((g.selectedTab.__kaonSpace !== cur && !g.selectedTab.pinned) || skip.has(g.selectedTab))
     g.selectedTab = mine.slice().sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
   for (const t of g.tabs) (t.__kaonSpace === cur ? g.showTab(t) : g.hideTab(t));
   paintSpaces(win);
@@ -87,7 +87,7 @@ function deleteSpace(win, id) {
   const tabs = win.gBrowser.tabs.filter((t) => tabSpace(t, 0) === id && !t.pinned);
   if (tabs.length && !Services.prompt.confirm(win, 'Supprimer l\'espace', `Supprimer « ${l.find((s) => s.id === id).name} » et fermer ses ${tabs.length} onglet(s) ?`)) return;
   saveSpaces(l.filter((s) => s.id !== id));
-  applySpace(win);
+  applySpace(win, new Set(tabs));
   win.gBrowser.removeTabs(tabs);
   for (const w of allBrowserWindows()) if (w !== win) applySpace(w);
 }

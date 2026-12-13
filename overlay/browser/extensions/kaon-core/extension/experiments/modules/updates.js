@@ -27,7 +27,14 @@ async function checkUpdate() {
   update = { version: String(m.version), url: m.url, sha256: m.sha256.toLowerCase(), notes: String(m.notes || '').slice(0, 500) };
   return { state: 'available', version: KAON_VERSION(), ...update };
 }
-async function installUpdate() {
+let installing = null;
+function installUpdate() {
+  // double clic (barre et réglages) : un seul téléchargement, un seul installateur lancé
+  return (installing ??= installUpdateOnce().finally(() => {
+    installing = null;
+  }));
+}
+async function installUpdateOnce() {
   if (!update) throw new Error('Aucune mise à jour trouvée.');
   const r = await fetch(update.url, { credentials: 'omit' });
   if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
