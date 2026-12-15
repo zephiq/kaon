@@ -21,7 +21,7 @@ pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false);
 pref("extensions.pocket.enabled", false);
 
 // --- Pistage et empreinte ---
-pref("browser.contentblocking.category", "strict");        // protection renforcée contre le pistage (ETP strict)
+// protection renforcée contre le pistage (ETP strict) : posée au premier démarrage par kaon-core, Firefox ignore une valeur par défaut
 pref("privacy.fingerprintingProtection", true);            // protection contre l'empreinte (antiFingerprint), sans RFP pour ne pas casser les sites
 pref("privacy.query_stripping.enabled", true);             // nettoyage des liens (cleanLinks)
 pref("privacy.query_stripping.enabled.pbmode", true);
@@ -40,6 +40,10 @@ pref("media.peerconnection.ice.no_host", true);
 pref("dom.disable_open_during_load", true);                // bloquer les fenêtres surgissantes (blockPopups)
 pref("security.webauthn.enable_softtoken", false);
 pref("signon.rememberSignons", true);                      // proposer d'enregistrer les mots de passe (savePasswords)
+pref("signon.management.page.os-auth.locked.enabled", true); // code ou mot de passe Windows demandé avant d'afficher, copier ou exporter un mot de passe
+pref("extensions.formautofill.creditCards.os-auth.locked.enabled", true);
+pref("devtools.chrome.enabled", false);                    // débogage de Kaon lui-même coupé (Firefox ne le coupe que dans ses versions officielles)
+pref("devtools.debugger.remote-enabled", false);
 pref("signon.management.page.breach-alerts.enabled", false); // pas de vérification des fuites via un service Mozilla
 
 // --- Recherche ---
@@ -133,7 +137,7 @@ pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
-pref("kaon.version", "1.2.1");   // version de Kaon (comparée au fichier de mises à jour)
+pref("kaon.version", "1.3.0");   // version de Kaon (comparée au fichier de mises à jour)
 pref("kaon.update.url", "https://raw.githubusercontent.com/zephiq/kaon/main/update.json"); // fichier de version publié avec chaque release (vide = pas de vérification)
 // Résolutions DNS anticipées : coupées par défaut (bloc Sécurité plus bas) et forcées coupées pendant une session Tor (torGlobals)
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
@@ -161,11 +165,13 @@ pref("kaon.archive.hours", 0);     // fermer les onglets inutilisés après 12, 
 pref("kaon.forceDark", false);     // sites en sombre (prefers-color-scheme) même avec un thème Kaon clair
 pref("kaon.glance.enabled", true); // Maj+clic sur un lien : aperçu dans un panneau
 pref("kaon.boosts", "{}");         // CSS par site : { "domaine": { "css": "…", "on": true } }
+pref("kaon.zaps", "{}");           // éléments masqués par site : { "domaine": [{ "s": "sélecteur", "l": "nom" }] }
 
 // --- Légèreté (revue 2) --- (Fission intact)
 pref("dom.ipc.processPrelaunch.fission.number", 1);        // un seul processus vide préchauffé au lieu de 3
 pref("browser.newtab.preload", false);                      // pas de page Nouvel onglet chargée d'avance en arrière-plan
 pref("browser.sessionstore.interval", 60000);               // session enregistrée toutes les 60 s au lieu de 15 s
+pref("browser.sessionstore.max_tabs_undo", 100);             // l'archivage ferme beaucoup d'onglets d'un coup : tous restent récupérables (Firefox : 25)
 pref("browser.sessionhistory.max_total_viewers", 4);        // au plus 4 pages gardées en mémoire pour Précédent
 pref("browser.cache.memory.capacity", 65536);               // cache mémoire plafonné à 64 Mo
 pref("browser.tabs.unloadOnLowMemory", true);               // onglets déchargés quand la mémoire manque

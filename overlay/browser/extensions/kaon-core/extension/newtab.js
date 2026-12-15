@@ -34,16 +34,17 @@ const APP_SUGGEST = [
 
 let pins = [], apps = [], appsEdit = false, pinEditing = false;
 const save = () => browser.storage.local.set({ ntpPins: pins, apps });
+// une autre page Nouvel onglet (ou un import de réglages) a changé les données : ne pas les écraser avec une copie périmée
+browser.storage.onChanged.addListener((c, area) => {
+  if (area !== 'local' || !(c.ntpPins || c.apps)) return;
+  if (c.ntpPins) pins = Array.isArray(c.ntpPins.newValue) ? c.ntpPins.newValue : [];
+  if (c.apps) apps = Array.isArray(c.apps.newValue) ? c.apps.newValue : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
+  renderTiles();
+  if (!$('apps').classList.contains('hidden')) renderApps();
+});
 
 // Adresse saisie → URL, sinon null (c'est alors une recherche)
-function toUrl(v) {
-  v = v.trim();
-  if (!v || /\s/.test(v)) return null;
-  if (/^javascript:/i.test(v)) return null; // jamais exécuté depuis la page ; traité comme une recherche
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^about:/i.test(v)) return v;
-  if (/^localhost(:\d+)?(\/|$)/i.test(v) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(v)) return 'https://' + v;
-  return null;
-}
+const toUrl = (v) => KaonLogic.webUrl(v); // règle partagée avec la palette (logic.js)
 function go(v, newTab) {
   const url = toUrl(v);
   if (url) return newTab ? browser.tabs.create({ url, active: false }) : (location.href = url);

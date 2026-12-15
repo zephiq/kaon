@@ -40,19 +40,39 @@ var KaonLogic = (() => {
   }
 
   // ---- Personnalisation par site : domaine et CSS acceptés, puis feuille unique ----
-  const okDomain = (d) => /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z0-9-]{2,63}$/.test(d || '');
+  // « localhost » et les IPv4 sont acceptés : domain() de @-moz-document compare le nom d'hôte complet (CSSMozDocumentRule.cpp)
+  const okDomain = (d) => /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z0-9-]{2,63}$/.test(d || '') || d === 'localhost' || /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(d || '');
   // accolades équilibrées, pas de commentaire ouvert ni de @-règle globale : le CSS d'un site ne peut pas sortir de son bloc
   function okCss(css) {
     if (typeof css !== 'string' || css.length > 50000 || /\/\*(?![\s\S]*?\*\/)|@(import|namespace|charset|-moz-document|document)\b|\\/i.test(css)) return false;
     let depth = 0;
-    for (const ch of css.replace(/"(?:[^"\n])*"|'(?:[^'\n])*'/g, '""')) { if (ch === '{') depth++; else if (ch === '}' && --depth < 0) return false; }
+    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\n])*"|'(?:[^'\n])*'/g, '""')) { // accolades d'un commentaire ignorées ci-dessus
+      if (ch === '{') depth++; else if (ch === '}' && --depth < 0) return false;
+    }
     return depth === 0;
+  }
+  // ---- Adresse saisie (page d'accueil, palette) : adresse complète, ou null si c'est une recherche ----
+  // localhost et les IPv4 en http (serveurs locaux, routeurs) ; un nom de domaine en https, avec un domaine final fait de lettres (« 3.14 » est une recherche)
+  function webUrl(v) {
+    v = String(v || '').trim();
+    if (!v || /\s/.test(v) || /^javascript:/i.test(v)) return null;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^about:/i.test(v)) return v;
+    if (/^(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(:\d+)?(\/.*)?$/i.test(v)) return 'http://' + v;
+    if (/^[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.(?:\p{L}{2,}|xn--[a-z0-9-]+)(:\d+)?(\/.*)?$/iu.test(v)) return 'https://' + v;
+    return null;
   }
   function boostSheet(boosts) {
     return Object.entries(boosts || {}).filter(([d, b]) => okDomain(d) && b && b.on !== false && b.css && okCss(b.css))
       .map(([d, b]) => `@-moz-document domain("${d}") {\n${b.css}\n}`).join('\n');
   }
-  return { comboFromEvent, parseCombo, comboOf, label, tabsToArchive, okDomain, okCss, boostSheet };
+  // « Nettoyer la page » : une règle par élément ; jamais d'accolade, de virgule ni de barre oblique dans un sélecteur
+  const okSelector = (s) => typeof s === 'string' && s.length <= 500 && /^[\w\-#.:()> *]+$/.test(s) && !/^(html|body|\*)$/.test(s.trim());
+  function zapSheet(zaps) {
+    return Object.entries(zaps || {}).filter(([d, l]) => okDomain(d) && Array.isArray(l))
+      .map(([d, l]) => [d, l.filter((x) => okSelector(x?.s))]).filter(([, l]) => l.length)
+      .map(([d, l]) => `@-moz-document domain("${d}") {\n${l.map((x) => `${x.s} { display: none !important }`).join('\n')}\n}`).join('\n');
+  }
+  return { comboFromEvent, parseCombo, comboOf, label, tabsToArchive, okDomain, okCss, webUrl, boostSheet, okSelector, zapSheet };
 })();
 
 // self-check : node logic.js
@@ -89,7 +109,18 @@ if (typeof module !== 'undefined' && require.main === module) {
   assert.deepStrictEqual(L.tabsToArchive(tabs, now, 0), []);
   assert.ok(L.okCss('body { color: red }') && L.okCss('a::after { content: "}" }'));
   for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '/* x', 'a{}\\7d']) assert.ok(!L.okCss(bad), bad);
-  assert.ok(L.okDomain('youtube.com') && !L.okDomain('a") {') && !L.okDomain('localhost'));
+  assert.ok(L.okDomain('youtube.com') && !L.okDomain('a") {') && L.okDomain('localhost') && L.okDomain('192.168.1.5') && !L.okDomain('256.1.1.1') && !L.okDomain('intranet'));
+  assert.ok(L.okCss('a { color: red } /* } { */'));
+  const U = L.webUrl;
+  assert.strictEqual(U('localhost:3000'), 'http://localhost:3000');
+  assert.strictEqual(U('192.168.1.1/admin'), 'http://192.168.1.1/admin');
+  assert.strictEqual(U('café.fr'), 'https://café.fr');
+  assert.strictEqual(U('exemple.com/page'), 'https://exemple.com/page');
+  assert.strictEqual(U('http://x.test'), 'http://x.test');
+  for (const q of ['3.14', 'bonjour', 'deux mots.fr', 'javascript:alert(1)', '']) assert.strictEqual(U(q), null, q);
   assert.strictEqual(L.boostSheet({ 'a.fr': { css: 'p{x:y}' }, 'b.fr': { css: 'p{}', on: false }, 'bad"': { css: 'p{}' } }), '@-moz-document domain("a.fr") {\np{x:y}\n}');
+  assert.ok(L.okSelector('#pub > div.a-b:nth-of-type(2)'));
+  for (const bad of ['a{}', 'a, b', 'a\\{', 'body', '*', '', null, 'a"b']) assert.ok(!L.okSelector(bad), String(bad));
+  assert.strictEqual(L.zapSheet({ 'a.fr': [{ s: '#x' }, { s: '} *{' }], 'b.fr': [{ s: 'a{' }], 'mal"': [{ s: '#x' }] }), '@-moz-document domain("a.fr") {\n#x { display: none !important }\n}');
   console.log('logic.js : tout est bon');
 }

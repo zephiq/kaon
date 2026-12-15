@@ -203,7 +203,12 @@ try {
   P.setStringPref('kaon.boosts', JSON.stringify({ 'kaon.test': { css: 'body{}', on: false } }));
   await sleep(100);
   ok(!boostURI && !sss.sheetRegistered(u, sss.USER_SHEET), 'Boost désactivé : feuille non retirée');
-} finally { P.clearUserPref('kaon.boosts'); }
+  // « Nettoyer la page » : même feuille ; un sélecteur dangereux est écarté
+  P.setStringPref('kaon.zaps', JSON.stringify({ 'kaon.test': [{ s: 'div.pub', l: 'Pub' }, { s: 'a { } *', l: 'x' }] }));
+  await sleep(100);
+  const z = boostURI ? decodeURIComponent(boostURI.spec) : '';
+  ok(z.includes('div.pub { display: none !important }') && !z.includes('a { } *'), 'éléments masqués : feuille inattendue');
+} finally { P.clearUserPref('kaon.boosts'); P.clearUserPref('kaon.zaps'); await sleep(50); }
 ok(!boostURI, 'feuille restante après nettoyage');
 """)
 
@@ -309,9 +314,13 @@ def t10_pages(k, ctx):
 def t11_prefs(k, ctx):
     r = k.chrome("""const P = Services.prefs; return {
       dns: P.getBoolPref('network.proxy.socks_remote_dns', false), failover: P.getBoolPref('network.proxy.failover_direct', true),
-      https: P.getBoolPref('dom.security.https_only_mode', false), url: P.getStringPref('kaon.update.url', '') };""")
+      https: P.getBoolPref('dom.security.https_only_mode', false), url: P.getStringPref('kaon.update.url', ''),
+      etp: P.getStringPref('browser.contentblocking.category', '') !== 'standard' && P.getBoolPref('kaon.etp.set', false) && P.prefHasUserValue('browser.contentblocking.category') && P.getBoolPref('privacy.trackingprotection.socialtracking.enabled', false),
+      dbg: !P.getDefaultBranch('').getBoolPref('devtools.chrome.enabled') && !P.getDefaultBranch('').getBoolPref('devtools.debugger.remote-enabled'),
+      os: P.getBoolPref('signon.management.page.os-auth.locked.enabled', false) };""")
     bad = [n for n, ok in [('socks_remote_dns', r['dns']), ('failover_direct=false', not r['failover']), ('https_only_mode', r['https']),
-                           ('kaon.update.url en https', r['url'].startswith('https://'))] if not ok]
+                           ('kaon.update.url en https', r['url'].startswith('https://')), ('anti-pistage strict appliqué', r['etp']),
+                           ('débogage coupé', r['dbg']), ('mots de passe protégés par Windows', r['os'])] if not ok]
     assert not bad, 'préférences : ' + ', '.join(bad) + ' ' + json.dumps(r)
 
 def t12_mises_a_jour(k, ctx):
@@ -332,7 +341,10 @@ try {
   ok(r.state === 'uptodate', 'même version : ' + r.state);
   r = await chk({ version: '1.26.0', url: 'https://kaon.test/setup.exe', sha256: H, notes: 'x' });
   ok(r.state === 'available' && r.version === '1.26.0' && r.sha256 === H, 'nouvelle version : ' + JSON.stringify(r));
-  for (const [why, b] of [['empreinte courte', { version: '9.0.0', url: 'https://kaon.test/s.exe', sha256: 'abc' }],
+  const GH = 'https://raw.githubusercontent.com/zephiq/kaon/main/update.json', DLS = 'https://github.com/zephiq/kaon/releases/download/';
+  ok(sameSource(GH, DLS + 'v1/K.exe') && !sameSource(GH, 'https://github.com/autre/kaon/releases/download/v1/K.exe') && !sameSource(GH, DLS + '../../../../x/K.exe') && !sameSource(GH, 'https://pirate.test/K.exe'), 'sameSource()');
+  for (const [why, b] of [['autre serveur', { version: '9.0.0', url: 'https://pirate.test/s.exe', sha256: H }],
+                          ['empreinte courte', { version: '9.0.0', url: 'https://kaon.test/s.exe', sha256: 'abc' }],
                           ['empreinte non hexa', { version: '9.0.0', url: 'https://kaon.test/s.exe', sha256: 'z'.repeat(64) }],
                           ['installateur en http', { version: '9.0.0', url: 'http://kaon.test/s.exe', sha256: H }]]) {
     r = await chk(b);
@@ -348,6 +360,29 @@ try {
 } finally {
   globalThis.fetch = realFetch; update = null;
   for (const [n, v] of Object.entries(saved)) if (v === null) P.clearUserPref(n); else P.setStringPref(n, v);
+}
+// version portable : annonce avec la page des versions, rien d'installé, une seule série de requêtes par jour
+const portable = P.getBoolPref('kaon.portable', false), last = P.getIntPref('kaon.update.lastAuto', 0), box = win.gNotificationBox, asked = [];
+globalThis.fetch = async (u) => { asked.push(u); return { ok: true, status: 200, url: u, json: async () => ({ version: '99.0.0', url: 'https://kaon.test/setup.exe', sha256: H }) }; };
+try {
+  P.setBoolPref('kaon.portable', true);
+  P.setStringPref('kaon.update.url', 'https://kaon.test/update.json');
+  P.setIntPref('kaon.update.lastAuto', 0);
+  await autoUpdateCheck();
+  const bar = box.getNotificationWithValue('kaon-update');
+  ok(bar, 'portable : nouvelle version non annoncée');
+  ok(asked.length === 2, 'portable : requêtes inattendues ' + asked);
+  ok(update === null, 'portable : mise à jour installable');
+  let refused = false;
+  try { await installUpdate(); } catch { refused = true; }
+  ok(refused && asked.length === 2, 'portable : installation acceptée');
+  await autoUpdateCheck();
+  ok(asked.length === 2, 'nouvelle requête avant 24 h');
+  box.removeNotification(bar);
+} finally {
+  globalThis.fetch = realFetch; update = null;
+  P.setBoolPref('kaon.portable', portable); P.setIntPref('kaon.update.lastAuto', last);
+  if (saved['kaon.update.url'] === null) P.clearUserPref('kaon.update.url'); else P.setStringPref('kaon.update.url', saved['kaon.update.url']);
 }
 """)
 
@@ -384,7 +419,34 @@ const end = await Promise.race([proc.wait().then(() => 'fini'), sleep(5000).then
 if (end !== 'fini') try { proc.kill(); } catch {}
 ok(end === 'fini', 'killTree : processus toujours en vie');
 await killTree(null);
-""")
+// lecture bornée d'une page (AbortController et TextDecoder présents dans la portée de Kaon)
+ok(/Glance Kaon/.test(await siteText(A.http + 'glance.html')), 'siteText : page non lue');
+ok((await siteText(A.http + 'glance.html', {}, 10)).length === 10, 'siteText : taille non bornée');
+// proxy de Kaon donné à yt-dlp et ffmpeg
+const P = Services.prefs, keep = new Map();
+const set = (n, v) => { if (!keep.has(n)) keep.set(n, P.prefHasUserValue(n) ? (typeof v === 'string' ? P.getStringPref(n) : typeof v === 'number' ? P.getIntPref(n) : P.getBoolPref(n)) : null); typeof v === 'string' ? P.setStringPref(n, v) : typeof v === 'number' ? P.setIntPref(n, v) : P.setBoolPref(n, v); };
+try {
+  set('network.proxy.type', 0);
+  ok((await toolNet('https://exemple.test/')).args.join(' ') === '--proxy=', 'sans proxy : connexion directe attendue');
+  set('network.proxy.type', 1); set('network.proxy.socks', '127.0.0.1'); set('network.proxy.socks_port', 9);
+  const s = await toolNet('https://exemple.test/');
+  ok(s.offline && s.env.HTTPS_PROXY === 'socks5h://127.0.0.1:9', 'proxy SOCKS : ' + JSON.stringify(s));
+  set('network.proxy.type', 2); set('network.proxy.autoconfig_url', 'data:,function FindProxyForURL(){return "PROXY 127.0.0.1:9"}');
+  await sleep(1000);
+  const a = await toolNet('https://exemple.test/');
+  ok(!a.offline && a.env.HTTPS_PROXY === 'http://127.0.0.1:9', 'configuration automatique : ' + JSON.stringify(a));
+  // réglages changés par une session Tor : ceux de l'utilisateur reviennent, même si torGlobals est rappelé entre-temps
+  set('network.dns.disablePrefetch', true); set('privacy.globalprivacycontrol.functionality.enabled', true); set('browser.safebrowsing.downloads.remote.enabled', false);
+  torGlobals(true); torGlobals(true);
+  ok(P.getBoolPref('privacy.globalprivacycontrol.functionality.enabled') === false, 'Tor : GPC non coupé');
+  torGlobals(false);
+  ok(P.getBoolPref('network.dns.disablePrefetch') && P.getBoolPref('privacy.globalprivacycontrol.functionality.enabled') && !P.getBoolPref('browser.safebrowsing.downloads.remote.enabled'), "réglages de l'utilisateur perdus après Tor");
+  ok(!P.prefHasUserValue('media.peerconnection.ice.proxy_only') && !P.prefHasUserValue('kaon.tor.saved'), 'réglages de Tor restés après la session');
+} finally {
+  if (torHooks) torGlobals(false);
+  for (const [n, v] of keep) if (v === null) P.clearUserPref(n); else typeof v === 'string' ? P.setStringPref(n, v) : typeof v === 'number' ? P.setIntPref(n, v) : P.setBoolPref(n, v);
+}
+""", {'http': ctx['http']})
 
 UNTIL = "const until = async (f, ms, m) => { for (let t = 0; t < ms; t += 100) { if (f()) return; await sleep(100); } throw new Error(m); };\n"
 
@@ -563,6 +625,32 @@ try {
   const chan = { loadInfo: { originAttributes: { privateBrowsingId: 1 }, browsingContext: w.gBrowser.selectedBrowser.browsingContext, isTopLevelLoad: true }, URI: Services.io.newURI('https://exemple.test/') };
   let res = 'rien'; torFilter.applyFilter(chan, null, { onProxyFilterResult: (p) => { res = p; } });
   ok(res === null, 'fenêtre privée hors Tor : requête déviée vers un proxy');
+  // passage à Tor (sans lancer Tor) : aperçu fermé, téléchargements privés arrêtés avec la raison, liens en onglet
+  const realStart = globalThis.torStart, g = w.gBrowser, job = (o) => ({ id: media.nextId++, title: 'essai', url: 'https://exemple.test/', state: 'running', error: '', priv: true, proc: null, ...o });
+  const open = () => w.openLinkIn(A.url, 'window', { openerBrowser: g.selectedBrowser, triggeringPrincipal: Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(A.url), { privateBrowsingId: 1 }) });
+  const priv = job(), normal = job({ priv: false }), capture = job({ url: undefined }), tmpDir = PathUtils.join(PathUtils.tempDir, 'kaon-dl-essai-' + Date.now());
+  await IOUtils.makeDirectory(tmpDir);
+  const failed = job({ state: 'error', tmp: tmpDir });
+  globalThis.torStart = async () => {};
+  media.jobs.push(priv, normal, capture, failed);
+  try {
+    open();
+    ok(w.document.getElementById('kaon-glance'), 'aperçu non ouvert en fenêtre privée');
+    await setTor(w, true);
+    ok(!w.document.getElementById('kaon-glance'), "aperçu resté ouvert au passage à Tor");
+    ok(priv.state === 'cancelled' && /Tor vient/.test(priv.error) && media.jobs.includes(priv), 'téléchargement privé non arrêté : ' + priv.state);
+    ok(normal.state === 'running' && capture.state === 'running', 'téléchargement normal ou enregistrement arrêté à tort');
+    for (let t = 0; t < 50 && await IOUtils.exists(tmpDir); t++) await sleep(100);
+    ok(!await IOUtils.exists(tmpDir), "dossier temporaire d'un échec privé resté sur le disque");
+    const n = g.tabs.length;
+    open();
+    ok(!w.document.getElementById('kaon-glance') && g.tabs.length === n + 1, 'fenêtre Tor : lien ouvert en aperçu');
+  } finally {
+    media.jobs = media.jobs.filter((j) => ![priv, normal, capture, failed].includes(j));
+    await setTor(w, false);
+    globalThis.torStart = realStart;
+    await IOUtils.remove(tmpDir, { recursive: true, ignoreAbsent: true });
+  }
 } finally {
   w.close();
   await until(() => w.closed, 5000, 'fenêtre privée non fermée');
@@ -570,7 +658,7 @@ try {
 }
 await sleep(300);
 ok([...Services.wm.getEnumerator('navigator:browser')].length === nWin, 'une fenêtre est restée ouverte');
-""")
+""", {'url': ctx['http'] + 'glance.html'})
 
 def t20_restauration_session(k, ctx):
     k.kx(UNTIL + """

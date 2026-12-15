@@ -83,7 +83,27 @@ function setupWindow(win, css) {
   paint(win);
 }
 
+// Nouvelle fenêtre privée en Tor (bouton, palette). Si Tor tourne déjà, la fenêtre le suit toute seule (setupWindow) :
+// rappeler setTor effacerait les données et rechargerait les autres fenêtres Tor.
+function openTorWindow(win) {
+  const o = win.OpenBrowserWindow({ private: true });
+  if (!o) return;
+  const w = Cu.waiveXrays(o);
+  if (!torWindows().length) w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)).catch((e) => Cu.reportError(e)), { once: true });
+}
+
 function placeOnce() {
+  // Profil neuf : disposition de l'ancien Kaon, posée une seule fois (l'utilisateur peut ensuite tout réorganiser par clic droit → Personnaliser),
+  // puis aussitôt les ajustements ci-dessous : il arrive à la disposition finale sans changement au lancement suivant.
+  if (Services.prefs.getIntPref('kaon.ui.layout', 0) < 1) {
+    for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
+      if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
+    }
+    let pos = CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3;
+    pos = (CustomizableUI.getPlacementOfWidget('unified-extensions-button')?.position ?? pos) + 1; // après le bouton Extensions
+    for (const id of [...WIDGETS, 'downloads-button', 'history-panelmenu', QS]) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, pos++);
+    Services.prefs.setIntPref('kaon.ui.layout', 2);
+  }
   const v = Services.prefs.getIntPref('kaon.ui.layout', 0);
   if (v >= 1 && v < 9) {
     // disposition 9 : onglets verticaux retirés de la barre (toujours dans les réglages rapides et la palette Ctrl+K)
@@ -105,15 +125,6 @@ function placeOnce() {
     }
     Services.prefs.setIntPref('kaon.ui.layout', 9);
   }
-  // Disposition de l'ancien Kaon, posée une seule fois : l'utilisateur peut ensuite tout réorganiser (clic droit → Personnaliser)
-  if (Services.prefs.getIntPref('kaon.ui.layout', 0) >= 9) return;
-  for (const id of ['fxa-toolbar-menu-button', 'firefox-view-button', 'sidebar-button', 'home-button', 'save-to-pocket-button', 'alltabs-button', 'panic-button']) {
-    if (CustomizableUI.getPlacementOfWidget(id)) CustomizableUI.removeWidgetFromArea(id);
-  }
-  let pos = CustomizableUI.getPlacementOfWidget('urlbar-container')?.position ?? 3;
-  pos = (CustomizableUI.getPlacementOfWidget('unified-extensions-button')?.position ?? pos) + 1; // après le bouton Extensions
-  for (const id of [...WIDGETS, 'downloads-button', 'history-panelmenu', QS]) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR, pos++);
-  Services.prefs.setIntPref('kaon.ui.layout', 2);
 }
 
 // Les paquets de langue apportent leur propre nom de marque (« Firefox ») : on place la source Kaon devant eux

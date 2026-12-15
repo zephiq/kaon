@@ -12,7 +12,7 @@ const { SearchService } = ChromeUtils.importESModule('moz-src:///toolkit/compone
 
 // Seules ces préférences peuvent être lues ou changées par le panneau de réglages rapides
 const PREFS = new Set([
-  'privacy.fingerprintingProtection', 'dom.security.https_only_mode', 'privacy.query_stripping.enabled',
+  'privacy.fingerprintingProtection', 'privacy.trackingprotection.enabled', 'dom.security.https_only_mode', 'privacy.query_stripping.enabled',
   'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'dom.disable_open_during_load',
   'network.trr.mode', 'network.trr.uri', 'network.cookie.cookieBehavior', 'browser.contentblocking.category',
   'sidebar.verticalTabs',

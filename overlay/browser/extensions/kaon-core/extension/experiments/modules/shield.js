@@ -140,6 +140,39 @@ async function openShield(win) {
     }
     box.append(count, list);
   }
+  // éléments masqués à la main sur ce site
+  if (canZap(b)) {
+    const zaps = H('div', 'ksh-count'), hidden = H('div', 'ksh-list'), label = H('span'), see = H('button', 'ksh-link', 'Voir'), go = H('button', 'ksh-btn', 'Nettoyer la page');
+    hidden.hidden = true;
+    const draw = () => {
+      const l = siteZaps(b);
+      label.textContent = l.length ? `${l.length} masqué${l.length > 1 ? 's' : ''}` : 'Un bloc vous gêne ?';
+      see.hidden = !l.length;
+      if (!l.length) hidden.hidden = true;
+      hidden.replaceChildren(...l.map((x) => {
+        const r = H('div', 'ksh-host'), back = H('button', 'ksh-link', 'Remettre');
+        back.setAttribute('aria-label', 'Remettre ' + x.l);
+        back.onclick = () => {
+          writeZaps(b, (all) => all.filter((y) => y.s !== x.s));
+          draw();
+        };
+        r.title = x.s;
+        r.append(H('span', '', x.l || x.s), back);
+        return r;
+      }));
+    };
+    see.onclick = () => {
+      hidden.hidden = !hidden.hidden;
+      see.textContent = hidden.hidden ? 'Voir' : 'Masquer';
+    };
+    go.onclick = () => {
+      panel.hidePopup();
+      startZap(win);
+    };
+    draw();
+    zaps.append(label, see, go);
+    box.append(zaps, hidden);
+  }
   // options générales
   const reload = H('div', 'ksh-reload');
   reload.hidden = true;
@@ -154,7 +187,11 @@ async function openShield(win) {
     row.title = sub;
     const sw = H('input', 'ksw');
     sw.type = 'checkbox';
-    if (k === 'ublock') sw.checked = !!ub?.isActive;
+    if (k === 'ublock') {
+      sw.checked = !!ub?.isActive;
+      sw.disabled = !ub; // pas installé : l'interrupteur ne ferait rien (le message de la barre propose de réessayer l'installation)
+      if (!ub) row.title = 'uBlock Origin n\'est pas installé';
+    }
     else sw.checked = on !== undefined ? Services.prefs.getIntPref(k, 0) === on : Services.prefs.getBoolPref(k, false);
     sw.onchange = async () => {
       try {

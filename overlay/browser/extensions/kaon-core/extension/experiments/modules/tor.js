@@ -199,6 +199,10 @@ async function setTor(win, on) {
   // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
   torGlobals(torWindows().length > 0);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
+  // téléchargements privés déjà lancés hors de Tor (pas les enregistrements, locaux et sans adresse) : arrêtés (après l'effacement ci-dessus, pour rester visibles dans la liste)
+  const late = on ? media.jobs.filter((j) => j.url && j.priv && !j.tor && ['queued', 'preparing', 'running'].includes(j.state)) : [];
+  for (const j of late) j.state = 'cancelled'; // tous d'abord : en arrêter un ferait démarrer le suivant
+  for (const j of late) cancelJob(j, 'Tor vient d\'être activé : téléchargement arrêté pour ne pas révéler votre adresse. Relancez-le depuis la page.').catch((e) => Cu.reportError(e));
   if (on) {
     if (!tor.ready) torStatus({ state: 'starting', pct: 0, message: '' });
     torStart().catch((e) => Cu.reportError(e));
@@ -208,6 +212,7 @@ async function setTor(win, on) {
     try {
       torFP(w);
       paintTor(w);
+      w.document.getElementById('kaon-glance')?.__close(); // aperçu ou lecteur ouvert : ses connexions dateraient d'avant
     } catch (e) {
       Cu.reportError(e);
     }
@@ -290,6 +295,13 @@ function torFP(win) {
 // taille d'écran = taille de la page (arrondie par letterbox), comme le Tor Browser.
 const TOR_FPP = ['+ScreenRect', '+ScreenAvailRect', '+WindowOuterSize', '+WindowScreenXY'];
 let torHooks = false;
+// valeurs posées pendant une session Tor ; celles de l'utilisateur sont gardées dans kaon.tor.saved, puis rendues (même après un plantage)
+const TOR_PREFS = {
+  'network.dns.disablePrefetch': true, // résolutions DNS anticipées : elles sortiraient hors de Tor
+  'media.peerconnection.ice.proxy_only': true,
+  'browser.safebrowsing.downloads.remote.enabled': false, // vérification chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor
+  'privacy.globalprivacycontrol.functionality.enabled': false
+};
 function torGlobals(open) {
   if (open !== torHooks) {
     torHooks = open;
@@ -303,16 +315,23 @@ function torGlobals(open) {
     }
   // rien posé par Kaon : réglages de l'utilisateur intacts
   } else if (!open && !Services.prefs.getBoolPref('kaon.tor.globalsSet', false)) return;
-  Services.prefs.setBoolPref('kaon.tor.globalsSet', open);
-  // résolutions DNS anticipées : elles sortiraient hors de Tor ; coupées seulement pendant une session Tor
-  if (open) Services.prefs.setBoolPref('network.dns.disablePrefetch', true);
-  else Services.prefs.clearUserPref('network.dns.disablePrefetch');
-  Services.prefs.setBoolPref('media.peerconnection.ice.proxy_only', open);
-  // vérification des téléchargements chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor
-  if (open) Services.prefs.setBoolPref('browser.safebrowsing.downloads.remote.enabled', false);
-  else Services.prefs.clearUserPref('browser.safebrowsing.downloads.remote.enabled');
-  if (open) Services.prefs.setBoolPref('privacy.globalprivacycontrol.functionality.enabled', false);
-  else Services.prefs.clearUserPref('privacy.globalprivacycontrol.functionality.enabled');
+  const P = Services.prefs;
+  if (open) {
+    if (!P.getBoolPref('kaon.tor.globalsSet', false)) // déjà posées : ce serait enregistrer nos propres valeurs
+      P.setStringPref('kaon.tor.saved', JSON.stringify(Object.fromEntries(Object.keys(TOR_PREFS).filter((n) => P.prefHasUserValue(n)).map((n) => [n, P.getBoolPref(n)]))));
+    P.setBoolPref('kaon.tor.globalsSet', true);
+    for (const [n, v] of Object.entries(TOR_PREFS)) P.setBoolPref(n, v);
+  } else {
+    let saved = {};
+    try {
+      saved = JSON.parse(P.getStringPref('kaon.tor.saved', '{}')) || {};
+    } catch {
+      // préférence illisible : valeurs par défaut
+    }
+    for (const n of Object.keys(TOR_PREFS)) if (typeof saved[n] === 'boolean') P.setBoolPref(n, saved[n]); else P.clearUserPref(n);
+    P.setBoolPref('kaon.tor.globalsSet', false);
+    P.clearUserPref('kaon.tor.saved');
+  }
   const k = 'privacy.fingerprintingProtection.overrides';
   const mine = Services.prefs.getStringPref(k, '').split(',').filter((t) => t && !TOR_FPP.includes(t)); // réglages de l'utilisateur gardés
   const v = (open ? [...mine, ...TOR_FPP] : mine).join(',');

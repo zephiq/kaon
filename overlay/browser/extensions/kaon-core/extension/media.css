@@ -52,6 +52,7 @@ details#othersBox { margin-top: 10px; } details#othersBox summary { cursor: poin
 .job-info small { margin-top: 4px; }
 .job-act { display: flex; gap: 4px; flex: none; }
 .jb { width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s3); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; margin: 0; }
+.job .jb { padding: 0; margin: 0; }
 .jb svg { width: 16px; height: 16px; }
 .jb:hover { filter: brightness(1.25); }
 .jb.prim { background: var(--accent-bg); color: var(--accent-ink); }
@@ -77,3 +78,4 @@ body.empty :is(#pageHead, #page, #streamsTitle, #streams) { display: none; }
   .mp-empty svg { color: CanvasText; }
   :focus-visible { outline: 2px solid Highlight; }
 }
+.go.watch svg { width: 14px; height: 14px; }

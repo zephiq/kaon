@@ -13,6 +13,10 @@
       { "name": "mediaThumb", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }, { "name": "url", "type": "string", "optional": true }] },
       { "name": "mediaInfo", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
       { "name": "mediaDownload", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }, { "name": "opts", "type": "object", "additionalProperties": { "type": "any" } }] },
+      { "name": "mediaWatch", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }, { "name": "opts", "type": "object", "additionalProperties": { "type": "any" } }] },
+      { "name": "playerFull", "type": "function", "async": true, "parameters": [{ "name": "on", "type": "boolean" }] },
+      { "name": "playerMenu", "type": "function", "async": true, "parameters": [{ "name": "open", "type": "boolean" }] },
+      { "name": "playerTab", "type": "function", "async": true, "parameters": [{ "name": "opts", "type": "object", "properties": { "at": { "type": "number" } } }] },
       { "name": "mediaAction", "type": "function", "async": true, "parameters": [{ "name": "id", "type": "integer" }, { "name": "action", "type": "string" }] },
       { "name": "getTor", "type": "function", "async": true, "parameters": [] },
       { "name": "siteIcons", "type": "function", "async": true, "parameters": [{ "name": "host", "type": "string" }] },
@@ -30,6 +34,7 @@
       { "name": "takeImported", "type": "function", "async": true, "parameters": [] },
       { "name": "isDefaultBrowser", "type": "function", "async": true, "parameters": [] },
       { "name": "getShortcuts", "type": "function", "async": true, "parameters": [] },
+      { "name": "shortcutClash", "type": "function", "async": true, "parameters": [{ "name": "combo", "type": "string" }] },
       { "name": "run", "type": "function", "async": true, "parameters": [{ "name": "command", "type": "string" }] }
     ]
   }

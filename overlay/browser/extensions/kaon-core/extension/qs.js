@@ -6,9 +6,11 @@ const boxes = [...document.querySelectorAll('input[data-pref]')];
 const val = (b, on) => { const v = b.dataset[on ? 'on' : 'off']; return v === undefined ? on : v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; };
 
 (async () => {
-  const prefs = await K.getPrefs([...boxes.map((b) => b.dataset.pref), 'network.trr.mode', 'network.trr.uri']);
+  const prefs = await K.getPrefs([...boxes.map((b) => b.dataset.pref), 'network.trr.mode', 'network.trr.uri', 'privacy.trackingprotection.enabled']);
   for (const b of boxes) {
     b.checked = b.dataset.on === undefined ? !!prefs[b.dataset.pref] : prefs[b.dataset.pref] === val(b, true);
+    // Firefox passe la catégorie à « custom » dès qu'un réglage de la catégorie change (ex. anti-empreinte) : le blocage des traqueurs reste actif
+    if (b.dataset.pref === 'browser.contentblocking.category' && prefs[b.dataset.pref] === 'custom') b.checked = !!prefs['privacy.trackingprotection.enabled'];
     b.onchange = () => K.setPref(b.dataset.pref, val(b, b.checked));
   }
   for (const b of document.querySelectorAll('input[data-addon]')) {
@@ -40,7 +42,7 @@ document.getElementById('more').onclick = () => { browser.tabs.create({ url: bro
 document.getElementById('resetAll').onclick = () => {
   if (!confirm('Tout réinitialiser ? Kaon va se fermer puis repartir de zéro : favoris, historique, mots de passe, cookies, extensions et réglages.')) return;
   if (!confirm('Dernière confirmation : vos données actuelles seront mises de côté et Kaon redémarrera vide. Continuer ?')) return;
-  K.run('resetAll');
+  K.run('resetAll').catch((e) => alert('Réinitialisation impossible : ' + e.message));
 };
 // bulles ⓘ : explication des termes techniques, affichée sous le réglage
 let ck = 0;
@@ -169,7 +171,7 @@ const TB_ICONS = {
     b.disabled = true; msg.textContent = 'Recherche…';
     try {
       const u = await K.checkUpdate();
-      msg.textContent = u.state === 'available' ? `Mise à jour disponible : version ${u.version}` : u.state === 'nourl' ? `Version ${u.version} · aucune source de mises à jour configurée` : u.state === 'portable' ? `Version ${u.version} · version portable : remplacez le dossier pour la mettre à jour` : `Version ${u.version} · Kaon est à jour`;
+      msg.textContent = u.state === 'available' ? `Mise à jour disponible : version ${u.version}` : u.state === 'nourl' ? `Version ${u.version} · aucune source de mises à jour configurée` : u.state === 'portable' ? `Version ${u.version} · version portable : ` + (u.next ? `la ${u.next} est disponible, remplacez le dossier App` : 'remplacez le dossier App pour la mettre à jour') : `Version ${u.version} · Kaon est à jour`;
       if (u.state === 'available') { b.textContent = 'Installer'; b.dataset.install = '1'; }
     } catch (e) { msg.textContent = e.message; }
     b.disabled = false;
@@ -262,7 +264,10 @@ document.getElementById('setImpBtn').onclick = async () => {
       if (!c) return say('Combinaison non prise en charge : Ctrl ou Alt avec une lettre, un chiffre ou , . / ; = - ; ou une touche F1 à F24.', true);
       const other = list.find((o) => o.id !== s.id && o.cur === c);
       if (other) return say(`${L.label(c)} est déjà utilisé par « ${other.label} ». Choisissez une autre combinaison.`, true);
+      const clash = await K.shortcutClash(c);
       listening = false; K.run('keysResume');
+      // touche de Firefox remplacée : confirmation (pas de blocage)
+      if (clash && !confirm(`${L.label(c)} est déjà une touche de Firefox (${clash.replace(/^key_/, '')}) : elle ne fonctionnera plus. Continuer ?`)) { stop(); return say('Modification annulée.'); }
       await save(s.id, c === s.def ? null : c); say(`${s.label} : ${L.label(c)}.`);
       box.querySelector(`[data-id="${s.id}"]`)?.focus();
     };

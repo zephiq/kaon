@@ -10,7 +10,7 @@ export class KaonCaptureChild extends JSWindowActorChild {
   }
 
   receiveMessage(msg) {
-    if (msg.name === 'info') return this.info();
+    if (msg.name === 'info') return this.info(!!msg.data?.playing, !!msg.data?.names);
     if (msg.name === 'start') return this.start();
     if (msg.name === 'stop') return this.stop();
     return null;
@@ -78,16 +78,40 @@ export class KaonCaptureChild extends JSWindowActorChild {
   }
 
   // Nom et image de la vidéo d'après la page : titre de partage, grand titre, titre de l'onglet ; affiche ou image de partage
-  info() {
+  // playing : adresse de la vidéo en lecture, coûteuse à chercher et utile seulement pour la page principale
+  // names : noms écrits par le lecteur lui-même (cherchés dans le texte de la page, donc sur demande seulement)
+  info(playing, names) {
     const d = this.document;
     if (!d) return null;
-    const meta = (...names) => { for (const n of names) { const v = d.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content; if (v) return v.trim(); } return ''; };
+    const meta = (...names) => { for (const n of names) { const v = d.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content; if (v) return v.trim().slice(0, 2000); } return ''; };
     const video = [...d.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
     let img = meta('og:image', 'og:image:url', 'twitter:image') || video?.poster || '';
     try { img = img ? new URL(img, d.baseURI).href : ''; } catch { img = ''; }
     // vidéos présentes dans ce cadre : adresse directe si elle existe (pas blob:), taille affichée, lecture en cours
     const videos = [...d.querySelectorAll('video')].map((v) => ({ src: /^https?:/.test(v.currentSrc || '') ? v.currentSrc : '', area: v.clientWidth * v.clientHeight, playing: !v.paused && !v.ended, duration: Number.isFinite(v.duration) ? v.duration : 0 }));
-    return { frame: d.location.href, playing: this.playingPage(), videos, og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: d.title || '', site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
+    return { ...(names ? this.names() : {}), frame: d.location.href, playing: playing ? this.playingPage() : '', videos, og: meta('og:title', 'twitter:title'), h1: (d.querySelector('h1')?.textContent || '').trim().slice(0, 200), title: (d.title || '').slice(0, 300), site: meta('og:site_name'), img: /^https?:/.test(img) ? img : '' };
+  }
+
+  // player : titre affiché par le lecteur (JW Player, Video.js…) ; texts : textes qui ressemblent à un nom de fichier vidéo
+  // (« Loki.S02E06.VOSTFR.1080p ») ; ep : épisode choisi dans la liste de la page, s'il n'y en a qu'un
+  names() {
+    const d = this.document, w = this.contentWindow, texts = new Set();
+    let player = [...d.querySelectorAll('.jw-title-primary, .vjs-title-bar-title, .vjs-dock-title, .plyr__title')].map((e) => e.textContent.trim()).find(Boolean) || '';
+    try {
+      const t = player || w.wrappedJSObject.jwplayer().getPlaylistItem().title || ''; // code de la page, exécuté avec ses droits : seul un texte est gardé
+      player = typeof t === 'string' ? t : '';
+    } catch {
+      // pas de JW Player ici
+    }
+    player = (player || w.navigator.mediaSession?.metadata?.title || '').trim().slice(0, 300);
+    const add = (t) => { t = (t || '').trim(); if (t && t.length < 600 && texts.size < 5 && /[\s._-]s\d{1,3}[\s._-]?e\d|[._(-](19|20)\d\d[._)-]|[\s._-]\d{3,4}p/i.test(t)) texts.add(t); };
+    const it = d.createTreeWalker(d.body || d, 4 /* textes */);
+    for (let n, i = 0; i < 5000 && (n = it.nextNode()); i++) if (n.data.length < 300 && !/^(script|style|noscript)$/i.test(n.parentNode?.nodeName)) add(n.data);
+    // lecteur intégré : nom parfois écrit seulement dans une description, une infobulle ou un lien de téléchargement
+    if (w !== w.top) for (const e of [...d.querySelectorAll('meta[content], [title], input[value], textarea, a[href*="."]')].slice(0, 400)) add(e.content || e.title || e.value || e.getAttribute('href'));
+    const eps = new Set([...[...d.querySelectorAll('select')].slice(0, 30).map((s) => s.selectedOptions[0]?.textContent), ...[...d.querySelectorAll('.active, .selected, .current, [aria-selected="true"], [aria-current]')].slice(0, 200).map((e) => (e.childElementCount < 4 ? e.textContent : ''))]
+      .map((t) => (t || '').replace(/\s+/g, ' ').trim()).filter((t) => /^([ée]pisode|ep\.?)\s*\d{1,4}$/i.test(t)));
+    return { player, texts: [...texts], ep: eps.size === 1 ? [...eps][0] : '' };
   }
 
   stop() {

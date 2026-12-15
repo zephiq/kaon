@@ -1,6 +1,6 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
-Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa']); // pour lire la page d'accueil d'un site (icônes)
+Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa', 'AbortController', 'TextDecoder']); // pour lire la page d'accueil d'un site (icônes)
 // Partie privilégiée de Kaon : point d'entrée de l'API « kaon ». Le code de chaque domaine vit dans modules/ ;
 // les modules partagent cette portée globale et sont chargés dans cet ordre (un module utilise ceux d'avant).
 const KAON_MODULES = [
@@ -21,6 +21,7 @@ const KAON_MODULES = [
   'tabs',
   'glance',
   'boosts',
+  'zap',
   'layout',
   'window',
   'settings',
@@ -33,6 +34,12 @@ this.kaon = class extends ExtensionAPI {
   onStartup() {
     if (started) return;
     started = true;
+    // anti-pistage strict : Firefox n'applique une catégorie que si elle est posée (une valeur par défaut est ignorée). Une seule fois :
+    // l'utilisateur peut ensuite le couper dans les réglages.
+    if (!Services.prefs.getBoolPref('kaon.etp.set', false)) {
+      Services.prefs.setStringPref('browser.contentblocking.category', 'strict');
+      Services.prefs.setBoolPref('kaon.etp.set', true);
+    }
     const css = this.extension.rootURI.resolve('chrome.css');
     kaonCss = css;
     for (const id of WIDGETS) {
@@ -108,7 +115,8 @@ this.kaon = class extends ExtensionAPI {
     } catch (e) {
       Cu.reportError(e);
     }
-    Services.prefs.addObserver('kaon.boosts', () => {
+    registerZap('resource://builtin-addons/kaon-core/');
+    for (const n of ['kaon.boosts', 'kaon.zaps']) Services.prefs.addObserver(n, () => {
       try {
         applyBoosts();
       } catch (e) {
@@ -118,14 +126,24 @@ this.kaon = class extends ExtensionAPI {
     // aperçus et analyses de la navigation privée : effacés avec elle ; tout vidé si la mémoire manque
     Services.obs.addObserver(() => {
       for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k);
+      // échecs privés : leur dossier temporaire (titre, début de vidéo) ne reste pas sur le disque
+      for (const j of media.jobs) if (j.priv && j.state === 'error' && j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
       media.jobs = media.jobs.filter((j) => !j.priv || ['queued', 'preparing', 'running'].includes(j.state));
     }, 'last-pb-context-exited');
     Services.obs.addObserver(() => {
       analyses.clear();
       thumbs.clear();
     }, 'memory-pressure');
+    // historique effacé (fenêtre « Effacer les données », à la fermeture, bouton Oublier) : les positions de lecture aussi.
+    // La préférence garde la demande si Kaon se ferme avant la fin : elle est reprise au démarrage suivant.
+    const forget = () => forgetPositions(this.extension).catch((e) => Cu.reportError(e));
+    Services.obs.addObserver((s, t, since) => {
+      Services.prefs.setStringPref('kaon.player.forget', since || '0'); // en microsecondes ; sans date : tout
+      forget();
+    }, 'browser:purge-session-history');
+    if (Services.prefs.prefHasUserValue('kaon.player.forget')) setTimeout(forget, 2000);
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
-    setTimeout(() => autoUpdateCheck().catch((e) => Cu.reportError(e)), 30000);
+    setTimeout(scheduleUpdateCheck, 30000);
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
     // fichiers de cookies laissés par un plantage
     IOUtils.remove(PathUtils.join(PathUtils.profileDir, 'kaon-tmp'), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
@@ -146,7 +164,7 @@ this.kaon = class extends ExtensionAPI {
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');
     Services.prefs.addObserver('kaon.tor.', (s, t, name) => {
-      if (name === 'kaon.tor.webrtcSet' || name === 'kaon.tor.globalsSet') return;
+      if (name === 'kaon.tor.webrtcSet' || name === 'kaon.tor.globalsSet' || name === 'kaon.tor.saved') return;
       for (const w of torWindows()) torFP(w);
       if (name === 'kaon.tor.nowebrtc') torGlobals(torWindows().length > 0);
     });
@@ -210,8 +228,8 @@ this.kaon = class extends ExtensionAPI {
           // fenêtre privée : aucune requête depuis Kaon lui-même (elle ne passerait pas par Tor) ; l'icône standard suffit
           if (context.incognito) return [`https://${host}/apple-touch-icon.png`];
           try {
-            const html = await (await fetch(`https://${host}/`, { credentials: 'omit' })).text();
-            const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((x) => x[0]).filter((l) => /rel=["']?[^"'>]*icon/i.test(l));
+            const html = await siteText(`https://${host}/`, { credentials: 'omit' });
+            const links = [...html.matchAll(/<link\b[^<>]*>/gi)].map((x) => x[0]).filter((l) => /rel=["']?[^"'>]*icon/i.test(l));
             const attr = (l, a) => (l.match(new RegExp(`${a}=["']?([^"'\\s>]+)`, 'i')) || [])[1] || '';
             const size = (l) => parseInt(attr(l, 'sizes')) || 0;
             links.sort((a, b) => (/apple-touch/i.test(b) - /apple-touch/i.test(a)) || size(b) - size(a));
@@ -225,29 +243,29 @@ this.kaon = class extends ExtensionAPI {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser;
           const title = tab.label || b.contentTitle || '';
           const win = Cu.waiveXrays(b.ownerDocument.defaultView), pi = await pageInfo(b);
-          // une même vidéo HLS/DASH arrive en plusieurs listes (une par qualité, dans le même dossier) : une seule ligne
           // ce qui ne sert pas (doublons, sous-listes, morceaux) n'est pas supprimé : rangé dans « Autres éléments détectés »
-          const hidden = [];
-          const dirs = new Set(), list = [...(media.found.get(b)?.values() || [])].filter((s) => {
-            if (s.type !== 'HLS' && s.type !== 'DASH') return true;
-            const dir = s.url.split('?')[0].replace(/[^/]*$/, '');
-            if (dirs.has(dir)) {
-              hidden.push(s);
-              return false;
-            }
-            dirs.add(dir);
-            return true;
-          });
           // vidéo directe d'un lecteur (adresse http) pas encore vue passer sur le réseau : ajoutée
-          const vids = await pageVideos(b);
+          const vids = await pageVideos(b), all = [...(media.found.get(b)?.values() || [])];
+          // épisode précédent (navigation interne) : rangé à part avant tout regroupement, sauf s'il est lu en ce moment
+          const old = new Set(all.filter((s) => staleStream(s, b) && !vids.some((v) => v.playing && v.src === s.url)));
+          for (const s of nameStreams(b, all.filter((x) => !old.has(x)), vids, pi.name)) old.add(s);
+          const { list, hidden } = pickLists(all.filter((s) => !old.has(s)));
+          hidden.push(...old);
           for (const v of vids) {
-            if (!v.src || list.some((s) => s.url === v.src)) continue;
+            const known = v.src && all.find((s) => s.url === v.src);
+            if (known && v.playing) known.page = b.currentURI.spec; // lue en ce moment : c'est bien la vidéo de cette page
+            if (!v.src || known) continue;
             const s = {
               url: v.src,
               type: (v.src.match(/\.(mp4|webm|m3u8|mpd|mov|mkv)(\?|$)/i)?.[1] || 'vidéo').toUpperCase().replace('M3U8', 'HLS').replace('MPD', 'DASH'),
               size: 0,
-              headers: { Referer: v.frame }
+              headers: { Referer: refererFor(v.frame, v.src) },
+              page: b.currentURI.spec,
+              at: Date.now(),
+              win: v.win,
+              frame: v.top ? '' : v.frame
             };
+            nameStreams(b, [s], vids, pi.name);
             let fl = media.found.get(b);
             if (!fl) media.found.set(b, (fl = new Map()));
             fl.set(v.src, s);
@@ -260,43 +278,79 @@ this.kaon = class extends ExtensionAPI {
             const s = list[i], u = s.url.split('?')[0];
             if (!s.heights?.length && masters.some((d) => u.startsWith(d))) hidden.push(...list.splice(i, 1));
           }
-          const view = (s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], audios: s.audios || [], subs: s.subs || [], name: pi.name || title });
+          // nom retenu tant que la page est la sienne : un flux de l'épisode précédent ne prend pas le nom du suivant
+          for (const s of [...list, ...hidden]) if (pi.name && s.page === pi.url) s.name = pi.name;
+          const view = (s) => ({ url: s.url, type: s.type, size: s.size, heights: s.heights || [], audios: s.audios || [], subs: s.subs || [], name: streamName(s, b, pi.name) || title, from: baseName(s.frame || s.page || b.currentURI.spec) });
           const items = list.map(view), others = hidden.map(view);
           // les téléchargements d'une fenêtre privée ne sont visibles que depuis une fenêtre privée (et inversement)
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
           // vidéo en cours de lecture (change sans recharger la page sur TikTok), déjà lue par pageVideos
-          const target = /^https:\/\//.test(vids.playing || '') ? vids.playing : b.currentURI.spec;
+          const target = KNOWN_VIDEO.test(vids.playing || '') ? vids.playing : b.currentURI.spec;
           return { url: b.currentURI.spec, target, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           const s = stream ? media.found.get(b)?.get([...media.found.get(b).keys()].find((k) => media.found.get(b).get(k).url === url)) : null;
-          if (stream && !s) throw new Error('Flux introuvable.');
+          if (stream && !s) throw new ExtensionUtils.ExtensionError('Flux introuvable.');
+          const sound = stream && audioUrl ? [...media.found.get(b).values()].find((x) => x.url === audioUrl) : null;
+          if (stream && audioUrl && !sound) throw new ExtensionUtils.ExtensionError('Le son de cette vidéo est introuvable. Relancez la lecture puis réessayez.'); // jamais une vidéo muette
           const page = stream ? '' : await playingTarget(b);
           const target = stream ? s.url : (await analyzePage(win, page, b)).target || page; // vidéo en cours de lecture, page ou lecteur intégré reconnu
-          const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: b.currentURI.spec } : {}, title: (await pageInfo(b)).name || tab.label });
+          const id = await mediaStart(win, b, { url: target, preset, headers: stream ? s.headers : target !== b.currentURI.spec ? { Referer: refererFor(b.currentURI.spec, target) } : {}, title: streamName(s, b, (await pageInfo(b)).name) || tab.label });
           const job = media.jobs.find((j) => j.id === id);
           job.subs = !!subs;
           job.lang = /^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(lang || '') ? lang : ''; // langue audio choisie
           job.stream = !!stream;
-          if (stream && audioUrl) {
-            const a = [...media.found.get(b).values()].find((x) => x.url === audioUrl);
-            if (a) job.audio = a;
-            job.video = s;
-          } // image + son séparés
+          job.page = s?.page || ''; // page du flux : décide de l'envoi des cookies
+          if (sound) Object.assign(job, { audio: sound, video: s }); // image + son séparés
           if (name) job.title = name;
           job.kind = preset === 'audio' ? 'MP3' : 'MP4';
           // image de la vidéo, affichée dans la liste des téléchargements
           job.thumb = win.__kaonTor ? '' : (!stream && (await analyzePage(win, page, b).catch(() => ({})))?.thumb) || (await pageInfo(b)).image || '';
           return id;
         },
+        // lecteur Kaon par-dessus la page : la vidéo repérée seule, sans le site autour
+        async mediaWatch(tabId, { src, sources, title }) {
+          const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
+          if (win.__kaonTor) throw new ExtensionUtils.ExtensionError('Lecteur indisponible dans une fenêtre Tor : utilisez le téléchargeur.');
+          const list = (Array.isArray(sources) ? sources : []).filter((x) => /^https?:\/\//i.test(x?.u || '')).slice(0, 12);
+          if (!/^https?:\/\//i.test(src || '')) throw new ExtensionUtils.ExtensionError('Adresse de vidéo invalide.');
+          const found = [...(media.found.get(b)?.values() || [])].find((x) => x.url === src);
+          let referer = b.currentURI.spec;
+          try { referer = Services.io.newURI(found?.headers?.Referer || referer).spec; } catch {}
+          if (win.gBrowser.selectedBrowser !== b) win.gBrowser.selectedTab = tab;
+          // le lecteur du site a pu afficher son titre après l'ouverture du panneau : relu maintenant
+          if (found && !found.real) nameStreams(b, [found], await pageVideos(b), (await pageInfo(b)).name);
+          const name = String(found?.real || found?.ep || title || '').slice(0, 200);
+          const from = baseName(found?.frame || found?.page || b.currentURI.spec); // site du lecteur d'où vient la vidéo
+          const url = context.extension.baseURI.resolve('player.html') + '?' + Object.entries({ tab: tabId, src, t: name, q: JSON.stringify(list.map((x) => ({ u: x.u, l: String(x.l || '').slice(0, 40) }))), ...(found?.type === 'HLS' ? { hls: 1 } : {}) }).map(([k, x]) => k + '=' + encodeURIComponent(x)).join('&');
+          openGlance(win, url, { player: true, title: [name, from].filter(Boolean).join(' · ') || 'Lecteur Kaon', referer: /^https?:/.test(referer) ? referer : '', userContextId: +tab.getAttribute('usercontextid') || 0 });
+        },
+        // plein écran du lecteur, demandé par la page du lecteur elle-même
+        async playerFull(on) {
+          const back = context.xulBrowser?.closest?.('#kaon-glance');
+          return back?.__full ? back.__full(!!on) : false; // dans un onglet : le lecteur utilise le plein écran normal des pages
+        },
+        // menu du lecteur ouvert : Échap le ferme, au lieu de fermer tout le lecteur
+        async playerMenu(open) {
+          const back = context.xulBrowser?.closest?.('#kaon-glance');
+          if (back) back.__menu = open;
+        },
+        // lecteur du cadre rouvert dans un onglet, à la même position
+        async playerTab({ at }) {
+          const back = context.xulBrowser?.closest?.('#kaon-glance');
+          if (!back?.__tab) throw new ExtensionUtils.ExtensionError('Réservé au lecteur Kaon.');
+          if (!Number.isFinite(at) || at < 0 || at > 1e6) throw new ExtensionUtils.ExtensionError('Position de lecture invalide.');
+          back.__tab(Math.round(at * 10) / 10);
+        },
         async mediaThumb(tabId, url) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
           if (!url) return analyzePage(win, await playingTarget(b), b);
           if (win.__kaonTor) return { img: '', duration: 0 }; // fenêtre Tor : aucune requête hors de Tor pour un aperçu
           const s = [...(media.found.get(b)?.values() || [])].find((x) => x.url === url);
-          return s ? streamThumb(s, PrivateBrowsingUtils.isWindowPrivate(win)) : { img: '', duration: 0 };
-        },        async mediaAction(id, action) {
+          return s ? streamThumb(s, cookieSpace(b)) : { img: '', duration: 0 };
+        },
+        async mediaAction(id, action) {
           if (action === 'folder') return (await Downloads.getPreferredDownloadsDirectory()) && new FileUtils.File(await Downloads.getPreferredDownloadsDirectory()).launch();
           if (action === 'clear') {
             for (const x of media.jobs) if (x.state === 'error') removeParts(x);
@@ -307,10 +361,7 @@ this.kaon = class extends ExtensionAPI {
           if (!j) return;
           if (action === 'cancel' && !['queued', 'preparing', 'running'].includes(j.state)) return; // jamais sur un téléchargement terminé
           if (action === 'cancel') {
-            j.state = 'cancelled';
-            if (j.proc) await killTree(j.proc);
-            else removeParts(j);
-            mediaPump();
+            await cancelJob(j);
           }
           if (action === 'retry' && j.state === 'error' && j.url) {
             j.state = 'queued';
@@ -375,8 +426,7 @@ this.kaon = class extends ExtensionAPI {
           pageInfos.delete(b);
           for (const s of media.found.get(b)?.values() || []) {
             delete s.heights;
-            thumbs.delete('p|' + s.url);
-            thumbs.delete('n|' + s.url);
+            for (const k of [...thumbs.keys()]) if (k.endsWith('|' + s.url)) thumbs.delete(k);
           }
           return true;
         },
@@ -414,12 +464,17 @@ this.kaon = class extends ExtensionAPI {
           return out;
         },
         async setPref(name, value) {
-          if (!PREFS.has(name)) throw new Error('Réglage non autorisé : ' + name + '.');
-          if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new Error('Fournisseur DNS non proposé : ' + value + '.');
-          if (value === null) return Services.prefs.clearUserPref(name); // retour à la valeur par défaut
-          if (typeof value === 'boolean') Services.prefs.setBoolPref(name, value);
-          else if (Number.isInteger(value)) Services.prefs.setIntPref(name, value);
-          else Services.prefs.setStringPref(name, String(value));
+          if (!PREFS.has(name)) throw new ExtensionUtils.ExtensionError('Réglage non autorisé : ' + name + '.');
+          if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new ExtensionUtils.ExtensionError('Fournisseur DNS non proposé : ' + value + '.');
+          if (name === 'privacy.trackingprotection.enabled') throw new ExtensionUtils.ExtensionError('Réglage en lecture seule : ' + name + '.'); // lu seulement, pour l'état d'Anti-pistage
+          // fenêtres privées : même valeur que les fenêtres normales (comme le panneau Bouclier), sinon l'interrupteur mentirait
+          const twins = ['privacy.fingerprintingProtection', 'privacy.query_stripping.enabled'].includes(name) ? [name, name + '.pbmode'] : [name];
+          for (const n of twins) {
+            if (value === null) Services.prefs.clearUserPref(n); // retour à la valeur par défaut
+            else if (typeof value === 'boolean') Services.prefs.setBoolPref(n, value);
+            else if (Number.isInteger(value)) Services.prefs.setIntPref(n, value);
+            else Services.prefs.setStringPref(n, String(value));
+          }
         },
         async getEngines() {
           await SearchService.init();
@@ -534,6 +589,7 @@ this.kaon = class extends ExtensionAPI {
           }
           if (data?.kaon !== 'reglages') throw new ExtensionUtils.ExtensionError('Ce fichier n\'est pas un fichier de réglages Kaon.');
           const { prefs, storage } = readSettings(data), P = Services.prefs;
+          for (const n of absentPrefs(data)) P.clearUserPref(n); // le fichier ne les contient pas : retour au défaut
           for (const [n, v] of prefs) {
             try {
               if (typeof v === 'boolean') P.setBoolPref(n, v);
@@ -543,7 +599,12 @@ this.kaon = class extends ExtensionAPI {
               Cu.reportError(e);
             }
           }
-          if (Object.keys(storage).length) P.setStringPref('kaon.import.pending', JSON.stringify(storage));
+          // page d'accueil : une clé absente du fichier est remise à zéro (null), comme les préférences
+          if (data.storage && typeof data.storage === 'object') {
+            const pend = { ...storage };
+            for (const k of STORE_KEYS) if (!(k in pend)) pend[k] = null;
+            P.setStringPref('kaon.import.pending', JSON.stringify(pend));
+          }
           for (const w of Services.wm.getEnumerator('navigator:browser')) {
             try {
               applySpace(Cu.waiveXrays(w));
@@ -558,7 +619,9 @@ this.kaon = class extends ExtensionAPI {
           if (!v) return null;
           Services.prefs.clearUserPref('kaon.import.pending');
           try {
-            return readSettings({ storage: JSON.parse(v) }).storage;
+            const p = JSON.parse(v), st = readSettings({ storage: p }).storage;
+            for (const k of STORE_KEYS) if (p[k] === null) st[k] = null; // remise à zéro demandée par l'import
+            return st;
           } catch {
             return null;
           }
@@ -596,19 +659,25 @@ this.kaon = class extends ExtensionAPI {
           const cur = effectiveShortcuts(), L = logic();
           return SHORTCUTS.map((s, i) => ({ id: s.id, label: s.label, def: L.comboOf(s), cur: L.comboOf(cur[i]) }));
         },
+        // touche de Firefox que cette combinaison désactiverait (identifiant de sa balise <key>), ou '' si elle est libre
+        async shortcutClash(combo) {
+          const p = logic().parseCombo(combo), w = Services.wm.getMostRecentWindow('navigator:browser');
+          if (!p || !w) return '';
+          for (const k of w.document.querySelectorAll('key')) {
+            if (k.closest('#kaon-keyset') || k.getAttribute('disabled') === 'true') continue;
+            const same = p.key ? (k.getAttribute('key') || '').toUpperCase() === p.key.toUpperCase() : k.getAttribute('keycode') === p.keycode;
+            if (same && normMods(k.getAttribute('modifiers')) === normMods(p.mods)) return k.id || k.getAttribute('command') || 'touche de Firefox';
+          }
+          return '';
+        },
         async run(command) {
           const win = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
           if (!win) return;
           switch (command) {
             case 'private': win.OpenBrowserWindow({ private: true });
             break;
-            case 'tor': {
-              const o = win.OpenBrowserWindow({ private: true });
-              if (!o) break;
-              const w = Cu.waiveXrays(o);
-              if (!torWindows().length) w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true });
-              break;
-            }
+            case 'tor': openTorWindow(win);
+            break;
             case 'torToggle': await setTor(win, !win.__kaonTor);
             break;
             case 'torNew': await torNewIdentity();
