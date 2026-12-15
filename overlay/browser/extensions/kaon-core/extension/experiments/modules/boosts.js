@@ -17,7 +17,7 @@ function applyBoosts() {
   const sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
   if (boostURI && sss.sheetRegistered(boostURI, sss.USER_SHEET)) sss.unregisterSheet(boostURI, sss.USER_SHEET);
   boostURI = null;
-  const css = logic().boostSheet(boostsList());
+  const css = [logic().boostSheet(boostsList()), logic().zapSheet(zapList())].filter(Boolean).join('\n');
   if (!css) return;
   boostURI = Services.io.newURI('data:text/css;charset=utf-8,' + encodeURIComponent(css));
   sss.loadAndRegisterSheet(boostURI, sss.USER_SHEET);
@@ -46,7 +46,7 @@ function openBoost(win) {
   box.setAttribute('aria-labelledby', 'kaon-boost-t');
   const h = H('b', 'kbo-title', 'Personnaliser ' + dom);
   h.id = 'kaon-boost-t';
-  const help = H('small', 'kbo-msg', 'CSS appliqué à toutes les pages de ce site. Exemple : body { font-size: 18px }');
+  const help = H('small', 'kbo-msg', 'CSS appliqué à toutes les pages de ce site. Exemple : body { font-size: 18px !important }. « !important » passe devant le style du site.');
   const ta = H('textarea', 'kbo-css');
   ta.value = cur.css;
   ta.spellcheck = false;
@@ -72,6 +72,11 @@ function openBoost(win) {
   };
   save.onclick = () => {
     const css = ta.value.trim();
+    // adresse que @-moz-document domain() ne sait pas viser (IPv6, nom sans point) : message plutôt qu'un réglage sans effet
+    if (css && !logic().okDomain(dom)) {
+      help.textContent = 'Ce site (adresse ' + dom + ') ne peut pas être personnalisé.';
+      return;
+    }
     if (css && !logic().okCss(css)) {
       help.textContent = 'CSS refusé : accolades non équilibrées, commentaire non fermé, barre oblique inverse ou règle @import / @namespace.';
       return;

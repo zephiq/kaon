@@ -5,6 +5,7 @@
 // ---------- Mises à jour de Kaon ----------
 // Fichier de version publié à l'adresse kaon.update.url : { "version": "1.0.1", "url": "https://…/Kaon-setup.exe", "sha256": "<empreinte de l'exe>", "notes": "…" }
 // La mise à jour = le nouvel installateur, lancé par-dessus : profil et données sont conservés.
+const RELEASES = 'https://github.com/zephiq/kaon/releases'; // version portable : à télécharger à la main
 const KAON_VERSION = () => Services.prefs.getStringPref('kaon.version', '1.0.0');
 const newer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -12,17 +13,23 @@ const newer = (a, b) => {
   return false;
 };
 let update = null;
+// installateur : seulement parmi les versions publiées du même dépôt (ou, pour une autre source, sur le même serveur)
+function sameSource(from, file) {
+  const repo = /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//.exec(from), f = URL.parse(file);
+  return !!f && (repo ? f.href.startsWith(`https://github.com/${repo[1]}/releases/download/`) : f.host === URL.parse(from)?.host);
+}
 async function checkUpdate() {
   const url = Services.prefs.getStringPref('kaon.update.url', '');
-  // la version portable se met à jour en remplaçant son dossier
-  if (Services.prefs.getBoolPref('kaon.portable', false)) return { state: 'portable', version: KAON_VERSION() };
-  if (!/^https:\/\//.test(url)) return { state: 'nourl', version: KAON_VERSION() };
+  // la version portable se met à jour en remplaçant son dossier : nouvelle version annoncée (next), jamais installée
+  const portable = Services.prefs.getBoolPref('kaon.portable', false);
+  if (!/^https:\/\//.test(url)) return { state: portable ? 'portable' : 'nourl', version: KAON_VERSION() };
   const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
   if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
   if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
   const m = await r.json();
   Services.prefs.setIntPref('kaon.update.lastCheck', Math.floor(Date.now() / 1000));
-  if (!/^https:\/\/\S+$/i.test(m.url || '') || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION()))
+  if (portable) return { state: 'portable', version: KAON_VERSION(), next: newer(m.version, KAON_VERSION()) ? String(m.version).slice(0, 20) : '' };
+  if (!/^https:\/\/\S+$/i.test(m.url || '') || !sameSource(url, m.url) || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION()))
     return { state: 'uptodate', version: KAON_VERSION() };
   update = { version: String(m.version), url: m.url, sha256: m.sha256.toLowerCase(), notes: String(m.notes || '').slice(0, 500) };
   return { state: 'available', version: KAON_VERSION(), ...update };
@@ -51,7 +58,14 @@ async function installUpdateOnce() {
   new FileUtils.File(file).launch(); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
   Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
 }
-// Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre
+// Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre ; Kaon laissé ouvert : elle revient.
+// Un seul minuteur pour tout Kaon ; serveur injoignable : nouvel essai une heure plus tard
+function scheduleUpdateCheck() {
+  autoUpdateCheck().catch((e) => Cu.reportError(e)).finally(() => {
+    const wait = Services.prefs.getIntPref('kaon.update.lastAuto', 0) + 86400 - Date.now() / 1000;
+    setTimeout(scheduleUpdateCheck, Math.min(86400, Math.max(3600, wait)) * 1000);
+  });
+}
 // Alerte moteur d'après les versions ESR publiées par Mozilla (toutes les clés FIREFOX_ESR*, car deux branches coexistent
 // quelques semaines) : correctif dans notre branche, préavis d'une nouvelle branche, ou branche abandonnée (critique).
 function engineAlert(version, versions) {
@@ -77,8 +91,12 @@ async function autoUpdateCheck() {
     label,
     buttons = [],
     priority = win.gNotificationBox.PRIORITY_INFO_MEDIUM
-  ) => win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
+  ) => win.gNotificationBox.getNotificationWithValue(id) || win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
   const u = await checkUpdate().catch(() => null);
+  if (u) Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
+  if (u?.next) bar('kaon-update', `Kaon ${u.next} est disponible (vous avez la version portable ${KAON_VERSION()}). Pour l'installer, remplacez le dossier App.`, [{ label: 'Voir la page des versions', callback: () => {
+      win.openTrustedLinkIn(RELEASES, 'tab');
+    } }]);
   if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la version ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => {
       installUpdate().catch((e) => Cu.reportError(e));
     } }]);

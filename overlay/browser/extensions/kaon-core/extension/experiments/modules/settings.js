@@ -55,8 +55,15 @@ const webList = (v) => Array.isArray(v) ? v.filter((p) => p && typeof p.url === 
 // Import de réglages : un fichier piégé ne doit ni détourner le DNS ni couper les protections.
 // DNS chiffré : seulement les fournisseurs proposés ; protections et Tor : jamais repris d'un fichier.
 const DOH_OK = ['https://mozilla.cloudflare-dns.com/dns-query', 'https://dns.quad9.net/dns-query', 'https://dns.mullvad.net/dns-query'];
-const NO_IMPORT = new Set(['network.trr.mode', 'dom.disable_open_during_load', 'privacy.query_stripping.enabled', 'dom.security.https_only_mode', 'network.cookie.cookieBehavior', 'browser.contentblocking.category', 'privacy.fingerprintingProtection',
+const NO_IMPORT = new Set(['network.trr.mode', 'dom.disable_open_during_load', 'privacy.query_stripping.enabled', 'dom.security.https_only_mode', 'network.cookie.cookieBehavior', 'browser.contentblocking.category', 'privacy.fingerprintingProtection', 'privacy.trackingprotection.enabled',
   'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'kaon.tor.safest', 'kaon.tor.nowebrtc', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox']);
+// valeurs que les réglages proposent : un fichier ne peut pas en poser d'autres (listes déroulantes vides, onglets fermés après 1 h…)
+const ALLOWED = { 'kaon.archive.hours': [0, 12, 24, 168], 'kaon.sleep.minutes': [10, 30, 60, 120], 'browser.uidensity': [0, 1, 2], 'kaon.theme.radius': [3, 8, 12, 18], 'browser.startup.page': [1, 3] };
+// préférences que l'import remet à leur valeur par défaut : exportables, importables, et absentes du fichier
+function absentPrefs(data) {
+  const sent = data?.prefs && typeof data.prefs === 'object' ? data.prefs : {};
+  return [...PREFS, ...EXPORT_EXTRA].filter((n) => exportable(n) && !NO_IMPORT.has(n) && !(n in sent) && Services.prefs.prefHasUserValue(n));
+}
 function readSettings(data) {
   const P = Services.prefs, prefs = [], storage = {};
   for (const [n, v] of Object.entries(data?.prefs && typeof data.prefs === 'object' ? data.prefs : {})) {
@@ -64,7 +71,15 @@ function readSettings(data) {
     if (n === 'network.trr.uri' && !DOH_OK.includes(v)) continue;
     const t = P.getPrefType(n);
     const ok = t === P.PREF_BOOL ? typeof v === 'boolean' : t === P.PREF_INT ? Number.isInteger(v) : t === P.PREF_STRING ? typeof v === 'string' : ['boolean', 'string'].includes(typeof v) || Number.isInteger(v);
-    if (!ok) continue;
+    if (!ok || (ALLOWED[n] && !ALLOWED[n].includes(v))) continue;
+    if (n === 'kaon.shortcuts') { // combinaisons valides et distinctes, sinon une touche de Kaon resterait muette
+      try {
+        const o = JSON.parse(v), c = Object.values(o);
+        if (!o || typeof o !== 'object' || Array.isArray(o) || c.some((x) => !logic().parseCombo(x)) || new Set(c).size !== c.length) continue;
+      } catch {
+        continue;
+      }
+    }
     if (n === 'kaon.spaces') {
       try {
         const l = JSON.parse(v);

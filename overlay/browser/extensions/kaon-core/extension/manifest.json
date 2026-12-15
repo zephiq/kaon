@@ -4,7 +4,7 @@
   "description": "Interface, page Nouvel onglet et réglages rapides de Kaon.",
   "version": "1.25.0",
   "browser_specific_settings": { "gecko": { "id": "kaon-core@kaon.local" } },
-  "permissions": ["storage", "search", "tabs"],
+  "permissions": ["storage", "search", "tabs", "<all_urls>"],
   "chrome_url_overrides": { "newtab": "newtab.html" },
   "chrome_settings_overrides": { "homepage": "newtab.html" },
   "incognito": "spanning",

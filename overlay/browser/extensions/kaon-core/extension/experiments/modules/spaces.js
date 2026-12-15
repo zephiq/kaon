@@ -126,7 +126,7 @@ function paintSpaces(win) {
       e.preventDefault();
       deleteSpace(win, s.id);
     });
-    b.title = 'Double-clic : renommer · Clic droit : menu · Déposez un onglet ici pour l\'y déplacer';
+    b.title = s.name + ' · Double-clic : renommer · Clic droit : menu · Déposez un onglet ici pour l\'y déplacer';
     b.onclick = (e) => {
       if (!e.target.classList?.contains('kaon-space-x')) switchSpace(win, s.id);
     };

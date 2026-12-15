@@ -9,6 +9,7 @@ const size = (n) => (!n ? '' : n > 1e9 ? (n / 1e9).toFixed(1) + ' Go' : n > 1e6 
 const dur = (s) => { s = Math.round(s || 0); if (!s) return ''; const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const STATE = { queued: 'En attente', preparing: 'Préparation…', running: 'Téléchargement', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
+const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
 const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 let tabId, info = null, analysis = null, seq = 0; // seq : défilement rapide ou relance, seule la réponse de la dernière analyse compte
 const analyse = () => { const n = ++seq; return K.mediaThumb(tabId).then((a) => { if (n !== seq) return; analysis = a; renderPage(); renderStreams(); }, () => { if (n === seq) { analysis = { error: 1 }; renderPage(); } }); };
@@ -20,11 +21,18 @@ function goButton(onclick) {
   b.onclick = async () => { b.disabled = true; try { await onclick(); } catch (e) { $('status').textContent = e.message; } b.disabled = false; };
   return b;
 }
-function row({ thumb, icon = '🎞', badge, name, sub, select, onGo }) {
+// lecteur épuré de Kaon : la vidéo seule dans un onglet, sans le site autour (pubs, anti-bloqueurs)
+function watchButton(url, title, sources) {
+  const b = el('button', { className: 'go watch', type: 'button', title: 'Regarder ici, sans le site' }); b.innerHTML = PLAY_ICON;
+  b.setAttribute('aria-label', 'Regarder ici');
+  b.onclick = async () => { b.disabled = true; try { await K.mediaWatch(tabId, { src: url, sources, title }); window.close(); } catch (e) { $('status').textContent = e.message; b.disabled = false; } };
+  return b;
+}
+function row({ thumb, icon = '🎞', badge, name, sub, select, onGo, watch }) {
   const prev = thumb ? el('img', { className: 'mp-prev', src: thumb, alt: '' }) : el('span', { className: 'mp-prev', textContent: icon });
   return el('div', { className: 'mp-row' }, prev,
     el('div', { className: 'mp-info' }, el('b', {}, el('span', { className: 'badge', textContent: badge, title: badge === 'HLS' || badge === 'DASH' ? `Flux en morceaux (${badge})` : '' }), name), el('small', { textContent: sub })),
-    select || null, goButton(() => onGo(select ? select.value : 'best')));
+    select || null, watch || null, goButton(() => onGo(select ? select.value : 'best')));
 }
 const options = (list) => { const s = el('select'); s.setAttribute('aria-label', 'Qualité'); for (const [v, l] of list) s.add(new Option(l, v)); return s; };
 
@@ -57,20 +65,22 @@ function renderStreams() {
   for (const s of items) if (!previews.has(s.url)) { previews.set(s.url, null); K.mediaThumb(tabId, s.url).then((p) => { previews.set(s.url, p); renderStreams(); }); }
   const audios = items.filter((s) => s.pv && !s.pv.hasVideo && s.pv.hasAudio);
   const groups = [];
+  const isStream = (s) => s.type === 'HLS' || s.type === 'DASH'; // un flux a ses propres qualités et langues : jamais mêlé à un fichier direct
   for (const s of items) {
     if (audios.includes(s)) continue;
-    const g = s.pv?.duration && groups.find((x) => Math.abs(x.duration - s.pv.duration) < 1.5);
+    const g = s.pv?.duration && groups.find((x) => x.list[0].name === s.name && isStream(x.list[0]) === isStream(s) && Math.abs(x.duration - s.pv.duration) < 1.5); // même nom : deux épisodes de même durée ne sont pas deux qualités
     if (g) g.list.push(s); else groups.push({ duration: s.pv?.duration || 0, list: [s] });
   }
-  for (const a of audios) if (!groups.some((g) => g.duration && Math.abs(g.duration - a.pv.duration) < 1.5)) groups.push({ duration: a.pv.duration, list: [a] });
+  for (const a of audios) if (!groups.some((g) => g.duration && g.list[0].name === a.name && Math.abs(g.duration - a.pv.duration) < 1.5)) groups.push({ duration: a.pv.duration, list: [a] });
   $('streamsTitle').textContent = `Vidéos détectées${groups.length ? ' (' + groups.length + ')' : ''}`;
   if (!groups.length) return $('streams').replaceChildren(el('div', { className: 'mp-note', textContent: 'Lancez la lecture : les flux chargés apparaîtront ici.' }));
   $('streams').replaceChildren(...groups.map((g) => {
     g.list.sort((x, y) => (y.pv?.height || 0) - (x.pv?.height || 0));
     const m = g.list[0], pv = m.pv;
-    const pair = pv?.hasVideo && !pv.hasAudio ? audios.find((a) => g.duration && Math.abs(a.pv.duration - g.duration) < 1.5) : null;
+    // liste avec ses qualités : yt-dlp y trouve lui-même le son et respecte la qualité choisie
+    const pair = pv?.hasVideo && !pv.hasAudio && !m.heights?.length ? audios.find((a) => g.duration && a.name === m.name && Math.abs(a.pv.duration - g.duration) < 1.5) : null;
     const content = pair ? 'Image + son' : pv && !pv.hasVideo && pv.hasAudio ? 'Audio seul' : pv?.hasVideo && !pv.hasAudio ? 'Image seule' : pv ? 'Image + son' : 'analyse…';
-    const stream = m.type === 'HLS' || m.type === 'DASH';
+    const stream = isStream(m);
     const sizeOf = (s) => (s.size || 0) + (pair?.size || 0);
     // seulement les qualités réellement proposées par le site ; sinon celle du flux lui-même
     const sel = stream && m.heights?.length ? options([...m.heights.map((h) => [String(h), h + 'p']), ['audio', 'Audio MP3']])
@@ -78,10 +88,13 @@ function renderStreams() {
       : content === 'Audio seul' ? options([['best', 'Original'], ['audio', 'Audio MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
     // langues audio et sous-titres annoncés par le site (VF, VO…)
-    const langs = (m.audios || []).map((a) => a.name || a.lang), stl = (m.subs || []).map((a) => a.name || a.lang);
-    const sub = [pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : '',
+    const lang = (a) => { if (a.name && !/^(audio|track|piste)?[ _-]?\d*$/i.test(a.name)) return a.name; try { const l = new Intl.DisplayNames('fr', { type: 'language' }).of(a.lang); return l[0].toUpperCase() + l.slice(1); } catch { return a.lang || a.name; } }; // « audio_2 » → « Français »
+    const langs = (m.audios || []).map(lang), stl = (m.subs || []).map((a) => a.name || a.lang);
+    const sub = [m.name !== (info.name || info.title) ? m.name : '', m.from ? 'lecteur ' + m.from : '', pv?.height ? pv.height + 'p' : '', g.list.length > 1 ? g.list.length + ' qualités' : '', dur(g.duration), !stream && g.list.length === 1 ? size(sizeOf(m)) : '',
       langs.length ? 'Audio : ' + langs.join(', ') : '', stl.length ? `Sous-titres : ${stl.length > 3 ? stl.length : stl.join(', ')}` : ''].filter(Boolean).join(' · ');
-    const r = row({ thumb: pv?.img || (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
+    // lecteur : flux HLS (qualités, langues, sous-titres gérés par hls.js) et fichiers avec image et son ensemble
+    const watch = m.type === 'HLS' ? watchButton(m.url, m.name || '', []) : !stream && content === 'Image + son' && !pair ? watchButton(m.url, m.name || '', g.list.map((x, i) => ({ u: x.url, l: x.pv?.height ? x.pv.height + 'p' : 'Qualité ' + (i + 1) }))) : null;
+    const r = row({ watch, thumb: pv?.img || (analysis && !analysis.generic && analysis.thumb) || info.image || analysis?.thumb, badge: m.type, name: content, sub, select: sel, onGo: (v) => {
       const s = stream || v === 'audio' || v === 'best' ? m : g.list[+v] || m;
       return K.mediaDownload(tabId, { url: s.url, stream: true, preset: stream ? v : v === 'audio' ? 'audio' : 'best', audioUrl: v !== 'audio' && pair ? pair.url : '' }).then(renderJobs); // toutes les langues et tous les sous-titres inclus
     } });
@@ -98,7 +111,7 @@ async function renderJobs() {
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
     const step = j.total > 1 && j.state === 'running' ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
-    const detail = j.state === 'error' ? j.error || STATE.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
+    const detail = j.state === 'error' ? j.error || STATE.error : j.state === 'cancelled' && j.error ? 'Annulé. ' + j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state] || '';
     const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), type: 'button', title }); b.setAttribute('aria-label', title + ' : ' + j.title); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(j.id, action).then(renderJobs, () => { b.disabled = false; }); }; return b; };
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';

@@ -13,7 +13,7 @@ const FFMPEG_DIR = () => PathUtils.join(mediaDir(), 'ffmpeg');
 // et pourrait lui faire exécuter n'importe quel programme (--exec) ; les outils tournent aussi dans leur propre dossier
 const YTDLP_SAFE = ['--ignore-config', '--no-plugin-dirs'];
 const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const media = { found: new WeakMap(), jobs: [], nextId: 1, installing: null, status: '' };
+const media = { found: new WeakMap(), loaded: new WeakMap(), moved: new WeakMap(), jobs: [], nextId: 1, installing: null, status: '' };
 // travaux terminés gardés au plus 50 : la liste ne grossit pas sans fin pendant une longue session
 const trimJobs = () => {
   let n = 0;
@@ -30,6 +30,64 @@ async function fetchVerified(url, sumsUrl, name) {
   if ((await sha256(buf)) !== expected) throw new Error(`Empreinte de ${name} incorrecte : fichier rejeté.`);
   return buf;
 }
+// Texte fourni par un site, lu dans le processus principal : taille et durée bornées (le reste est ignoré)
+async function siteText(url, opts = {}, max = 2 * 1024 * 1024) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    const rd = (await fetch(url, { ...opts, signal: stop.signal })).body?.getReader(), dec = new TextDecoder();
+    let text = '';
+    for (let n = 0; rd && n < max;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      n += value.length;
+      text += dec.decode(value, { stream: true });
+    }
+    rd?.cancel().catch(() => { /* connexion déjà terminée */ });
+    return text.slice(0, max);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// --- Réseau de yt-dlp et ffmpeg : ils ne connaissent pas le proxy du navigateur, il faut le leur donner ---
+// yt-dlp confie à ffmpeg les flux en direct ou protégés, même avec « --downloader native » ; ffmpeg ne sait pas passer par un
+// proxy SOCKS et sortirait en direct : dans ce cas il n'a droit qu'aux fichiers locaux (l'assemblage marche toujours)
+const FFMPEG_OFFLINE = ['--downloader', 'native', '--downloader-args', 'ffmpeg_i:-protocol_whitelist file'];
+const FFMPEG_NET = ['-protocol_whitelist', 'http,https,tls,tcp,crypto,httpproxy']; // httpproxy : adresses https à travers un proxy HTTP
+const BLOCKED_BY_PROXY = 'Ce flux (en direct ou protégé) ne peut pas passer par Tor ni par un proxy SOCKS : téléchargement bloqué pour ne pas révéler votre adresse.';
+// Réglages pour joindre url : args pour yt-dlp, env pour les deux (identifiants absents de la ligne de commande) ;
+// offline : ffmpeg ne doit faire aucune requête
+async function toolNet(url, isTor = false) {
+  if (isTor) return { args: ['--proxy', `socks5h://127.0.0.1:${tor.socks}`, ...FFMPEG_OFFLINE], env: {}, offline: true };
+  const P = Services.prefs, type = P.getIntPref('network.proxy.type', 5);
+  const str = (k) => P.getStringPref('network.proxy.' + k, ''), num = (k) => P.getIntPref('network.proxy.' + k, 0);
+  const at = (h, p) => (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h) + ':' + p;
+  const http = async (h, p) => {
+    // identifiants enregistrés par Firefox ; absents ou coffre verrouillé : le proxy refusera (erreur 407), rien ne sort en direct
+    const [l] = await Services.logins.searchLoginsAsync({ origin: `moz-proxy://${h}:${p}` }).catch(() => []);
+    return `http://${l ? encodeURIComponent(l.username) + ':' + encodeURIComponent(l.password) + '@' : ''}${at(h, p)}`;
+  };
+  let plain = '', secure = '', skip = [];
+  if (type === 1) {
+    const socks = str('socks') && num('socks_port') ? `${P.getIntPref('network.proxy.socks_version', 5) === 4 ? 'socks4a' : 'socks5h'}://${at(str('socks'), num('socks_port'))}` : '';
+    plain = str('http') && num('http_port') ? await http(str('http'), num('http_port')) : socks;
+    secure = str('ssl') && num('ssl_port') ? await http(str('ssl'), num('ssl_port')) : socks;
+    // plages d'adresses et <local> : inconnues de ces outils, ces sites passent donc par le proxy (jamais l'inverse)
+    skip = str('no_proxies_on').split(/[\s,]+/).filter((x) => x && !/[\/<]/.test(x)).map((x) => x.replace(/^\*\./, '.')).filter((x) => !x.includes('*'));
+  } else if (type !== 0) { // système, configuration automatique : la réponse de Firefox pour cette adresse
+    const info = await new Promise((ok, ko) => pps.asyncResolve(Services.io.newURI(url), 0, {
+      QueryInterface: ChromeUtils.generateQI(['nsIProtocolProxyCallback']),
+      onProxyAvailable: (r, u, i, status) => (status ? ko(new Error('Proxy du système introuvable : requête bloquée.')) : ok(i)),
+    }));
+    if (info && info.type !== 'direct') plain = secure = info.type === 'http' ? await http(info.host, info.port)
+      : `${{ socks: 'socks5h', socks4: 'socks4a' }[info.type] || info.type}://${at(info.host, info.port)}`;
+  }
+  // « --proxy= » d'un seul tenant : sous Windows, un argument vide se perd et yt-dlp prendrait le suivant pour un proxy
+  const offline = plain !== secure || (!!plain && !plain.startsWith('http://'));
+  return { offline, args: !plain && !secure ? ['--proxy='] : offline ? FFMPEG_OFFLINE : [],
+    env: { HTTP_PROXY: plain, HTTPS_PROXY: secure, ALL_PROXY: '', NO_PROXY: ['localhost', '127.0.0.1', '::1', ...skip].join(',') } };
+}
+
 // Outils prêts : installés (hors Tor, donc jamais depuis une fenêtre Tor) et mis à jour chaque semaine
 async function mediaReady(torOrWin) {
   const isTor = torOrWin === true || !!torOrWin?.__kaonTor;
@@ -55,7 +113,8 @@ function weekly(pref, fn) {
 }
 async function ytdlpUpdate() {
   // yt-dlp se met à jour lui-même depuis sa page officielle (empreinte vérifiée par yt-dlp)
-  const p = await Subprocess.call({ command: YTDLP(), arguments: [...YTDLP_SAFE, '-U'], stderr: 'stdout', workdir: mediaDir() });
+  const net = await toolNet('https://github.com/');
+  const p = await Subprocess.call({ command: YTDLP(), arguments: [...YTDLP_SAFE, ...net.args, '-U'], stderr: 'stdout', workdir: mediaDir(), environment: net.env, environmentAppend: true });
   for (let c; (c = await p.stdout.readString().catch(() => ''));) {}
   if ((await p.wait()).exitCode !== 0) throw new Error('Mise à jour de yt-dlp impossible.');
 }
@@ -146,7 +205,10 @@ const mediaObserver = {
       if (!isList && !STREAM_CT.test(ct)) return; // presque toutes les requêtes s'arrêtent ici, sans rien de coûteux
       const li = ch.loadInfo, browser = li?.browsingContext?.top?.embedderElement;
       if (!browser) return;
-      if (/\.(ts|m4s|aac)(\?|$)|segment|\/seg-|chunk/i.test(url) && !isList) return; // morceaux d'un flux HLS/DASH
+      if (/\.(ts|m4s|aac)(\?|$)|segment|\/seg-|chunk/i.test(url) && !isList) { // morceaux d'un flux HLS/DASH : il est en cours de lecture
+        for (const s of media.found.get(browser)?.values() || []) if ((s.type === 'HLS' || s.type === 'DASH') && url.startsWith(s.url.split('?')[0].replace(/[^/]*$/, ''))) s.live = Date.now();
+        return;
+      }
       let size = 0;
       try {
         size = +(/\/(\d+)$/.exec(ch.getResponseHeader('Content-Range'))?.[1] || 0);
@@ -172,26 +234,53 @@ const mediaObserver = {
           key,
           {
             url,
-            type: isList ? (/mpd|dash/i.test(url + ct) ? 'DASH' : 'HLS') : (ct.split('/')[1] || 'vidéo').toUpperCase(),
+            type: isList ? (/dash\+xml/i.test(ct) || (!/mpegurl/i.test(ct) && /\.mpd(\?|$)/i.test(url)) ? 'DASH' : 'HLS') : (ct.split('/')[1] || 'vidéo').toUpperCase(),
             size,
             mime: ct,
             headers
           }
         );
+      // page où le flux a servi en dernier : une navigation interne (épisode suivant) ne vide pas la liste
+      const page = browser.currentURI?.spec || '';
+      if (/^https?:/.test(page)) Object.assign(list.get(key), { page, title: browser.contentTitle || '' });
+      list.get(key).at = Date.now();
+      const wg = li.browsingContext.currentWindowGlobal; // page ou lecteur intégré qui l'a demandé : donne le vrai nom (nameStreams)
+      if (wg?.innerWindowId) Object.assign(list.get(key), { win: wg.innerWindowId, frame: li.browsingContext.parent ? wg.documentURI?.spec || '' : '' });
     } catch (e) {
       console.warn('[kaon] repérage des flux', e);
     }
   },
 };
+// Adresse d'une page sans ce qui change pendant une même vidéo (ancre, position de lecture)
+const pageKey = (url) => {
+  const [path, query = ''] = url.split('#')[0].split('?');
+  return path + '?' + query.split('&').filter((p) => p && !/^(t|time|start|time_continue)=/i.test(p)).join('&');
+};
+// Flux d'avant la dernière navigation interne, dont plus aucun morceau n'est demandé depuis (3 s de marge des deux côtés)
+function staleStream(s, browser) {
+  const at = media.moved.get(browser)?.at;
+  return !!at && (s.at || 0) < at - 3000 && !(s.live > at + 3000);
+}
 function watchMedia(win) {
   if (!win.gBrowser) return;
   // nouvelle page : la liste des flux repartit de zéro
   win.gBrowser.addTabsProgressListener({
     onLocationChange(browser, progress, req, loc, flags) {
-      if (!progress.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
+      if (!progress.isTopLevel) return;
+      const before = media.moved.get(browser)?.page, page = pageKey(loc.spec);
+      if (flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) {
+        if (before === page) return;
+        // navigation interne (épisode suivant) : les flux d'avant seront écartés (staleStream), sauf ceux demandés juste avant
+        const at = Date.now();
+        media.moved.set(browser, { page, at });
+        for (const s of media.found.get(browser)?.values() || []) if (at - (s.at || 0) < 3000) s.page = loc.spec;
+        return;
+      }
+      media.moved.set(browser, { page, at: 0 });
       // nouvelle page : on ne garde que la vidéo ouverte directement (son adresse est celle de la page)
+      media.loaded.set(browser, loc.spec);
       const list = media.found.get(browser);
-      if (list) for (const [k, s] of list) if (s.url !== loc.spec) list.delete(k);
+      if (list) for (const [k, s] of list) if (s.url !== loc.spec) list.delete(k); else s.page = loc.spec;
     },
   });
   // onglet fermé pendant une capture : capture abandonnée, fichiers temporaires effacés
@@ -231,7 +320,19 @@ function sameSite(a, b) {
   }
 }
 const cookiesAllowed = (url, from) => !from || KNOWN_VIDEO.test(url) || sameSite(url, from);
-async function cookieFile(url, priv) {
+// flux : une page peut citer n'importe quelle adresse ; cookies seulement si la page (ou le lecteur intégré) est du même site
+const streamCookies = (s) => sameSite(s.url, s.headers?.Referer || s.page || '');
+// espace de cookies de l'onglet : navigation privée et conteneur
+const cookieSpace = (browser) => ({ privateBrowsingId: PrivateBrowsingUtils.isBrowserPrivate(browser) ? 1 : 0, userContextId: +browser.getAttribute('usercontextid') || 0 });
+// début des clés de cache : « p| » (effacées avec la navigation privée) ou « n| », puis Tor et conteneur, jamais mélangés
+const spaceKey = (oa, isTor) => (oa.privateBrowsingId ? 'p|' : 'n|') + (isTor ? 't|' : '') + (oa.userContextId ? `c${oa.userContextId}|` : '');
+// Provenance annoncée : l'adresse de la page (sans ancre) pour son propre site, son origine seule pour les autres
+function refererFor(page, url) {
+  if (!/^https?:/i.test(page || '')) return '';
+  const p = Services.io.newURI(page);
+  return sameSite(page, url) && !(p.schemeIs('https') && !/^https:/i.test(url)) ? p.specIgnoringRef.replace(/^(https?:\/\/)[^/]*@/i, '$1') : p.prePath.replace(/\/\/[^/]*@/, '//') + '/';
+}
+async function cookieFile(url, oa) {
   const host = Services.io.newURI(url).host;
   let base = host;
   try {
@@ -240,7 +341,7 @@ async function cookieFile(url, priv) {
     // adresse IP ou nom sans domaine : on garde l'hôte
   }
   const lines = ['# Netscape HTTP Cookie File'];
-  for (const c of Services.cookies.getCookiesFromHost(base, priv ? { privateBrowsingId: 1 } : {})) {
+  for (const c of Services.cookies.getCookiesFromHost(base, oa)) {
     const exp = c.isSession ? 0 : Math.floor(c.expiry > 1e12 ? c.expiry / 1000 : c.expiry);
     lines.push([c.host, c.host.startsWith('.') ? 'TRUE' : 'FALSE', c.path, c.isSecure ? 'TRUE' : 'FALSE', exp, c.name, c.value].join('\t'));
   }
@@ -285,7 +386,7 @@ async function uniqueBase(dir, base) {
 }
 
 async function mediaStart(win, browser, { url, preset = 'best', headers = {}, title }) {
-  if (!/^https?:\/\//i.test(url || '')) throw new Error('Adresse de vidéo non prise en charge.'); // jamais file:, data:… (fichiers locaux)
+  if (!/^https?:\/\//i.test(url || '')) throw new ExtensionUtils.ExtensionError('Adresse de vidéo non prise en charge.'); // jamais file:, data:… (fichiers locaux)
   const job = {
     id: media.nextId++,
     title: title || url,
@@ -301,6 +402,7 @@ async function mediaStart(win, browser, { url, preset = 'best', headers = {}, ti
   };
   job.priv = PrivateBrowsingUtils.isWindowPrivate(win);
   job.tor = !!win.__kaonTor;
+  job.oa = cookieSpace(browser);
   job.headers = headers;
   media.jobs.unshift(job);
   trimJobs();
@@ -314,8 +416,17 @@ function mediaPump() {
     mediaRun(j);
   }
 }
+// Annule un téléchargement ; why : raison affichée quand ce n'est pas l'utilisateur qui l'a demandé
+async function cancelJob(j, why = '') {
+  j.state = 'cancelled';
+  j.error = why;
+  if (j.proc) await killTree(j.proc);
+  else removeParts(j);
+  mediaPump();
+}
 async function mediaRun(j) {
   j.state = 'preparing';
+  if (j.priv && torWindows().length) j.tor = true; // Tor activé depuis (nouvelle tentative, file d'attente) : plus jamais en direct
   if (j.base) {
     if (reservedBases.has(j.base.toLowerCase())) j.base = null;
     else reservedBases.add(j.base.toLowerCase());
@@ -327,13 +438,16 @@ async function mediaRun(j) {
     if (j.tor && tor.state !== 'ready')
       throw new Error('Tor n\'est pas connecté : téléchargement bloqué pour ne pas révéler votre adresse.');
     const dir = await Downloads.getPreferredDownloadsDirectory();
-    if (!j.audio && cookiesAllowed(j.url, j.headers?.Referer)) cookies = await cookieFile(j.url, j.priv);
+    const net = await toolNet(j.url, j.tor);
+    if (!j.audio && (j.stream ? streamCookies(j) : cookiesAllowed(j.url, j.headers?.Referer))) cookies = await cookieFile(j.url, j.oa);
     // ffmpeg ne sait pas passer par Tor : en fenêtre Tor, on refuse plutôt que de révéler votre adresse
     if (j.audio && j.tor)
       throw new Error('Image et son séparés : impossible par Tor sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre qualité.');
     // ffmpeg lit aussi les fichiers locaux (file:, concat:…) : seulement des adresses web
     if (j.audio && ![j.video?.url, j.audio?.url].every((u) => /^https?:\/\//i.test(u || '')))
       throw new Error('Adresse de flux non prise en charge.');
+    // proxy que ffmpeg ne connaît pas (SOCKS) : même règle
+    if (j.audio && net.offline) throw new Error('Image et son séparés : impossible par un proxy SOCKS sans révéler votre adresse. Choisissez « Audio MP3 » ou une autre qualité.');
     if (j.audio) { // image et son en deux fichiers (TikTok, Instagram…) : ffmpeg les télécharge et les réunit
       const hdr = (s) => {
         const h = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join('');
@@ -341,8 +455,8 @@ async function mediaRun(j) {
       };
       // entrée réseau robuste (coupures, flux lents) ; branche jamais utilisée en Tor (refusée plus haut)
       const input = (s) => {
-        const ck = cookiesAllowed(s.url, s.headers?.Referer) ? ffCookies(s.url, j.priv) : '';
-        return ['-protocol_whitelist', 'http,https,tls,tcp,crypto', '-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+        const ck = streamCookies(s) ? ffCookies(s.url, j.oa) : '';
+        return [...FFMPEG_NET, '-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
           '-user_agent', BROWSER_UA(), ...hdr(s), ...(ck ? ['-cookies', ck] : []), '-i', s.url];
           };
       const out = PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
@@ -350,7 +464,7 @@ async function mediaRun(j) {
       if (j.state === 'cancelled') return;
       j.state = 'running';
       j.speed = 'téléchargement et assemblage…';
-      const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), workdir: mediaDir(), stderr: 'stdout',
+      const proc = j.proc = await Subprocess.call({ command: PathUtils.join(FFMPEG_DIR(), 'ffmpeg.exe'), workdir: mediaDir(), stderr: 'stdout', environment: net.env, environmentAppend: true,
         arguments: [
           '-hide_banner',
           '-nostats',
@@ -389,6 +503,9 @@ async function mediaRun(j) {
     // fichiers intermédiaires dans un dossier temporaire : seul le fichier final arrive dans Téléchargements
     j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
     await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
+    // flux : toutes les pistes de son (VF, VO…) dans le même fichier ; la langue choisie en premier, donc lue par défaut
+    const size = /^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : '', all = 'mergeall[vcodec=none]';
+    const first = j.lang ? `bv*${size}+ba[language=${j.lang}]+${all}[language!=?${j.lang}]/bv*${size}+ba[language=${j.lang}]/` : '';
     const args = [...YTDLP_SAFE, '--encoding', 'utf-8', '--newline', '--progress', '--no-playlist', '-P', `temp:${j.tmp}`, '-P', `home:${dir}`,
       // étapes : formats demandés (« 5500+audio-Français+audio-English ») puis progression par format
       '--print',
@@ -400,9 +517,8 @@ async function mediaRun(j) {
         '--ffmpeg-location',
         FFMPEG_DIR(),
       ...(cookies ? ['--cookies', cookies] : []), '-f', j.stream && j.preset !== 'audio'
-        // flux (HLS/DASH) : toutes les pistes de son (VF, VO…) dans le même fichier, le lecteur laisse choisir la langue
-        ? `bv*${/^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : ''}+mergeall[vcodec=none]/bv*+mergeall[vcodec=none]/b`
-        : PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best),
+        ? `${first}bv*${size}+${all}/bv*+${all}/b`
+        : (j.preset === 'audio' && j.lang ? `ba[language=${j.lang}]/` : '') + (PRESET_FORMAT[j.preset] || (/^\d+$/.test(j.preset) ? `bv*[height<=${j.preset}]+ba/b[height<=${j.preset}]` : PRESET_FORMAT.best)),
       ...(j.stream && j.preset !== 'audio' ? ['--audio-multistreams'] : []),
       '--print', 'after_move:KAONFILE:%(filepath)s',
       '-S', 'res,vcodec:h264,acodec:m4a', // à résolution égale, formats lisibles partout (lecteur de Windows compris)
@@ -429,8 +545,7 @@ async function mediaRun(j) {
     else args.push('--merge-output-format', 'mp4');
     // jamais d'autorisation recopiée (redirections)
     for (const [k, v] of Object.entries(j.headers || {})) if (v && !/^(cookie|authorization)$/i.test(k)) args.push('--add-header', `${k}:${v}`);
-    // native : tout passe par Tor (ffmpeg l'ignorerait)
-    if (j.tor) args.push('--proxy', `socks5h://127.0.0.1:${tor.socks}`, '--downloader', 'native');
+    args.push(...net.args); // Tor ou proxy du navigateur
     args.push('--', j.url); // « -- » : l'adresse (venue de la page) n'est jamais lue comme une option de yt-dlp
     if (j.priv || j.tor) args.unshift('--no-cache-dir'); // cache de yt-dlp commun à toutes les sessions : jamais pour le privé ni Tor
     if (j.state === 'cancelled') return;
@@ -440,7 +555,7 @@ async function mediaRun(j) {
       arguments: args,
       workdir: mediaDir(),
       stderr: 'stdout',
-      environment: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+      environment: { ...net.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
       environmentAppend: true
     });
     if (j.state === 'cancelled') {
@@ -495,6 +610,7 @@ async function mediaRun(j) {
     }
     const { exitCode } = await proc.wait();
     if (j.state === 'cancelled') return;
+    if (exitCode !== 0 && net.offline && /ffmpeg exited/i.test(last)) throw new Error(BLOCKED_BY_PROXY);
     if (exitCode !== 0) throw new Error(friendlyError(last) || `yt-dlp s'est arrêté (code ${exitCode}).`);
     j.state = 'done';
     j.pct = 100;
@@ -518,6 +634,8 @@ async function mediaRun(j) {
 }
 // Erreurs de yt-dlp traduites en phrase claire ; le message d'origine reste si rien ne correspond
 const DL_ERRORS = [
+  [/Error 407|407 Proxy|Proxy Authentication/i, 'Le proxy demande un identifiant : enregistrez-le dans Kaon (gestionnaire de mots de passe) puis réessayez.'],
+  [/proxy (type|URL)|ProxyError|connect to proxy/i, 'Le proxy ne répond pas ou son réglage est faux. Vérifiez-le dans les paramètres réseau de Kaon.'],
   [/Unsupported URL/i, 'Site ou page non pris en charge.'],
   [/Sign in|login required|confirm (you|your age)|age.restricted|private video|cookies/i, 'Cette vidéo demande d\'être connecté au site (ou est privée). Connectez-vous dans Kaon puis réessayez.'],
   [/HTTP Error 429|Too Many Requests|rate.limit/i, 'Le site limite les téléchargements pour le moment. Réessayez dans quelques minutes.'],

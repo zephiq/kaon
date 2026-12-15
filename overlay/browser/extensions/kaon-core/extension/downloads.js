@@ -23,7 +23,7 @@ async function render() {
     const step = j.total > 1 && j.state === 'running' && !final ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
     const detail = j.state === 'error' ? j.error || STATE.error : final ? 'Assemblage final…'
-      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state] || '';
+      : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : (j.state === 'cancelled' && j.error) || STATE[j.state] || '';
     const actions = live ? [btn('stop', 'Annuler', 'cancel', j.id, false, j.title)] : j.state === 'done' ? [btn('play', 'Lire la vidéo', 'open', j.id, true, j.title), btn('folder', 'Afficher dans le dossier', 'reveal', j.id, false, j.title)] : j.state === 'error' ? [btn('retry', 'Réessayer', 'retry', j.id, true, j.title)] : [];
     const bar = live ? el('div', { className: 'bar' + (final || j.state !== 'running' ? ' busy' : '') }, Object.assign(el('i'), { style: `width:${Math.max(0, Math.min(100, +j.pct || 0))}%` })) : '';
     return el('div', { className: 'card' },

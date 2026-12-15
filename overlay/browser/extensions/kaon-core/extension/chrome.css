@@ -183,6 +183,11 @@ span.kcmd-bm { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 .kgl-box { width: 90%; height: 90%; display: flex; flex-direction: column; background: var(--k-s1); border: 1px solid var(--k-line); border-radius: var(--k-r-lg); box-shadow: var(--k-sh-modal); overflow: hidden; animation: k-pop var(--k-t-med) var(--k-ease); }
 .kgl-bar, .kbo-row { display: flex; align-items: center; gap: 8px; padding: 8px; }
 .kgl-bar { border-bottom: 1px solid var(--k-line); }
+#kaon-glance.kgl-player { background: rgba(0,0,0,.72); }
+#kaon-glance.kgl-player .kgl-box { width: 94%; height: 94%; background: #000; }
+#kaon-glance.kgl-full { background: #000; }
+#kaon-glance.kgl-full .kgl-box { width: 100%; height: 100%; border: 0; border-radius: 0; animation: none; }
+#kaon-glance.kgl-full .kgl-bar { display: none; }
 .kgl-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--k-muted); font-size: var(--k-fs-sm); }
 .kgl-browser { flex: 1; min-height: 0; width: 100%; }
 .kgl-btn { height: 28px; padding: 0 12px; border: 1px solid var(--k-line); border-radius: var(--k-r-sm); background: var(--k-s2); color: var(--k-text); font: inherit; font-size: var(--k-fs-sm); cursor: pointer; }
@@ -210,6 +215,11 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 #sidebar-button { display: none !important; }
 /* pastilles dans la barre de navigation en mode onglets verticaux */
 :root[kaon-vtabs] #nav-bar > #kaon-spaces { padding-inline: 6px 2px; flex-wrap: wrap; }
+/* fenêtre étroite : les pastilles gardent leur point de couleur (nom en infobulle), sinon les boutons de droite se chevauchent */
+@media (max-width: 900px) {
+  :root[kaon-vtabs] .kaon-space-name, :root[kaon-vtabs] .kaon-space-x, :root[kaon-vtabs] #forward-button { display: none !important; }
+  :root[kaon-vtabs] #urlbar-container { min-width: 140px !important; }
+}
 /* barre latérale de gauche : seulement en mode onglets verticaux */
 :root:not([kaon-vtabs]) #sidebar-container, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }
 /* demandes d'autorisation (notifications, position…) : toujours une croix pour fermer sans choisir */

@@ -12,10 +12,7 @@ function paletteActions(win) {
     ['Nouvel onglet', 'Ctrl+T', () => win.BrowserCommands.openTab()],
     ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow()],
     ['Nouvelle fenêtre privée', 'Ctrl+Maj+N', () => win.OpenBrowserWindow({ private: true })],
-    ['Nouvelle fenêtre privée avec Tor', '', () => {
-      const w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true }));
-      w.addEventListener('load', () => w.delayedStartupPromise.then(() => setTor(w, true)), { once: true });
-    }],
+    ['Nouvelle fenêtre privée avec Tor', '', () => openTorWindow(win)],
     ['Nouvel espace', '', () => addSpace(win)],
     ['Rechercher un onglet ouvert ou fermé récemment', 'Ctrl+Maj+A', () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
     ['Écran partagé', 'Ctrl+Maj+S', () => ACTIONS['kaon-split'](win)],
@@ -24,6 +21,7 @@ function paletteActions(win) {
     ['Mode compact', 'Ctrl+Maj+K', () => ACTIONS['kaon-compact'](win)],
     ['Détacher une zone en mini-fenêtre', '', () => selectZone(win)],
     ['Bouclier', '', () => openShield(win)],
+    ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win)]] : []),
     ['Personnaliser ce site (CSS)', '', () => openBoost(win)],
     [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false))],
     ['Incrustation vidéo', 'Alt+P', cmd('View:PictureInPicture')],
@@ -155,9 +153,9 @@ function openPalette(win, mode) {
       if (my !== gen) return;
       for (const b of p.bm) next.push({ kind: 'Favori', kindId: 'bm', title: b.title || b.url, sub: host(b.url), run: (nt) => go(b.url, nt) });
       for (const h of p.hist) if (!p.bm.some((b) => b.url === h.url)) next.push({ kind: 'Historique', kindId: 'hist', title: h.title || h.url, sub: host(h.url), run: (nt) => go(h.url, nt) });
-      const looksUrl = /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(raw) || /^https?:\/\//i.test(raw);
+      const addr = logic().webUrl(raw), looksUrl = !!addr && /^https?:/i.test(addr); // même règle que la page d'accueil
       next.push({ kind: 'Web', kindId: 'web', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`, sub: 'Entrée',
-        run: async (nt) => go(looksUrl ? (/^https?:/i.test(raw) ? raw : 'https://' + raw) : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
+        run: async (nt) => go(looksUrl ? addr : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
     }
     items = next.slice(0, 40);
     sel = 0;

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Lecteur Kaon</title><script src="boot.js"></script><link rel="stylesheet" href="player.css"></head>
+<body>
+  <main id="stage">
+    <video id="v" playsinline></video>
+    <!-- animations : pause/lecture au centre, avance/recul sur les côtés -->
+    <div id="flash" class="flash" aria-hidden="true"></div>
+    <div id="seekL" class="seek left" aria-hidden="true"><span></span></div>
+    <div id="seekR" class="seek right" aria-hidden="true"><span></span></div>
+    <div id="spin" class="spin" hidden aria-hidden="true"></div>
+    <div id="msg" class="msg" role="status" hidden></div>
+
+    <div id="ctl" class="ctl">
+      <div id="track" class="track" role="slider" tabindex="0" aria-label="Position de lecture" aria-valuemin="0" aria-valuenow="0">
+        <div id="buf" class="buf"></div><div id="played" class="played"><i class="knob"></i></div><div id="tip" class="tip" hidden><canvas id="tipImg" width="160" height="90" hidden></canvas><span id="tipTime"></span></div>
+      </div>
+      <div class="bar">
+        <button id="bPlay" class="ib" type="button" title="Lecture (Espace)" aria-label="Lecture"></button>
+        <button id="bBack" class="ib" type="button" title="Reculer de 10 s (J)" aria-label="Reculer de 10 secondes"></button>
+        <button id="bFwd" class="ib" type="button" title="Avancer de 10 s (L)" aria-label="Avancer de 10 secondes"></button>
+        <div class="vol"><button id="bMute" class="ib" type="button" title="Couper le son (M)" aria-label="Couper le son"></button><input id="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"></div>
+        <span class="time"><span id="now">0:00</span><span id="dur" class="dur"></span></span>
+        <span class="grow"></span>
+        <button id="dl" class="ib dl" type="button" title="Télécharger cette vidéo" aria-label="Télécharger cette vidéo"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle id="dlArc" class="arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/></svg><span id="dlIn" class="in"></span></button>
+        <button id="bLang" class="ib" type="button" aria-haspopup="true" aria-expanded="false" title="Audio et sous-titres (C : activer ou couper les sous-titres)" aria-label="Audio et sous-titres"></button>
+        <button id="bSet" class="ib" type="button" aria-haspopup="true" aria-expanded="false" title="Réglages" aria-label="Réglages"></button>
+        <button id="bPip" class="ib" type="button" title="Image dans l’image" aria-label="Image dans l’image" hidden></button>
+        <button id="bTab" class="ib" type="button" title="Ouvrir dans un nouvel onglet" aria-label="Ouvrir dans un nouvel onglet" hidden></button>
+        <button id="bFull" class="ib" type="button" title="Plein écran (F)" aria-label="Plein écran"></button>
+      </div>
+    </div>
+
+    <!-- menus : les <select> cachés portent la logique, les listes à coches les reflètent (mirror dans player.js) -->
+    <div id="langPop" class="pop" role="group" aria-label="Audio et sous-titres" hidden>
+      <div class="cols">
+        <section id="aRow" hidden><h5>Audio</h5><select id="audio" hidden></select><div id="audioList" class="opts" role="radiogroup" aria-label="Langue audio"></div></section>
+        <section><h5>Sous-titres</h5><select id="subs" hidden><option value="">Désactivés</option></select><div id="subsList" class="opts" role="radiogroup" aria-label="Sous-titres"></div></section>
+      </div>
+      <div class="foot">
+        <span>Taille</span><select id="subSize" hidden><option value="80">Petite</option><option value="100" selected>Normale</option><option value="135">Grande</option><option value="175">Très grande</option></select><div id="subSizeList" class="opts flat" role="radiogroup" aria-label="Taille des sous-titres"></div>
+      </div>
+      <button id="importSubs" type="button" class="mrow">Importer des sous-titres (.srt, .vtt)…</button>
+      <input id="subFile" type="file" accept=".srt,.vtt,text/vtt" hidden>
+    </div>
+
+    <div id="setPop" class="pop set" role="group" aria-label="Réglages" hidden>
+      <div id="setMain">
+        <button id="qRow" type="button" class="mrow" data-sub="quality"><span>Qualité</span><b id="qualityVal"></b></button>
+        <div id="rateRow"><h5>Vitesse</h5><select id="rate" hidden><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select><div id="rateList" class="opts flat rates" role="radiogroup" aria-label="Vitesse de lecture"></div></div>
+        <p class="keys">Raccourcis : Espace lecture · ← → 5 s · J L 10 s · ↑ ↓ volume · M son · F plein écran · C sous-titres</p>
+      </div>
+      <section id="qualitySub" hidden><button type="button" class="mrow back">Qualité</button><select id="quality" hidden></select><div id="qualityList" class="opts" role="radiogroup" aria-label="Qualité"></div></section>
+    </div>
+
+    <!-- reprise : proposée quand ce fichier a déjà été regardé -->
+    <div id="resume" class="resume" role="dialog" aria-modal="true" aria-labelledby="resumeTxt" hidden>
+      <div class="card">
+        <p id="resumeTxt">Vous aviez commencé cette vidéo</p>
+        <div class="rbar" aria-hidden="true"><i id="resumeBar"></i></div>
+        <button id="resumeGo" type="button" class="go"></button>
+        <button id="resumeNo" type="button" class="no">Recommencer</button>
+      </div>
+    </div>
+  </main>
+  <script src="themes.js"></script>
+  <script src="vendor/hls.min.js"></script>
+  <script src="player-resume.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

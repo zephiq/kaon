@@ -12,7 +12,7 @@ function sleepTabs() {
     const g = Cu.waiveXrays(w).gBrowser;
     if (!g) continue;
     for (const t of g.tabs) {
-      if (t.selected || t.pinned || !t.linkedPanel || t.linkedBrowser.currentURI.spec === LIBRARY || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy'))
+      if (t.selected || t.pinned || !t.linkedPanel || t.linkedBrowser.currentURI.spec === LIBRARY || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy') || t.hasAttribute('sharing')) // sharing : caméra, micro ou écran partagé (appel en cours)
         continue;
       if ((t.lastAccessed || Date.now()) > limit) {
         next = Math.min(next, (t.lastAccessed || Date.now()) + span);
@@ -51,7 +51,7 @@ function archiveTabs() {
         lastAccessed: t.lastAccessed,
         busy: t.hasAttribute('busy'),
       // incrustation, écran partagé, Bibliothèque, ou page qui retiendrait sa fermeture (beforeunload : brouillon, formulaire)
-      keep: t.pictureinpicture || t.splitview || t.linkedBrowser.currentURI.spec === LIBRARY || t.linkedBrowser.hasBeforeUnload,
+      keep: t.hasAttribute('sharing') || t.pictureinpicture || t.splitview || t.linkedBrowser.currentURI.spec === LIBRARY || t.linkedBrowser.hasBeforeUnload,
     }));
     for (const c of logic().tabsToArchive(cands, Date.now(), ms)) {
       // formulaire modifié : la restauration de session garde son contenu (formdata) ; on n'y touche pas
