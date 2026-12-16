@@ -223,13 +223,15 @@ async function setTor(win, on) {
 
 // Aiguillage réseau : requêtes des fenêtres privées en mode Tor → SOCKS de Tor, isolées par site (comme le Tor Browser)
 const pps = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService(Ci.nsIProtocolProxyService);
+// téléchargement relancé (Réessayer, reprise après veille) : canal du système, privé seulement par setPrivate
+const isPrivateChannel = (ch) => ch.loadInfo?.originAttributes?.privateBrowsingId > 0 || (ch instanceof Ci.nsIPrivateBrowsingChannel && ch.isChannelPrivate);
 const torFilter = {
   QueryInterface: ChromeUtils.generateQI(['nsIProtocolProxyChannelFilter']),
   applyFilter(channel, proxy, cb) {
     let result = proxy;
     try {
       const li = channel.loadInfo;
-      if (li?.originAttributes?.privateBrowsingId > 0 && torWindows().length) {
+      if (isPrivateChannel(channel) && torWindows().length) {
         const bc = li.browsingContext?.top;
         const win = bc?.embedderElement?.ownerDocument?.defaultView; // ownerGlobal n'est pas visible à travers le filtre
         // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
@@ -295,6 +297,18 @@ function torFP(win) {
 // taille d'écran = taille de la page (arrondie par letterbox), comme le Tor Browser.
 const TOR_FPP = ['+ScreenRect', '+ScreenAvailRect', '+WindowOuterSize', '+WindowScreenXY'];
 let torHooks = false;
+// Fin de Tor, une autre fenêtre privée restant ouverte : un téléchargement inachevé serait relancé en direct, avec la vraie adresse
+async function dropPrivateDownloads() {
+  try {
+    const list = await Downloads.getList(Downloads.PRIVATE);
+    for (const d of await list.getAll()) if (!d.succeeded) {
+      await list.remove(d);
+      await d.finalize(true);
+    }
+  } catch (e) {
+    Cu.reportError(e);
+  }
+}
 // valeurs posées pendant une session Tor ; celles de l'utilisateur sont gardées dans kaon.tor.saved, puis rendues (même après un plantage)
 const TOR_PREFS = {
   'network.dns.disablePrefetch': true, // résolutions DNS anticipées : elles sortiraient hors de Tor
@@ -310,6 +324,7 @@ function torGlobals(open) {
       Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
     }
     else {
+      dropPrivateDownloads();
       pps.unregisterChannelFilter(torFilter);
       Services.obs.removeObserver(torLangObserver, 'http-on-modify-request');
     }
@@ -385,9 +400,9 @@ const torLangObserver = {
   observe(subject) {
     try {
       const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
-      if (!(li?.originAttributes?.privateBrowsingId > 0) || !torOpt('lang')) return;
-      const win = li.browsingContext?.top?.embedderElement?.ownerDocument?.defaultView;
-      if (win && Cu.waiveXrays(win).__kaonTor) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
+      if (!isPrivateChannel(ch) || !torOpt('lang')) return;
+      const win = li?.browsingContext?.top?.embedderElement?.ownerDocument?.defaultView;
+      if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
     } catch (e) {
       console.warn('[kaon] langue des requêtes Tor', e);
     }

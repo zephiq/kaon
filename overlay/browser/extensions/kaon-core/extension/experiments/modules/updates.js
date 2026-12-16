@@ -55,7 +55,10 @@ async function installUpdateOnce() {
   await IOUtils.makeDirectory(dir, { ignoreExisting: true });
   const file = PathUtils.join(dir, `Kaon-${update.version.replace(/[^\d.]/g, '')}-setup.exe`);
   await IOUtils.write(file, buf);
-  new FileUtils.File(file).launch(); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
+  // pas File.launch() : il rend la main avant l'ouverture, et Kaon se fermait sans que l'installateur soit lancé
+  const setup = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess);
+  setup.init(new FileUtils.File(file));
+  setup.run(false, [], 0); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
   Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
 }
 // Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre ; Kaon laissé ouvert : elle revient.

@@ -14,7 +14,7 @@ Kaon fixe sa version de base dans [`base.json`](../base.json) (actuellement `153
 ## Patches et fichiers de remplacement
 
 - **`patches/*.patch`** : `apply.ps1` les applique avec `git apply`. Un correctif déjà présent est ignoré ; un correctif qui ne s'applique pas arrête le script. Le correctif du bug 1955763 est à **retirer** dès que l'ESR visée contient la correction de Mozilla (corrigée dans Firefox 163, d'après l'en-tête du fichier).
-- **`overlay/`** : les fichiers qui remplacent un fichier de Firefox (`widget/windows/nsWindow.cpp`, `toolkit/actors/PictureInPictureChild.sys.mjs`) ne suivent pas automatiquement les changements de Mozilla. Comparez-les avec les versions de la nouvelle ESR et fusionnez les modifications de Mozilla avant de recompiler, sinon vous écraseriez des correctifs de sécurité. Les nouveaux fichiers de Kaon (`kaon-core`) ne sont pas concernés.
+- **`overlay/`** : seulement des fichiers ajoutés par Kaon et quelques images. Ne jamais y copier un fichier de code de Firefox : il écraserait les correctifs de sécurité de Mozilla sans prévenir. Toute modification d'un fichier de Firefox passe par `patches/`.
 - **`prefs/kaon.js`** : vérifiez que les préférences utilisées existent encore dans la nouvelle version (Mozilla en renomme ou en retire à chaque ESR).
 
 ## Vérifications avant de publier

@@ -1,0 +1,18 @@
+Kaon : pas de bordure invisible autour de la fenêtre aux coins arrondis.
+
+diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
+index 8a73e6f..7956982 100644
+--- a/widget/windows/nsWindow.cpp
++++ b/widget/windows/nsWindow.cpp
+@@ -2806,6 +2806,11 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
+   } else if (mPiPType == PiPType::MediaPiP &&
+              !StaticPrefs::widget_windows_pip_decorations_enabled()) {
+     metrics.mOffset = metrics.DefaultMargins();
++  } else if (IsTopLevelWidget() && ::GetPropW(mWnd, L"KaonFrameless")) {
++    // KAON : fenêtre aux grands coins arrondis (découpée par Kaon) : plus de
++    // bordure invisible autour, sinon l'ombre de Windows la contourne et
++    // laisse une bande visible entre la forme et l'ombre.
++    metrics.mOffset = metrics.DefaultMargins();
+   } else {
+     metrics.mOffset = NormalWindowNonClientOffset();
+   }
