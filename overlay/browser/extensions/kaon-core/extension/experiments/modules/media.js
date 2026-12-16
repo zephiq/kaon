@@ -52,7 +52,8 @@ async function siteText(url, opts = {}, max = 2 * 1024 * 1024) {
 // --- Réseau de yt-dlp et ffmpeg : ils ne connaissent pas le proxy du navigateur, il faut le leur donner ---
 // yt-dlp confie à ffmpeg les flux en direct ou protégés, même avec « --downloader native » ; ffmpeg ne sait pas passer par un
 // proxy SOCKS et sortirait en direct : dans ce cas il n'a droit qu'aux fichiers locaux (l'assemblage marche toujours)
-const FFMPEG_OFFLINE = ['--downloader', 'native', '--downloader-args', 'ffmpeg_i:-protocol_whitelist file'];
+// rtmp : yt-dlp le confierait à rtmpdump, qui ignore le proxy
+const FFMPEG_OFFLINE = ['--match-filters', 'protocol!*=?rtmp', '--downloader', 'native', '--downloader-args', 'ffmpeg_i:-protocol_whitelist file'];
 const FFMPEG_NET = ['-protocol_whitelist', 'http,https,tls,tcp,crypto,httpproxy']; // httpproxy : adresses https à travers un proxy HTTP
 const BLOCKED_BY_PROXY = 'Ce flux (en direct ou protégé) ne peut pas passer par Tor ni par un proxy SOCKS : téléchargement bloqué pour ne pas révéler votre adresse.';
 // Réglages pour joindre url : args pour yt-dlp, env pour les deux (identifiants absents de la ligne de commande) ;
@@ -361,10 +362,11 @@ const PRESET_FORMAT = {
   720: 'bv*[height<=720]+ba/b[height<=720]', 480: 'bv*[height<=480]+ba/b[height<=480]', audio: 'ba/b',
 };
 // noms réservés de Windows (CON, NUL…) : ce seraient des périphériques, pas des fichiers
+// « $ » et « ~ » au début : yt-dlp les remplacerait par une variable ou un dossier de Windows
 const safeName = (s) => (s || '').replace(
   /[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g,
   ' '
-).replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video';
+).replace(/\$/g, '＄').replace(/\s+/g, ' ').replace(/^[~\s]+/, '').trim().slice(0, 120).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video';
 // nom de fichier libre dans le dossier : « titre », puis « titre (2) »… (jamais d'écrasement ni de saut)
 // Nom libre : aucun fichier du dossier ne commence par « nom. » (l'annulation efface les fichiers à ce nom : jamais ceux de l'utilisateur)
 const reservedBases = new Set();

@@ -1,0 +1,80 @@
+Kaon : bouton d’incrustation des vidéos ; voir les commentaires « Kaon » dans le correctif.
+
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index eb31b10..4d3a0ce 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -356,6 +356,21 @@ export class PictureInPictureLauncherChild extends JSWindowActorChild {
+  * Picture-in-Picture toggle over top of <video> elements that the mouse is
+  * hovering.
+  */
++// Kaon : décalage du bouton d'incrustation choisi en le faisant glisser (préférence kaon.pip.toggleOffset, « x,y »)
++let kaonOffset = null;
++function kaonToggleOffset() {
++  if (!kaonOffset) {
++    const [x, y] = Services.prefs.getStringPref("kaon.pip.toggleOffset", "0,0").split(",").map(Number);
++    kaonOffset = { x: x || 0, y: y || 0 };
++  }
++  return kaonOffset;
++}
++function kaonApplyOffset(toggle) {
++  const o = kaonToggleOffset();
++  toggle.style.translate = o.x || o.y ? `${o.x}px ${o.y}px` : "";
++}
++Services.prefs.addObserver("kaon.pip.toggleOffset", () => { kaonOffset = null; });
++
+ export class PictureInPictureToggleChild extends JSWindowActorChild {
+   constructor() {
+     super();
+@@ -609,6 +624,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       case "mousedown":
+       case "pointerup":
+       case "mouseup": {
++        if (this.kaonDragUp && event.type !== "mousedown") { const up = this.kaonDragUp; this.kaonDragUp = null; up(event); } // Kaon : fin du clic ou du glisser
+         this.onMouseButtonEvent(event);
+         break;
+       }
+@@ -1130,7 +1146,34 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       state.clickedElement = Cu.getWeakReference(event.originalTarget);
+       event.stopImmediatePropagation();
+ 
+-      this.startPictureInPicture(event, video, toggle);
++      // Kaon : un clic lance l'incrustation ; maintenir et glisser déplace le bouton (position retenue pour toutes les vidéos)
++      const win = this.contentWindow, x0 = event.clientX, y0 = event.clientY, start = kaonToggleOffset();
++      let moved = false;
++      const move = (e) => {
++        const dx = e.clientX - x0, dy = e.clientY - y0;
++        if (!moved && Math.hypot(dx, dy) < 6) return;
++        moved = true;
++        e.stopImmediatePropagation(); e.preventDefault();
++        // le bouton reste dans la vidéo
++        const v = video.getBoundingClientRect(), t = toggle.getBoundingClientRect(), cur = kaonToggleOffset();
++        const baseL = t.left - cur.x, baseT = t.top - cur.y;
++        const x = Math.min(Math.max(start.x + dx, v.left - baseL), v.right - t.width - baseL);
++        const y = Math.min(Math.max(start.y + dy, v.top - baseT), v.bottom - t.height - baseT);
++        kaonOffset = { x: Math.round(x), y: Math.round(y) };
++        kaonApplyOffset(toggle);
++      };
++      const up = (e) => {
++        win.removeEventListener("pointermove", move, true);
++        if (moved) {
++          e.stopImmediatePropagation();
++          Services.cpmm.sendAsyncMessage("Kaon:PipToggleOffset", kaonOffset);
++        } else {
++          this.startPictureInPicture(event, video, toggle);
++        }
++      };
++      win.addEventListener("pointermove", move, true);
++      // le relâchement est intercepté plus haut par Firefox : il est transmis à « up » depuis handleEvent
++      this.kaonDragUp = up;
+     }
+   }
+ 
+@@ -1504,6 +1547,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+    * @param {MouseEvent} event A MouseEvent to test.
+    */
+   checkHoverToggle(toggle, event) {
++    kaonApplyOffset(toggle); // position choisie par l'utilisateur (Kaon)
+     toggle.classList.toggle("hovering", this.isMouseOverToggle(toggle, event));
+   }
+ 

@@ -44,7 +44,7 @@ pref("signon.management.page.os-auth.locked.enabled", true); // code ou mot de p
 pref("extensions.formautofill.creditCards.os-auth.locked.enabled", true);
 pref("devtools.chrome.enabled", false);                    // débogage de Kaon lui-même coupé (Firefox ne le coupe que dans ses versions officielles)
 pref("devtools.debugger.remote-enabled", false);
-pref("signon.management.page.breach-alerts.enabled", false); // pas de vérification des fuites via un service Mozilla
+pref("signon.management.page.breach-alerts.enabled", true);  // site piraté ou mot de passe réutilisé : liste téléchargée, comparée en local (aucun identifiant envoyé)
 
 // --- Recherche ---
 pref("browser.search.suggest.enabled", true);              // suggestions du moteur (searchSuggest)
@@ -137,7 +137,7 @@ pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
-pref("kaon.version", "1.3.0");   // version de Kaon (comparée au fichier de mises à jour)
+pref("kaon.version", "1.3.1");   // version de Kaon (comparée au fichier de mises à jour)
 pref("kaon.update.url", "https://raw.githubusercontent.com/zephiq/kaon/main/update.json"); // fichier de version publié avec chaque release (vide = pas de vérification)
 // Résolutions DNS anticipées : coupées par défaut (bloc Sécurité plus bas) et forcées coupées pendant une session Tor (torGlobals)
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
@@ -149,15 +149,14 @@ pref("network.http.request.max-start-delay", 5);
 // Vidéos figées en fenêtre agrandie (YouTube Shorts) avec les cartes NVIDIA récentes : affichage direct des vidéos coupé par défaut
 // (mesuré : 3 vidéos figées sur 40 avec, 0 sur 30 sans). Réactivable dans les réglages rapides.
 pref("gfx.webrender.dcomp-video-hw-overlay-win", false);
+// Vidéos HEVC (TikTok) figées puis images sautées : régression de notre rétroportage 1955763 (bug 2102050), coupée aussi par Mozilla hors Nightly (bug 2103133)
+pref("media.mp4.frame-ends-across-fragments.enabled", false);
 pref("kaon.theme", "kaon");         // thème (themes.js) ; kaon.accent vide = accent du thème
 pref("kaon.theme.tb", "plain");
 pref("kaon.theme.nt", "theme");
 pref("kaon.theme.radius", 8);
 // bouton d'incrustation des vidéos : toujours la petite icône, sans le texte « Extraire cette vidéo de la page »
 pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
-// Les sites reconnaissent Kaon comme un navigateur Gecko complet (« Firefox/153.0 Kaon/153.8.0 ») :
-// sans ce mot, YouTube et d'autres servent une version réduite (thème sombre ignoré, fonctions en moins)
-pref("general.useragent.compatMode.firefox", true);
 // Notes d'onglet natives de Firefox (clic droit sur un onglet > Ajouter une note), rangées par adresse
 pref("browser.tabs.notes.enabled", true);
 pref("kaon.shortcuts", "{}");      // raccourcis modifiés dans les Réglages : { "id": "accel,shift+S" }

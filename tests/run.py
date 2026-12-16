@@ -317,10 +317,12 @@ def t11_prefs(k, ctx):
       https: P.getBoolPref('dom.security.https_only_mode', false), url: P.getStringPref('kaon.update.url', ''),
       etp: P.getStringPref('browser.contentblocking.category', '') !== 'standard' && P.getBoolPref('kaon.etp.set', false) && P.prefHasUserValue('browser.contentblocking.category') && P.getBoolPref('privacy.trackingprotection.socialtracking.enabled', false),
       dbg: !P.getDefaultBranch('').getBoolPref('devtools.chrome.enabled') && !P.getDefaultBranch('').getBoolPref('devtools.debugger.remote-enabled'),
-      os: P.getBoolPref('signon.management.page.os-auth.locked.enabled', false) };""")
+      os: P.getBoolPref('signon.management.page.os-auth.locked.enabled', false), breach: P.getDefaultBranch('').getBoolPref('signon.management.page.breach-alerts.enabled', false),
+      hevc: !P.getBoolPref('media.mp4.frame-ends-across-fragments.enabled', true) };""")
     bad = [n for n, ok in [('socks_remote_dns', r['dns']), ('failover_direct=false', not r['failover']), ('https_only_mode', r['https']),
                            ('kaon.update.url en https', r['url'].startswith('https://')), ('anti-pistage strict appliqué', r['etp']),
-                           ('débogage coupé', r['dbg']), ('mots de passe protégés par Windows', r['os'])] if not ok]
+                           ('débogage coupé', r['dbg']), ('mots de passe protégés par Windows', r['os']), ('alerte de fuite de mots de passe', r['breach']),
+                           ('gel des vidéos HEVC (bug 2102050)', r['hevc'])] if not ok]
     assert not bad, 'préférences : ' + ', '.join(bad) + ' ' + json.dumps(r)
 
 def t12_mises_a_jour(k, ctx):
@@ -401,7 +403,13 @@ try {
   ok(p.username === 'exemple.test', 'isolation par site : ' + p.username);
   chan.loadInfo.originAttributes.privateBrowsingId = 0;
   ok(filt() === null, 'requête non privée envoyée à Tor');
+  // téléchargement relancé : canal du système marqué privé par setPrivate
+  const re = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs').NetUtil.newChannel({ uri: 'https://exemple.test/f.bin', loadUsingSystemPrincipal: true }); re.QueryInterface(Ci.nsIPrivateBrowsingChannel).setPrivate(true);
+  let px = null; torFilter.applyFilter(re, null, { onProxyFilterResult: (p) => { px = p; } });
+  ok(px?.type === 'socks', 'téléchargement relancé hors de Tor');
 } finally { delete win.__kaonTor; }
+ok(safeName('~$HOME $x') === '＄HOME ＄x', 'safeName : ' + safeName('~$HOME $x'));
+ok(!Cc['@mozilla.org/network/protocol;1?name=http'].getService(Ci.nsIHttpProtocolHandler).userAgent.includes('Kaon'), 'Kaon annoncé aux sites');
 // mediaStart : seules les adresses http(s)
 const n = media.jobs.length;
 for (const u of ['data:video/mp4;base64,AAAA', 'file:///C:/Windows/win.ini', 'javascript:alert(1)', 'ftp://exemple.test/x', '', 'C:\\\\x.mp4']) {

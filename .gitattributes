@@ -1,0 +1,2 @@
+# un correctif en CRLF ne s'applique plus
+*.patch -text
