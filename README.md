@@ -76,7 +76,7 @@ Ctrl+K ouvre une barre unique pour chercher un onglet ouvert ou fermé, un favor
 
 ## Bouclier et confidentialité
 
-uBlock Origin est installé d'office et le bouclier affiche ce qui a été bloqué sur la page, avec des réglages par site. HTTPS uniquement, DNS chiffré, protection stricte contre le pistage, télémétrie coupée. Pas de compte Mozilla, de Pocket ni de fonctions d'IA. Si votre session Windows est protégée, son code PIN ou mot de passe est demandé avant d'afficher un mot de passe enregistré.
+uBlock Origin est installé d'office et le bouclier affiche ce qui a été bloqué sur la page, avec des réglages par site. Les sites de phishing et de virus connus sont bloqués avant de s'ouvrir. HTTPS uniquement, DNS chiffré, protection stricte contre le pistage, télémétrie coupée. Pas de compte Mozilla, de Pocket ni de fonctions d'IA. Si votre session Windows est protégée, son code PIN ou mot de passe est demandé avant d'afficher un mot de passe enregistré.
 
 <img src="docs/images/shield.png" alt="Panneau du bouclier sur un site, avec quatre éléments bloqués et les réglages du site" width="100%">
 
@@ -105,7 +105,7 @@ Pas besoin de droits administrateur. Kaon a son propre profil et ne touche pas �
 - Fichiers non signés : SmartScreen avertit au premier lancement.
 - Windows 64 bits seulement.
 - Kaon contacte encore des serveurs : Mozilla (extensions, liste de certificats révoqués), le dépôt GitHub (version), et les sites d'où vous téléchargez yt-dlp, ffmpeg et Tor. Le DNS chiffré passe par Cloudflare.
-- Pas de protection contre les sites frauduleux (Safe Browsing) : elle demande une clé Google que je n'ai pas.
+- Le blocage des sites frauduleux s'appuie sur des listes publiques, pas sur Google Safe Browsing : une arnaque toute récente peut passer. Il dépend d'uBlock Origin, ne le désactivez pas.
 - Le Tor de Kaon n'est pas Tor Browser et n'a pas été audité. Pour un vrai besoin d'anonymat, utilisez Tor Browser.
 - C'est un projet personnel, maintenu par une seule personne, sans calendrier promis.
 
