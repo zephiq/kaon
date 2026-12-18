@@ -59,7 +59,20 @@ const BLOCKED_BY_PROXY = 'Ce flux (en direct ou protégé) ne peut pas passer pa
 // Réglages pour joindre url : args pour yt-dlp, env pour les deux (identifiants absents de la ligne de commande) ;
 // offline : ffmpeg ne doit faire aucune requête
 async function toolNet(url, isTor = false) {
-  if (isTor) return { args: ['--proxy', `socks5h://127.0.0.1:${tor.socks}`, ...FFMPEG_OFFLINE], env: {}, offline: true };
+  if (isTor) { // un circuit par site, comme les pages (IsolateSOCKSAuth)
+    let site = 'kaon';
+    try {
+      const u = Services.io.newURI(url);
+      try {
+        site = Services.eTLD.getBaseDomain(u);
+      } catch {
+        site = u.asciiHost || site;
+      }
+    } catch {
+      // adresse invalide : refusée plus loin
+    }
+    return { args: ['--proxy', `socks5h://${encodeURIComponent(site)}:kaon@127.0.0.1:${tor.socks}`, ...FFMPEG_OFFLINE], env: {}, offline: true };
+  }
   const P = Services.prefs, type = P.getIntPref('network.proxy.type', 5);
   const str = (k) => P.getStringPref('network.proxy.' + k, ''), num = (k) => P.getIntPref('network.proxy.' + k, 0);
   const at = (h, p) => (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h) + ':' + p;

@@ -143,7 +143,7 @@ this.kaon = class extends ExtensionAPI {
     }, 'browser:purge-session-history');
     if (Services.prefs.prefHasUserValue('kaon.player.forget')) setTimeout(forget, 2000);
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
-    setTimeout(scheduleUpdateCheck, 30000);
+    setTimeout(() => scheduleUpdateCheck(true), 10000); // chaque lancement de Kaon : recherche de mise à jour
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
     // fichiers de cookies laissés par un plantage
     IOUtils.remove(PathUtils.join(PathUtils.profileDir, 'kaon-tmp'), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
@@ -158,8 +158,9 @@ this.kaon = class extends ExtensionAPI {
       Cu.reportError(e);
     } // restes d'un arrêt brutal pendant une session Tor
     // position du bouton d'incrustation vidéo, déplacé par l'utilisateur dans une page (mémorisée pour toutes les vidéos)
+    // message d'un processus de page : décalage borné
     Services.ppmm.addMessageListener('Kaon:PipToggleOffset', ({ data }) => {
-      if (Number.isFinite(data?.x) && Number.isFinite(data?.y)) Services.prefs.setStringPref('kaon.pip.toggleOffset', `${Math.round(data.x)},${Math.round(data.y)}`);
+      if (Math.abs(data?.x) <= 2000 && Math.abs(data?.y) <= 2000) Services.prefs.setStringPref('kaon.pip.toggleOffset', `${Math.round(data.x)},${Math.round(data.y)}`);
     });
     Services.obs.addObserver(mediaObserver, 'http-on-examine-response');
     Services.obs.addObserver(mediaObserver, 'http-on-examine-cached-response');

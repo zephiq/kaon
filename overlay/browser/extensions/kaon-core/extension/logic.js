@@ -46,7 +46,7 @@ var KaonLogic = (() => {
   function okCss(css) {
     if (typeof css !== 'string' || css.length > 50000 || /\/\*(?![\s\S]*?\*\/)|@(import|namespace|charset|-moz-document|document)\b|\\/i.test(css)) return false;
     let depth = 0;
-    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\n])*"|'(?:[^'\n])*'/g, '""')) { // accolades d'un commentaire ignorées ci-dessus
+    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\n])*"|'(?:[^'\n])*'/g, '""').replace(/url\([^)]*\)/gi, 'url()')) { // url(…) sans guillemets : ses accolades ne comptent pas pour le CSS // accolades d'un commentaire ignorées ci-dessus
       if (ch === '{') depth++; else if (ch === '}' && --depth < 0) return false;
     }
     return depth === 0;
@@ -108,7 +108,7 @@ if (typeof module !== 'undefined' && require.main === module) {
   assert.deepStrictEqual(L.tabsToArchive(tabs, now, 24 * H).map((t) => t.id), ['old']);
   assert.deepStrictEqual(L.tabsToArchive(tabs, now, 0), []);
   assert.ok(L.okCss('body { color: red }') && L.okCss('a::after { content: "}" }'));
-  for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '/* x', 'a{}\\7d']) assert.ok(!L.okCss(bad), bad);
+  for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '/* x', 'a{}\\7d', 'p{color:red} q{b:url({)} } body{background:red} r{s:url({)} }']) assert.ok(!L.okCss(bad), bad);
   assert.ok(L.okDomain('youtube.com') && !L.okDomain('a") {') && L.okDomain('localhost') && L.okDomain('192.168.1.5') && !L.okDomain('256.1.1.1') && !L.okDomain('intranet'));
   assert.ok(L.okCss('a { color: red } /* } { */'));
   const U = L.webUrl;
