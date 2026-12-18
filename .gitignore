@@ -2,3 +2,4 @@ obj/
 *.log
 .claude/
 graphify-out/
+__pycache__/
