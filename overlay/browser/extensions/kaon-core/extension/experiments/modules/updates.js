@@ -31,9 +31,10 @@ async function checkUpdate() {
   if (portable) return { state: 'portable', version: KAON_VERSION(), next: newer(m.version, KAON_VERSION()) ? String(m.version).slice(0, 20) : '' };
   if (!/^https:\/\/\S+$/i.test(m.url || '') || !sameSource(url, m.url) || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION()))
     return { state: 'uptodate', version: KAON_VERSION() };
-  update = { version: String(m.version), url: m.url, sha256: m.sha256.toLowerCase(), notes: String(m.notes || '').slice(0, 500) };
+  update = { version: String(m.version).slice(0, 20), url: m.url, sha256: m.sha256.toLowerCase(), notes: String(m.notes || '').slice(0, 500) };
   return { state: 'available', version: KAON_VERSION(), ...update };
 }
+const MAX_SETUP = 400 * 1024 * 1024;
 let installing = null;
 function installUpdate() {
   // double clic (barre et réglages) : un seul téléchargement, un seul installateur lancé
@@ -43,10 +44,13 @@ function installUpdate() {
 }
 async function installUpdateOnce() {
   if (!update) throw new Error('Aucune mise à jour trouvée.');
-  const r = await fetch(update.url, { credentials: 'omit' });
+  // serveur muet ou fichier démesuré : bouton jamais bloqué sur « Téléchargement… »
+  const r = await fetch(update.url, { credentials: 'omit', signal: AbortSignal.timeout(600000) });
   if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+  if (Number(r.headers.get('content-length')) > MAX_SETUP) throw new Error('Installateur trop gros : refusé.');
   if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
   const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length > MAX_SETUP) throw new Error('Installateur trop gros : refusé.');
   // empreinte annoncée dans le fichier de version : un installateur modifié n'est jamais lancé
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
   if (hash !== update.sha256) throw new Error('Installateur corrompu ou modifié : refusé.');
@@ -61,12 +65,12 @@ async function installUpdateOnce() {
   setup.run(false, [], 0); // l'installateur s'ouvre ; Kaon se ferme pour le laisser remplacer ses fichiers
   Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
 }
-// Vérification automatique une fois par jour, signalée par une barre en haut de la fenêtre ; Kaon laissé ouvert : elle revient.
+// Vérification à chaque lancement de Kaon (first), puis une fois par jour, signalée par une barre en haut de la fenêtre.
 // Un seul minuteur pour tout Kaon ; serveur injoignable : nouvel essai une heure plus tard
-function scheduleUpdateCheck() {
-  autoUpdateCheck().catch((e) => Cu.reportError(e)).finally(() => {
+function scheduleUpdateCheck(first = false) {
+  autoUpdateCheck(first).catch((e) => Cu.reportError(e)).finally(() => {
     const wait = Services.prefs.getIntPref('kaon.update.lastAuto', 0) + 86400 - Date.now() / 1000;
-    setTimeout(scheduleUpdateCheck, Math.min(86400, Math.max(3600, wait)) * 1000);
+    setTimeout(() => scheduleUpdateCheck(), Math.min(86400, Math.max(3600, wait)) * 1000);
   });
 }
 // Alerte moteur d'après les versions ESR publiées par Mozilla (toutes les clés FIREFOX_ESR*, car deux branches coexistent
@@ -83,9 +87,9 @@ function engineAlert(version, versions) {
   if (later.length) return { id: 'kaon-engine-next', label: `La prochaine branche du moteur (ESR ${later[0]}) est publiée : Kaon devra migrer.` };
   return null;
 }
-async function autoUpdateCheck() {
+async function autoUpdateCheck(force = false) {
   if (!torWindows().length) weekly('kaon.tor.updateChecked', torUpdateFetch); // Tor : préparé ici, appliqué au prochain démarrage de Tor
-  if (Date.now() / 1000 - Services.prefs.getIntPref('kaon.update.lastAuto', 0) < 86400) return;
+  if (!force && Date.now() / 1000 - Services.prefs.getIntPref('kaon.update.lastAuto', 0) < 86400) return;
   const w = Services.wm.getMostRecentWindow('navigator:browser');
   if (!w) return;
   const win = Cu.waiveXrays(w); // gNotificationBox n'est pas visible à travers l'enveloppe de sécurité
@@ -107,8 +111,7 @@ async function autoUpdateCheck() {
   // Seul le numéro de la dernière version ESR publiée par Mozilla est lu (rien n'est envoyé, aucun cookie).
   try {
     const r = await fetch('https://product-details.mozilla.org/1.0/firefox_versions.json', { credentials: 'omit', cache: 'no-store' });
-    const a = engineAlert(Services.appinfo.version, await r.json());
-    Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
+    const a = engineAlert(Services.appinfo.version, await r.json()); // lastAuto : posé seulement si update.json a répondu (sinon nouvel essai dans une heure)
     if (a) bar(a.id, a.label, [], a.critical ? win.gNotificationBox.PRIORITY_CRITICAL_HIGH : undefined);
   } catch (e) {
     Cu.reportError(e);

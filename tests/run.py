@@ -407,7 +407,13 @@ try {
   const re = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs').NetUtil.newChannel({ uri: 'https://exemple.test/f.bin', loadUsingSystemPrincipal: true }); re.QueryInterface(Ci.nsIPrivateBrowsingChannel).setPrivate(true);
   let px = null; torFilter.applyFilter(re, null, { onProxyFilterResult: (p) => { px = p; } });
   ok(px?.type === 'socks', 'téléchargement relancé hors de Tor');
+  // ressource d'un pisteur : circuit du site visité, pas du pisteur (sinon il relie les visites)
+  const P = Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI('https://site-b.test/'), { privateBrowsingId: 1 });
+  const tr = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs').NetUtil.newChannel({ uri: 'https://pisteur.test/x.png', loadingPrincipal: P, securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL, contentPolicyType: Ci.nsIContentPolicy.TYPE_IMAGE });
+  px = null; torFilter.applyFilter(tr, null, { onProxyFilterResult: (p) => { px = p; } });
+  ok(px?.username === 'site-b.test', 'circuit Tor du pisteur : ' + px?.username);
 } finally { delete win.__kaonTor; }
+ok(TOR_PREFS['network.proxy.allow_hijacking_localhost'] === true, 'adresses locales joignables hors de Tor');
 ok(safeName('~$HOME $x') === '＄HOME ＄x', 'safeName : ' + safeName('~$HOME $x'));
 ok(!Cc['@mozilla.org/network/protocol;1?name=http'].getService(Ci.nsIHttpProtocolHandler).userAgent.includes('Kaon'), 'Kaon annoncé aux sites');
 // mediaStart : seules les adresses http(s)

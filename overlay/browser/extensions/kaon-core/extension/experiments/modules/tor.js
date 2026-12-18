@@ -245,9 +245,13 @@ const torFilter = {
             // adresse sans hôte (about:, data:) : site inchangé
           }
           try {
-            site = Services.eTLD.getBaseDomain((!li.isTopLevelLoad && bc?.currentWindowGlobal?.documentURI) || u);
+            // circuit du site visité, pas celui de la ressource : un pisteur présent sur plusieurs sites change de circuit
+            // isTopLevelLoad est vrai aussi pour les images de la page principale : seule la navigation (TYPE_DOCUMENT) vise un nouveau site
+            const page = li.externalContentPolicyType !== Ci.nsIContentPolicy.TYPE_DOCUMENT && (bc?.currentWindowGlobal?.documentPrincipal || li.loadingPrincipal);
+            if (page?.isContentPrincipal && page.baseDomain) site = page.baseDomain; // adresse IP : l'hôte
+            else site = Services.eTLD.getBaseDomain(u);
           } catch {
-            // adresse IP ou nom sans domaine : on garde l'hôte
+            // adresse sans hôte
           }
           const ok = tor.state === 'ready';
           result = pps.newProxyInfoWithAuth('socks', '127.0.0.1', ok ? tor.socks : 1, site, 'kaon', '', '',
@@ -311,6 +315,7 @@ async function dropPrivateDownloads() {
 }
 // valeurs posées pendant une session Tor ; celles de l'utilisateur sont gardées dans kaon.tor.saved, puis rendues (même après un plantage)
 const TOR_PREFS = {
+  'network.proxy.allow_hijacking_localhost': true, // 127.0.0.1, localhost : sinon Firefox les joint en direct, une page Tor pourrait sonder les services du PC
   'network.dns.disablePrefetch': true, // résolutions DNS anticipées : elles sortiraient hors de Tor
   'media.peerconnection.ice.proxy_only': true,
   'browser.safebrowsing.downloads.remote.enabled': false, // vérification chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor

@@ -56,7 +56,9 @@ const webList = (v) => Array.isArray(v) ? v.filter((p) => p && typeof p.url === 
 // DNS chiffré : seulement les fournisseurs proposés ; protections et Tor : jamais repris d'un fichier.
 const DOH_OK = ['https://mozilla.cloudflare-dns.com/dns-query', 'https://dns.quad9.net/dns-query', 'https://dns.mullvad.net/dns-query'];
 const NO_IMPORT = new Set(['network.trr.mode', 'dom.disable_open_during_load', 'privacy.query_stripping.enabled', 'dom.security.https_only_mode', 'network.cookie.cookieBehavior', 'browser.contentblocking.category', 'privacy.fingerprintingProtection', 'privacy.trackingprotection.enabled',
-  'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'kaon.tor.safest', 'kaon.tor.nowebrtc', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox']);
+  'media.peerconnection.ice.no_host', 'media.peerconnection.ice.default_address_only', 'kaon.tor.safest', 'kaon.tor.nowebrtc', 'kaon.tor.utc', 'kaon.tor.lang', 'kaon.tor.letterbox',
+  // vie privée : un fichier partagé ne doit pas l'affaiblir en silence
+  'privacy.sanitize.sanitizeOnShutdown', 'signon.rememberSignons', 'browser.search.suggest.enabled', 'privacy.globalprivacycontrol.enabled', 'cookiebanners.service.mode']);
 // valeurs que les réglages proposent : un fichier ne peut pas en poser d'autres (listes déroulantes vides, onglets fermés après 1 h…)
 const ALLOWED = { 'kaon.archive.hours': [0, 12, 24, 168], 'kaon.sleep.minutes': [10, 30, 60, 120], 'browser.uidensity': [0, 1, 2], 'kaon.theme.radius': [3, 8, 12, 18], 'browser.startup.page': [1, 3] };
 // préférences que l'import remet à leur valeur par défaut : exportables, importables, et absentes du fichier
@@ -83,7 +85,7 @@ function readSettings(data) {
     if (n === 'kaon.spaces') {
       try {
         const l = JSON.parse(v);
-        if (!Array.isArray(l) || !l.every((x) => Number.isInteger(x?.id) && typeof x.name === 'string')) continue;
+        if (!Array.isArray(l) || l.length > 20 || new Set(l.map((x) => x?.id)).size !== l.length || !l.every((x) => Number.isInteger(x?.id) && x.id >= 1 && typeof x.name === 'string' && x.name.length <= 30)) continue;
       } catch {
         continue;
       }

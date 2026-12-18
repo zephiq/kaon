@@ -8,3 +8,5 @@ branding/
 graphify-out/
 overlay/widget/
 overlay/toolkit/actors/
+
+*.min.js

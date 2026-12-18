@@ -31,7 +31,8 @@ const siteDomain = (b) => {
 };
 function openBoost(win) {
   const d = win.document, dom = siteDomain(win.gBrowser.selectedBrowser);
-  if (!dom || d.getElementById('kaon-boost')) return;
+  // fenêtre privée : le site serait écrit dans prefs.js
+  if (!dom || d.getElementById('kaon-boost') || PrivateBrowsingUtils.isWindowPrivate(win)) return;
   const H = (tag, cls, txt) => {
     const x = d.createElementNS(XHTML, tag);
     if (cls) x.className = cls;

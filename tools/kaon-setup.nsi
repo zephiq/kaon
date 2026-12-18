@@ -112,6 +112,9 @@ Section "Uninstall"
   StrLen $5 "$APPDATA\Mozilla"
   StrCpy $6 "$INSTDIR" $5
   StrCmp $6 "$APPDATA\Mozilla" skip_rm
+  StrLen $5 "$LOCALAPPDATA\Mozilla"
+  StrCpy $6 "$INSTDIR" $5
+  StrCmp $6 "$LOCALAPPDATA\Mozilla" skip_rm
   IfFileExists "$INSTDIR\kaon.exe" 0 +2
   RMDir /r "$INSTDIR"
   skip_rm:
