@@ -1,6 +1,6 @@
 {
-    "version":  "1.3.1",
-    "url":  "https://github.com/zephiq/kaon/releases/download/v1.3.1/Kaon-1.3.1-setup.exe",
-    "sha256":  "a10691553363ea4c9b62641891e6a4483d779e806e5c4650e944e49f89bd9e9f",
-    "notes":  "Vidéos TikTok qui se figeaient corrigées, et correctif d'une fuite d'adresse IP quand un téléchargement est relancé en fenêtre Tor. Mise à jour conseillée. Depuis la 1.3.0, l'installateur peut ne pas s'ouvrir tout seul : téléchargez-le alors sur github.com/zephiq/kaon/releases."
+    "version":  "1.3.2",
+    "url":  "https://github.com/zephiq/kaon/releases/download/v1.3.2/Kaon-1.3.2-setup.exe",
+    "sha256":  "47114971811b4a5ffb504d6a022b97feb70091ff0dbbba42eab3ad04a88f1b65",
+    "notes":  "Correctifs de sécurité pour la fenêtre Tor (pisteurs, adresses locales) et pour « Personnaliser ce site ». Kaon cherche maintenant une mise à jour à chaque lancement. Mise à jour conseillée."
 }
