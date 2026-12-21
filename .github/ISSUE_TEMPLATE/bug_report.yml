@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version de Kaon
       description: Visible dans Réglages rapides > Mises à jour, ou dans « À propos ».
-      placeholder: "1.1.0"
+      placeholder: "1.3.3"
     validations:
       required: true
   - type: dropdown

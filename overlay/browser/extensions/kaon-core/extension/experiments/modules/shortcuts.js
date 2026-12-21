@@ -38,6 +38,11 @@ function effectiveShortcuts() {
     return p ? { ...s, key: p.key, keycode: p.keycode, mods: p.mods } : s;
   });
 }
+// texte affiché d'un raccourci (« Ctrl+Maj+S »), touche choisie dans les réglages comprise
+function shortcutText(id) {
+  const s = effectiveShortcuts().find((x) => x.id === id);
+  return s ? logic().label(logic().comboOf(s)) : '';
+}
 
 // (re)construit les raccourcis de la fenêtre : appelé au démarrage et à chaque changement de kaon.shortcuts
 function addShortcuts(win) {

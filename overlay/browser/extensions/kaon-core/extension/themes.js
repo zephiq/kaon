@@ -28,6 +28,18 @@ var KaonTheme = (() => {
   const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const ink = (h) => (ratio('#ffffff', h) >= ratio('#111111', h) ? '#ffffff' : '#111111'); // texte lisible posé sur une couleur
+  // c éclairci (fonds sombres) ou assombri (fonds clairs) juste assez pour atteindre min:1 sur chacun des fonds
+  const legible = (c, bgs, min) => {
+    const to = lum(bgs[0]) < 0.2 ? '#ffffff' : '#000000';
+    for (let p = 0; p < 1; p += 0.02) { const x = mix(c, to, p); if (bgs.every((b) => ratio(x, b) >= min)) return x; }
+    return to;
+  };
+  // fenêtres privées : fonds violets sombres (chrome.css) ; l'accent d'un thème clair y serait illisible
+  const PRIVATE = ['#120c1c', '#1a1226', '#2f2142'];
+  function privateAccent(k) {
+    const accent = legible(k.accent, PRIVATE, 3); // contours, boutons
+    return { accent, accent2: legible(k.accent2, PRIVATE, 4.5), ink: ink(accent) }; // accent2 : texte des liens
+  }
   const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
   // réglages lus : kaon.theme, kaon.accent (vide = accent du thème), kaon.theme.tb, kaon.theme.nt, kaon.theme.radius
   function tokens(p) {
@@ -38,6 +50,8 @@ var KaonTheme = (() => {
     const tb = p['kaon.theme.tb'] || 'plain';
     k.tbFlat = tb === 'tinted' ? mix(t.bg, acc, 0.14) : t.bg; // couleur unie de la barre (unie ou teintée)
     k.tbImage = tb === 'gradient' ? `linear-gradient(100deg, ${t.tb1}, ${t.tb2})` : 'none';
+    // texte atténué de la fenêtre : lisible aussi sur les deux couleurs du dégradé
+    k.tbMuted = tb === 'gradient' ? legible(t.muted, [t.tb1, t.tb2], 4.5) : t.muted;
     k.ntKind = p['kaon.theme.nt'] && p['kaon.theme.nt'] !== 'theme' ? p['kaon.theme.nt'] : t.nt.kind;
     k.radius = Number.isInteger(p['kaon.theme.radius']) ? Math.max(0, Math.min(20, p['kaon.theme.radius'])) : 8;
     k.rgb = rgb(acc).join(' ');
@@ -64,11 +78,18 @@ var KaonTheme = (() => {
     browser.runtime.onMessage.addListener((m) => { if (m?.theme) run(); });
     return run();
   }
-  return { tokens, applyPage, live, mix, ink, ratio, PREFS };
+  return { tokens, applyPage, live, mix, ink, ratio, legible, privateAccent, PRIVATE, PREFS };
 })();
 // self-check (node themes.js) : chaque thème garde un texte lisible
 if (typeof module !== 'undefined' && require.main === module) {
   let bad = 0;
-  for (const t of KAON_THEMES) for (const s of ['bg', 's1', 's2', 's3']) if (KaonTheme.ratio(t.text, t[s]) < 4.5) { bad++; console.log('contraste faible', t.id, s); }
+  const K = KaonTheme, low = (a, b, min, ...why) => { if (K.ratio(a, b) < min) { bad++; console.log('contraste faible', ...why, a, b, K.ratio(a, b).toFixed(2)); } };
+  for (const t of KAON_THEMES) {
+    for (const s of ['bg', 's1', 's2', 's3']) { low(t.text, t[s], 4.5, t.id, 'texte', s); low(t.muted, t[s], 4.5, t.id, 'atténué', s); }
+    const k = K.tokens({ 'kaon.theme': t.id, 'kaon.theme.tb': 'gradient' }), pa = K.privateAccent(k);
+    for (const g of [t.tb1, t.tb2]) { low(t.text, g, 4.5, t.id, 'texte/dégradé'); low(k.tbMuted, g, 4.5, t.id, 'atténué/dégradé'); low(k.tbMuted, t.s1, 4.5, t.id, 'atténué dégradé/s1'); }
+    for (const b of K.PRIVATE) { low(pa.accent, b, 3, t.id, 'accent privé'); low(pa.accent2, b, 4.5, t.id, 'lien privé'); }
+    low(pa.ink, pa.accent, 4.5, t.id, 'texte sur accent privé');
+  }
   console.log(KAON_THEMES.length, 'thèmes,', bad, 'problème(s)'); process.exit(bad ? 1 : 0);
 }

@@ -74,6 +74,8 @@ function renderStreams() {
   for (const a of audios) if (!groups.some((g) => g.duration && g.list[0].name === a.name && Math.abs(g.duration - a.pv.duration) < 1.5)) groups.push({ duration: a.pv.duration, list: [a] });
   $('streamsTitle').textContent = `Vidéos détectées${groups.length ? ' (' + groups.length + ')' : ''}`;
   if (!groups.length) return $('streams').replaceChildren(el('div', { className: 'mp-note', textContent: 'Lancez la lecture : les flux chargés apparaîtront ici.' }));
+  // un aperçu qui arrive redessine la liste : la qualité déjà choisie reste choisie
+  const chosen = new Map([...$('streams').querySelectorAll('select[data-k]')].map((x) => [x.dataset.k, x.value]));
   $('streams').replaceChildren(...groups.map((g) => {
     g.list.sort((x, y) => (y.pv?.height || 0) - (x.pv?.height || 0));
     const m = g.list[0], pv = m.pv;
@@ -87,6 +89,8 @@ function renderStreams() {
       : stream ? options([['best', pv?.height ? pv.height + 'p' : 'Qualité du flux'], ['audio', 'Audio MP3']])
       : content === 'Audio seul' ? options([['best', 'Original'], ['audio', 'Audio MP3']])
       : options([...g.list.map((s, i) => [String(i), [s.pv?.height ? s.pv.height + 'p' : 'Qualité ' + (i + 1), size(sizeOf(s))].filter(Boolean).join(' · ')]), ['audio', 'Audio MP3']]);
+    sel.dataset.k = m.url;
+    if ([...sel.options].some((o) => o.value === chosen.get(m.url))) sel.value = chosen.get(m.url);
     // langues audio et sous-titres annoncés par le site (VF, VO…)
     const lang = (a) => { if (a.name && !/^(audio|track|piste)?[ _-]?\d*$/i.test(a.name)) return a.name; try { const l = new Intl.DisplayNames('fr', { type: 'language' }).of(a.lang); return l[0].toUpperCase() + l.slice(1); } catch { return a.lang || a.name; } }; // « audio_2 » → « Français »
     const langs = (m.audios || []).map(lang), stl = (m.subs || []).map((a) => a.name || a.lang);

@@ -54,8 +54,14 @@ async function torFetch(dest, { file, version }) {
 async function torInstall() {
   if (await IOUtils.exists(torExe())) return;
   torStatus({ state: 'installing', pct: 0, message: 'Téléchargement de Tor…' });
-  const latest = await torLatest();
-  await torFetch(torDir(), latest);
+  let latest;
+  try {
+    latest = await torLatest();
+    await torFetch(torDir(), latest);
+  } catch (e) {
+    Cu.reportError(e); // détail technique (souvent en anglais) gardé pour la console
+    throw new Error('Téléchargement de Tor impossible : vérifiez votre connexion, puis recliquez sur Tor.');
+  }
   Services.prefs.setStringPref('kaon.tor.version', latest.version);
 }
 // Mise à jour de Tor : préparée à côté (kaon-tor-new), appliquée au prochain démarrage de Tor (jamais pendant son usage)
@@ -117,7 +123,7 @@ function torStart() {
       const timer = setTimeout(() => {
         if (tor.proc === proc) tor.proc = null;
         killTree(proc).catch(() => { /* processus déjà arrêté */ });
-        reject(new Error('Connexion à Tor trop longue (90 s).'));
+        reject(new Error('Connexion à Tor trop longue (90 s) : votre réseau bloque peut-être Tor (entreprise, école, pays). Essayez un autre réseau, puis recliquez sur Tor.'));
       }, 90000);
       (async () => {
         for (;;) {
@@ -143,8 +149,12 @@ function torStart() {
         if (tor.proc !== proc) return reject(new Error('Tor redémarré.')); // ancien processus : l'état appartient au nouveau
         tor.proc = null;
         tor.ready = null;
-        torStatus({ state: 'off', pct: 0, message: exitCode ? `Tor s'est arrêté (${last || 'code ' + exitCode}).` : '' });
-        reject(new Error(last || 'Tor s\'est arrêté.'));
+        // arrêt imprévu (plantage, processus tué) : erreur visible, et Tor relancé tant qu'une fenêtre l'utilise (3 fois au plus, pas de boucle)
+        const msg = 'Tor s\'est arrêté' + (last || exitCode ? ` (${last || 'code ' + exitCode})` : '') + '.';
+        torStatus({ state: 'error', pct: 0, message: msg });
+        if (torWindows().length && (tor.restarts = (tor.restarts || 0) + 1) <= 3)
+          setTimeout(() => !tor.ready && torWindows().length && torStart().catch((e) => Cu.reportError(e)), 2000);
+        reject(new Error(msg));
       })();
     });
   })().catch((err) => {
@@ -179,11 +189,58 @@ async function torNewIdentity() {
     null,
     null
   );
+  const inp = t.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream);
   const out = t.openOutputStream(Ci.nsITransport.OPEN_BLOCKING, 0, 0);
   const cmd = `AUTHENTICATE ${cookie}\r\nSIGNAL NEWNYM\r\nQUIT\r\n`;
   out.write(cmd, cmd.length);
+  // réponse lue : sans « 250 » aux deux commandes, Tor n'a pas changé de circuits
+  const reply = await new Promise((resolve) => {
+    let s = '';
+    const sis = Cc['@mozilla.org/scriptableinputstream;1'].createInstance(Ci.nsIScriptableInputStream);
+    sis.init(inp);
+    const timer = setTimeout(() => resolve(s), 5000);
+    const wait = () => inp.asyncWait({ onInputStreamReady() {
+      try {
+        s += sis.read(sis.available());
+      } catch {
+        clearTimeout(timer);
+        return resolve(s); // connexion fermée par Tor (QUIT)
+      }
+      if (/^250 closing|^[45]\d\d /m.test(s)) {
+        clearTimeout(timer);
+        return resolve(s);
+      }
+      wait();
+    } }, 0, 0, Services.tm.mainThread);
+    wait();
+  });
   out.close();
-  clearPrivateData();
+  inp.close();
+  if (!/^250 OK\r?\n250 OK/.test(reply)) throw new Error(`Nouvelle identité refusée par Tor (${reply.split(/\r?\n/)[0] || 'pas de réponse'}).`);
+  await torRenewTabs(privateWindows(), clearPrivateData);
+}
+const privateWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => !w.closed && PrivateBrowsingUtils.isWindowPrivate(w));
+// Onglets web des fenêtres privées remplacés par des neufs : sessionStorage, window.name et history.state survivent à un rechargement.
+// Pages vidées d'abord (about:blank) et change() appelé ensuite : leurs envois de sortie (pagehide) partent avec l'ancien réglage, jamais en direct.
+// load false (Tor coupé) : onglets refaits sans être chargés, sinon chaque page de la session Tor serait redemandée aussitôt
+// avec la vraie adresse (et le site relierait les deux) ; l'utilisateur rouvre lui-même ceux qu'il veut.
+async function torRenewTabs(wins, change, load = true) {
+  const old = [];
+  for (const w of wins) for (const t of w.gBrowser?.tabs || []) { // fenêtre encore en ouverture : rien à refaire
+    const b = t.linkedBrowser, url = b?.currentURI?.spec || '';
+    if (!url || url.startsWith('about:')) continue;
+    old.push([w, t, url, t.label]);
+    b.loadURI(Services.io.newURI('about:blank'), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  }
+  for (let i = 0; i < 30 && old.some(([, t]) => t.linkedBrowser && t.linkedBrowser.currentURI.spec !== 'about:blank'); i++) await new Promise((r) => setTimeout(r, 100));
+  if (old.length) await new Promise((r) => setTimeout(r, 500)); // requêtes de sortie : leur aiguillage est décidé un peu après
+  change();
+  for (const [w, t, url, label] of old) {
+    if (t.closing || !t.linkedBrowser) continue;
+    const n = w.gBrowser.addTrustedTab(url, { index: t._tPos + 1, pinned: t.pinned, userContextId: t.userContextId, createLazyBrowser: !load, lazyTabTitle: label });
+    if (w.gBrowser.selectedTab === t) w.gBrowser.selectedTab = load ? n : w.gBrowser.addTrustedTab(w.BROWSER_NEW_TAB_URL); // onglet paresseux choisi : il se chargerait
+    w.gBrowser.removeTab(t);
+  }
 }
 // Efface cookies, cache et stockage de la navigation privée (toutes les fenêtres privées)
 function clearPrivateData() {
@@ -194,7 +251,12 @@ const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map
 async function setTor(win, on) {
   if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
   // un seul espace de cookies pour toutes les fenêtres privées : Tor pour toutes ou pour aucune
-  const privs = [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => !w.closed && PrivateBrowsingUtils.isWindowPrivate(w));
+  const privs = privateWindows();
+  tor.restarts = 0; // choix de l'utilisateur : relances automatiques permises à nouveau
+  tor.draining = false;
+  await torRenewTabs(privs, () => setTorNow(privs, on), on);
+}
+function setTorNow(privs, on) {
   for (const w of privs) w.__kaonTor = on;
   // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
   torGlobals(torWindows().length > 0);
@@ -216,8 +278,6 @@ async function setTor(win, on) {
     } catch (e) {
       Cu.reportError(e);
     }
-    // fenêtre encore en ouverture : rien à recharger
-    for (const b of w.gBrowser?.browsers || []) if (!b.currentURI.spec.startsWith('about:')) b.reload();
   }
 }
 
@@ -231,7 +291,8 @@ const torFilter = {
     let result = proxy;
     try {
       const li = channel.loadInfo;
-      if (isPrivateChannel(channel) && torWindows().length) {
+      // tor.draining : dernière fenêtre Tor fermée, ses envois de sortie restent bloqués (voir window.js)
+      if (isPrivateChannel(channel) && (torWindows().length || tor.draining)) {
         const bc = li.browsingContext?.top;
         const win = bc?.embedderElement?.ownerDocument?.defaultView; // ownerGlobal n'est pas visible à travers le filtre
         // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
@@ -248,7 +309,10 @@ const torFilter = {
             // circuit du site visité, pas celui de la ressource : un pisteur présent sur plusieurs sites change de circuit
             // isTopLevelLoad est vrai aussi pour les images de la page principale : seule la navigation (TYPE_DOCUMENT) vise un nouveau site
             const page = li.externalContentPolicyType !== Ci.nsIContentPolicy.TYPE_DOCUMENT && (bc?.currentWindowGlobal?.documentPrincipal || li.loadingPrincipal);
-            if (page?.isContentPrincipal && page.baseDomain) site = page.baseDomain; // adresse IP : l'hôte
+            // worker sans onglet (lancé par une iframe) : site de premier niveau de sa partition, pas celui du pisteur qui l'a lancé
+            const top = !bc && /^\(\w+,([^,)]+)/.exec(li.cookieJarSettings?.partitionKey || '')?.[1];
+            if (top) site = top;
+            else if (page?.isContentPrincipal && page.baseDomain) site = page.baseDomain; // adresse IP : l'hôte
             else site = Services.eTLD.getBaseDomain(u);
           } catch {
             // adresse sans hôte
@@ -373,10 +437,9 @@ function torGlobals(open) {
 function letterbox(win, on) {
   for (const b of win.gBrowser.browsers) {
     const stack = b.parentNode;
-    if (!on || !stack) {
-      for (const p of ['width', 'height', 'margin']) b.style.removeProperty(p);
-      continue;
-    }
+    // taille retirée avant la mesure : sinon l'ancienne taille tient le conteneur ouvert et la page ne rétrécit jamais
+    for (const p of ['width', 'height', 'margin']) b.style.removeProperty(p);
+    if (!on || !stack) continue;
     const r = stack.getBoundingClientRect();
     const w = Math.max(100, Math.floor(r.width / 100) * 100), h = Math.max(100, Math.floor(r.height / 100) * 100);
     // taille explicite (dans la grille du conteneur, une simple taille maximale réduirait la page à zéro), centrée
@@ -405,8 +468,12 @@ const torLangObserver = {
   observe(subject) {
     try {
       const ch = subject.QueryInterface(Ci.nsIHttpChannel), li = ch.loadInfo;
-      if (!isPrivateChannel(ch) || !torOpt('lang')) return;
+      if (!isPrivateChannel(ch)) return;
       const win = li?.browsingContext?.top?.embedderElement?.ownerDocument?.defaultView;
+      // niveau « le plus sûr » : JavaScript coupé avant que la page arrive (torFP, après coup, laisserait ses scripts s'exécuter)
+      if (win && Cu.waiveXrays(win).__kaonTor && li.externalContentPolicyType === Ci.nsIContentPolicy.TYPE_DOCUMENT && Services.prefs.getBoolPref('kaon.tor.safest', false))
+        li.browsingContext.allowJavascript = false;
+      if (!torOpt('lang')) return;
       if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
     } catch (e) {
       console.warn('[kaon] langue des requêtes Tor', e);
@@ -425,7 +492,7 @@ function paintTor(win) {
   state.hidden = !on;
   state.dataset.state = st;
   state.textContent = st === 'ready' ? 'Connecté à Tor' : st === 'starting' ? `Connexion… ${tor.pct} %` : st === 'installing' ? 'Téléchargement de Tor…' : 'Tor indisponible';
-  state.title = st === 'ready' ? 'Les sites ne voient pas votre adresse IP.' : st === 'error' ? `${tor.message}. Le trafic de cette fenêtre est bloqué.` : 'Le trafic de cette fenêtre est bloqué jusqu\'à la connexion.';
+  state.title = st === 'ready' ? 'Les sites ne voient pas votre adresse IP.' : st === 'error' ? `${tor.message}${/[.!?…]$/.test(tor.message) ? '' : '.'} Le trafic de cette fenêtre est bloqué.` : 'Le trafic de cette fenêtre est bloqué jusqu\'à la connexion.';
   renew.hidden = !(on && st === 'ready');
 }
 function setupTorBox(win, tries = 0) {
@@ -457,10 +524,10 @@ function setupTorBox(win, tries = 0) {
   };
   renew.onclick = async () => {
     try {
-      await torNewIdentity();
-      for (const b of win.gBrowser.browsers) b.reload();
+      await torNewIdentity(); // onglets de toutes les fenêtres privées refaits à neuf
     } catch (e) {
       Cu.reportError(e);
+      Services.prompt.alert(win, 'Nouvelle identité', e.message);
     }
   };
   box.append(btn, state, renew);

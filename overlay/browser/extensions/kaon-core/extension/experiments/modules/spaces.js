@@ -31,11 +31,26 @@ const tabSpace = (tab, def) => +SessionStore.getCustomTabValue(tab, 'kaonSpace')
 const setTabSpace = (tab, id) => SessionStore.setCustomTabValue(tab, 'kaonSpace', String(id));
 const allBrowserWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaon && !w.closed);
 
+// espace de la fenêtre (gardé par la session : chaque fenêtre rouvre sur le sien), sinon le dernier choisi
+const winSpace = (win) => {
+  try {
+    return +SessionStore.getCustomWindowValue(win, 'kaonSpace') || 0;
+  } catch {
+    return 0; // fenêtre pas encore suivie par la session
+  }
+};
 function curSpace(win) {
-  const l = spacesList();
-  if (!l.some((s) => s.id === win.__kaonSpace))
-    win.__kaonSpace = l.some((s) => s.id === Services.prefs.getIntPref('kaon.spaces.current', 0)) ? Services.prefs.getIntPref('kaon.spaces.current', 0) : l[0].id;
+  const l = spacesList(), ok = (id) => l.some((s) => s.id === id);
+  if (!ok(win.__kaonSpace)) {
+    const w = winSpace(win), p = Services.prefs.getIntPref('kaon.spaces.current', 0);
+    win.__kaonSpace = ok(w) ? w : ok(p) ? p : l[0].id;
+  }
   return win.__kaonSpace;
+}
+// onglet choisi hors de l'espace actif (réouverture, palette, « aller à l'onglet », onglet déplacé) : on passe à son espace
+function followTab(win, t) {
+  const s = tabSpace(t, 0);
+  if (t.selected && !t.pinned && !t.closing && s && s !== curSpace(win) && spacesList().some((x) => x.id === s)) switchSpace(win, s);
 }
 
 // Affiche les onglets de l'espace actif, cache les autres
@@ -64,10 +79,17 @@ function applySpace(win, skip = new Set()) { // skip : onglets sur le point d'ê
 function switchSpace(win, id) {
   win.__kaonSpace = id;
   Services.prefs.setIntPref('kaon.spaces.current', id);
+  try {
+    SessionStore.setCustomWindowValue(win, 'kaonSpace', String(id));
+  } catch {
+    // fenêtre pas encore suivie par la session : la préférence suffit
+  }
   applySpace(win);
 }
 function addSpace(win) {
-  const l = spacesList(), id = Math.max(0, ...l.map((s) => s.id)) + 1;
+  // numéro jamais réutilisé : un onglet d'un espace supprimé (session, autre fenêtre) n'atterrit pas dans le nouveau
+  const l = spacesList(), id = Math.max(Services.prefs.getIntPref('kaon.spaces.nextId', 0), ...l.map((s) => s.id + 1));
+  Services.prefs.setIntPref('kaon.spaces.nextId', id + 1);
   l.push({ id, name: 'Espace ' + id });
   saveSpaces(l);
   switchSpace(win, id);
@@ -91,9 +113,13 @@ function deleteSpace(win, id) {
   win.gBrowser.removeTabs(tabs);
   for (const w of allBrowserWindows()) if (w !== win) applySpace(w);
 }
-function moveTabToSpace(win, tab, id) {
-  setTabSpace(tab, id);
-  tab.__kaonSpace = id;
+function moveTabToSpace(win, tabs, id) {
+  for (const tab of [].concat(tabs)) {
+    // sorti de l'écran partagé, sinon sa page resterait affichée à côté d'un onglet d'un autre espace
+    if (tab.splitview) tab.splitview.unsplitTabs('kaon_space');
+    setTabSpace(tab, id);
+    tab.__kaonSpace = id;
+  }
   applySpace(win);
 }
 
@@ -111,6 +137,8 @@ function paintSpaces(win) {
   }
   spacesList().forEach((s, i) => {
     const b = pillButton(d, 'kaon-pill kaon-space' + (s.id === cur ? ' active' : ''), s.name);
+    b.setAttribute('aria-pressed', String(s.id === cur));
+    b.setAttribute('toolbartabstop', 'true'); // atteignable par Tab, puis Entrée ou Espace
     b.style.setProperty('--dot', SPACE_COLORS[i % SPACE_COLORS.length]);
     // contenu propre : point de couleur, nom, croix de fermeture (visible au survol)
     const name = d.createXULElement('label');
@@ -127,9 +155,10 @@ function paintSpaces(win) {
       deleteSpace(win, s.id);
     });
     b.title = s.name + ' · Double-clic : renommer · Clic droit : menu · Déposez un onglet ici pour l\'y déplacer';
-    b.onclick = (e) => {
-      if (!e.target.classList?.contains('kaon-space-x')) switchSpace(win, s.id);
-    };
+    // « command » : clic, Entrée et Espace
+    b.addEventListener('command', (e) => {
+      if (!e.sourceEvent?.target?.classList?.contains('kaon-space-x')) switchSpace(win, s.id);
+    });
     b.ondblclick = () => renameSpace(win, s.id);
     // clic droit : menu de l'espace (et pas celui de la barre d'outils)
     b.setAttribute('context', '');
@@ -155,7 +184,9 @@ function paintSpaces(win) {
   });
   const add = pillButton(d, 'kaon-pill add', '+');
   add.title = 'Nouvel espace';
-  add.onclick = () => addSpace(win);
+  add.setAttribute('aria-label', 'Nouvel espace');
+  add.setAttribute('toolbartabstop', 'true');
+  add.addEventListener('command', () => addSpace(win));
   box.append(add);
 }
 function spaceMenu(win, id) {
@@ -211,7 +242,7 @@ function setupSpaces(win, tries = 0) {
       pop.replaceChildren(...others.map((s) => {
         const m = d.createXULElement('menuitem');
         m.setAttribute('label', s.name);
-        m.addEventListener('command', () => moveTabToSpace(win, tab, s.id));
+        m.addEventListener('command', () => moveTabToSpace(win, tab.multiselected ? win.gBrowser.selectedTabs : tab, s.id)); // tous les onglets sélectionnés
         return m;
       }));
     });
@@ -223,7 +254,25 @@ function setupSpaces(win, tries = 0) {
       e.target.__kaonSpace = curSpace(win);
     }
   });
-  win.addEventListener('SSWindowRestored', () => applySpace(win));
+  win.addEventListener('SSWindowRestored', () => {
+    const w = winSpace(win);
+    if (w) win.__kaonSpace = w; // pas l'espace de la dernière fenêtre utilisée
+    applySpace(win);
+  });
+  win.gBrowser.tabContainer.addEventListener('TabSelect', (e) => followTab(win, e.target));
+  win.gBrowser.tabContainer.addEventListener('SSTabRestoring', (e) => followTab(win, e.target));
+  // dernier onglet visible fermé alors que d'autres espaces ont des onglets : nouvel onglet ici au lieu de fermer la fenêtre
+  // (Firefox ne compte que les onglets visibles). Fenêtre sans onglet caché : elle se ferme comme d'habitude.
+  const g = win.gBrowser, begin = g._beginRemoveTab;
+  g._beginRemoveTab = function (tab, ...rest) {
+    const others = this.tabs.filter((t) => t !== tab && !t.closing);
+    if (others.length && others.every((t) => t.hidden)) {
+      const n = this.addTrustedTab(win.BROWSER_NEW_TAB_URL);
+      setTabSpace(n, curSpace(win));
+      n.__kaonSpace = curSpace(win);
+    }
+    return begin.call(this, tab, ...rest);
+  };
   let apT = 0; // restauration de nombreux onglets : un seul passage regroupé
   win.gBrowser.tabContainer.addEventListener('SSTabRestored', () => {
     win.clearTimeout(apT);

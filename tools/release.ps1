@@ -34,6 +34,29 @@ Copy-Item (Join-Path $root 'distribution\policies.json') (Join-Path $app 'distri
 Copy-Item (Join-Path $root 'distribution\extensions\*') (Join-Path $app 'distribution\extensions') -Force
 $ico = Join-Path $root 'branding\kaon\firefox.ico'
 
+# garde-fou : aucun fichier publié (ni archive .ja/.xpi interne) ne doit contenir le nom d'utilisateur Windows (chemins de compilation)
+Add-Type -AssemblyName System.IO.Compression
+$enc = [Text.Encoding]::GetEncoding(28591)
+$who = $env:USERNAME.ToLower()
+$pats = @($who, $enc.GetString([Text.Encoding]::Unicode.GetBytes($who)))
+function Test-Nom([byte[]]$d) {
+  $s = $enc.GetString($d).ToLower()
+  foreach ($p in $pats) { if ($s.Contains($p)) { return $true } }
+  $false
+}
+$found = foreach ($f in Get-ChildItem $app -Recurse -File) {
+  $d = [IO.File]::ReadAllBytes($f.FullName)
+  if (Test-Nom $d) { $f.FullName }
+  if ($f.Extension -in '.ja', '.xpi') {
+    $z = New-Object IO.Compression.ZipArchive((New-Object IO.MemoryStream(, $d)))
+    foreach ($e in $z.Entries) {
+      $m = New-Object IO.MemoryStream; $s = $e.Open(); $s.CopyTo($m); $s.Close()
+      if (Test-Nom $m.ToArray()) { "$($f.FullName) > $($e.FullName)" }
+    }
+  }
+}
+if ($found) { throw "Nom d'utilisateur trouvé dans les fichiers à publier :`n$($found -join "`n")" }
+
 # 2. installateur
 $setup = Join-Path $out "Kaon-$ver-setup.exe"
 & (Join-Path $base.mozbuild_state 'nsis\makensis.exe') /V2 "/DSRC=$app" "/DVER=$ver" "/DOUT=$setup" "/DICON=$ico" (Join-Path $PSScriptRoot 'kaon-setup.nsi')

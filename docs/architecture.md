@@ -39,6 +39,7 @@ chargés avant lui. À l'exécution (dans les fonctions), tout est disponible.
 | `tabs.js` | mise en veille, archivage, notes d'onglet |
 | `glance.js` | aperçu de lien Glance |
 | `boosts.js` | Boosts, CSS personnel par site |
+| `zap.js` | « Nettoyer la page » : éléments masqués à la main par site (acteur `KaonZap`) |
 | `layout.js` | flèches de disposition, déplacement animé des barres, mode compact |
 | `window.js` | actions des boutons, préparation de chaque fenêtre |
 | `settings.js` | uBlock Origin, export et import des réglages |
@@ -50,5 +51,6 @@ autre réglage.
 
 ## Erreurs
 
-Je n'utilise plus de `catch` vide. Soit l'erreur est signalée (`console.warn('[kaon] contexte', e)` ou
-`Cu.reportError`), soit le silence est voulu et un commentaire d'une ligne dit pourquoi.
+Une erreur est signalée (`console.warn('[kaon] contexte', e)` ou `Cu.reportError`). Quelques `catch {}` vides
+restent là où le silence est voulu (acteur déjà enregistré, en-tête absent…) : chacun a un commentaire d'une ligne
+qui dit pourquoi. Un nouveau `catch` vide sans ce commentaire n'a pas sa place.

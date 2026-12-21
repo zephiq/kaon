@@ -39,6 +39,13 @@ function load(u, keep) {
     h.on(Hls.Events.ERROR, (e, d) => {
       if (!d.fatal) return;
       if (d.type === Hls.ErrorTypes.MEDIA_ERROR && recovered++ < 3) { pend ||= { t: v.currentTime, play: !v.paused }; return h.recoverMediaError(); }
+      // coupure réseau en pleine lecture : on reprend au retour de la connexion ou au prochain clic sur lecture
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && v.played.length) {
+        $('spin').hidden = true; msg('Connexion interrompue. La lecture reprendra au retour de la connexion.');
+        const again = () => { if (hls !== h) return; removeEventListener('online', again); v.removeEventListener('play', again); msg(''); h.startLoad(); };
+        addEventListener('online', again); v.addEventListener('play', again);
+        return;
+      }
       $('spin').hidden = true; msg(REFUSED);
     });
     h.loadSource(u); h.attachMedia(v);

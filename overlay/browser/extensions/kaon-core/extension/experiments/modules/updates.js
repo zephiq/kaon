@@ -9,7 +9,7 @@ const RELEASES = 'https://github.com/zephiq/kaon/releases'; // version portable 
 const KAON_VERSION = () => Services.prefs.getStringPref('kaon.version', '1.0.0');
 const newer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
 let update = null;
@@ -45,11 +45,20 @@ function installUpdate() {
 async function installUpdateOnce() {
   if (!update) throw new Error('Aucune mise à jour trouvée.');
   // serveur muet ou fichier démesuré : bouton jamais bloqué sur « Téléchargement… »
-  const r = await fetch(update.url, { credentials: 'omit', signal: AbortSignal.timeout(600000) });
-  if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
-  if (Number(r.headers.get('content-length')) > MAX_SETUP) throw new Error('Installateur trop gros : refusé.');
-  if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
-  const buf = new Uint8Array(await r.arrayBuffer());
+  // AbortController (importé par parent.js) : AbortSignal n'existe pas ici, son absence cassait le bouton en 1.3.2
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 600000);
+  let buf;
+  try {
+    const r = await fetch(update.url, { credentials: 'omit', signal: stop.signal });
+    if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
+    if (Number(r.headers.get('content-length')) > MAX_SETUP) throw new Error('Installateur trop gros : refusé.');
+    if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
+    buf = new Uint8Array(await r.arrayBuffer());
+  } catch (e) {
+    throw stop.signal.aborted ? new Error('Téléchargement trop long : réessayez plus tard.') : e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (buf.length > MAX_SETUP) throw new Error('Installateur trop gros : refusé.');
   // empreinte annoncée dans le fichier de version : un installateur modifié n'est jamais lancé
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -68,8 +77,9 @@ async function installUpdateOnce() {
 // Vérification à chaque lancement de Kaon (first), puis une fois par jour, signalée par une barre en haut de la fenêtre.
 // Un seul minuteur pour tout Kaon ; serveur injoignable : nouvel essai une heure plus tard
 function scheduleUpdateCheck(first = false) {
-  autoUpdateCheck(first).catch((e) => Cu.reportError(e)).finally(() => {
-    const wait = Services.prefs.getIntPref('kaon.update.lastAuto', 0) + 86400 - Date.now() / 1000;
+  let failed = false; // échec : lastAuto n'a pas bougé, l'attente calculée dessus pourrait atteindre 22 h
+  autoUpdateCheck(first).then((ok) => { failed = ok === false; }, (e) => { failed = true; Cu.reportError(e); }).finally(() => {
+    const wait = failed ? 3600 : Services.prefs.getIntPref('kaon.update.lastAuto', 0) + 86400 - Date.now() / 1000;
     setTimeout(() => scheduleUpdateCheck(), Math.min(86400, Math.max(3600, wait)) * 1000);
   });
 }
@@ -98,7 +108,12 @@ async function autoUpdateCheck(force = false) {
     label,
     buttons = [],
     priority = win.gNotificationBox.PRIORITY_INFO_MEDIUM
-  ) => win.gNotificationBox.getNotificationWithValue(id) || win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
+  ) => {
+    // une ancienne barre (autre version, autre texte) est remplacée, pas conservée à la place de la nouvelle
+    const old = win.gNotificationBox.getNotificationWithValue(id);
+    if (old) win.gNotificationBox.removeNotification(old, true);
+    return win.gNotificationBox.appendNotification(id, { label, priority }, buttons);
+  };
   const u = await checkUpdate().catch(() => null);
   if (u) Services.prefs.setIntPref('kaon.update.lastAuto', Math.floor(Date.now() / 1000));
   if (u?.next) bar('kaon-update', `Kaon ${u.next} est disponible (vous avez la version portable ${KAON_VERSION()}). Pour l'installer, remplacez le dossier App.`, [{ label: 'Voir la page des versions', callback: () => {
@@ -116,4 +131,5 @@ async function autoUpdateCheck(force = false) {
   } catch (e) {
     Cu.reportError(e);
   }
+  return !!u; // faux : update.json n'a pas répondu, le planificateur réessaie dans une heure
 }

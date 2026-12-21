@@ -19,11 +19,13 @@ const ACTIONS = {
 const LABELS = {
   'kaon-split': 'Écran partagé', 'kaon-vtabs': 'Onglets verticaux', 'kaon-ontop': 'Toujours au premier plan', 'kaon-compact': 'Mode compact', 'kaon-zone': 'Détacher une zone', 'kaon-shield': 'Bouclier', 'kaon-tor': 'Tor',
 };
-const TIPS = {
-  'kaon-split': 'Écran partagé : afficher deux onglets côte à côte (Ctrl+Maj+S)', 'kaon-vtabs': 'Onglets verticaux / horizontaux',
-  'kaon-ontop': 'Garder cette fenêtre au premier plan (Ctrl+Maj+P)', 'kaon-compact': 'Mode compact : seule une fine bande reste en haut (Ctrl+Maj+K)',
+// fonction : la touche affichée suit le raccourci personnalisé (lue à la création des boutons)
+const TIPS = () => ({
+  'kaon-split': `Écran partagé : afficher deux onglets côte à côte (${shortcutText('split')})`, 'kaon-vtabs': 'Onglets verticaux / horizontaux',
+  'kaon-ontop': `Garder cette fenêtre au premier plan (${shortcutText('ontop')})`, 'kaon-compact': `Mode compact : seule une fine bande reste en haut (${shortcutText('compact')})`,
   'kaon-zone': 'Détacher une zone de la page dans une mini-fenêtre qui reste au premier plan',
-};
+  'kaon-shield': 'Bouclier', 'kaon-tor': 'Faire passer cette fenêtre privée par le réseau Tor', // sans infobulle : erreur de traduction en console
+});
 
 function paint(win) {
   const d = win.document, root = d.documentElement;
@@ -37,6 +39,11 @@ function setupWindow(win, css) {
   win.__kaon = true;
   // fenêtre privée ouverte hors session Tor : marquée « pas Tor » ; ouverte pendant une session Tor : laissée sans marque, donc Tor dès sa première requête
   if (!torWindows().length || !PrivateBrowsingUtils.isWindowPrivate(win)) win.__kaonTor = false;
+  // fenêtre privée hors Tor après la fermeture de la dernière fenêtre Tor : fin du blocage gardé pour les envois de sortie
+  if (tor.draining && !win.__kaonTor && PrivateBrowsingUtils.isWindowPrivate(win)) {
+    tor.draining = false;
+    torGlobals(false);
+  }
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
   applyAccent(win);
   win.document.documentElement.toggleAttribute('kaon-extbtn', Services.prefs.getBoolPref('kaon.ui.extensionsButton', false));
@@ -75,8 +82,10 @@ function setupWindow(win, css) {
     if (win.__kaonTor) {
       win.__kaonTor = false;
       if (!torWindows().length) {
+        // aiguillage gardé : les envois de sortie des pages (beacon, keepalive de pagehide) partent après cet événement ;
+        // Tor arrêté, ils sont bloqués au lieu de sortir en direct. Levé à la prochaine fenêtre privée hors Tor (plus haut).
         torStop();
-        torGlobals(false);
+        tor.draining = true;
       }
     }
   });

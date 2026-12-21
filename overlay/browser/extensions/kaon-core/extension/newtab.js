@@ -3,6 +3,7 @@
 // Simples liens vers les sites : rien n'est intégré au navigateur. Données dans browser.storage.local (profil).
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const isPrivate = () => document.body.classList.contains('private');
 const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
 
 const APP_DEFAULTS = [
@@ -45,8 +46,15 @@ browser.storage.onChanged.addListener((c, area) => {
 
 // Adresse saisie → URL, sinon null (c'est alors une recherche)
 const toUrl = (v) => KaonLogic.webUrl(v); // règle partagée avec la palette (logic.js)
+// pages internes : une page web ne peut pas y naviguer (location.href refusé), l'extension non plus ; c'est le navigateur qui les ouvre
+const ABOUT_RUN = { 'about:preferences': 'settings', 'about:settings': 'settings', 'about:logins': 'passwords', 'about:addons': 'addons' };
 function go(v, newTab) {
   const url = toUrl(v);
+  if (/^about:/i.test(url || '')) {
+    if (/^about:blank$/i.test(url)) return newTab ? browser.tabs.create({ url, active: false }) : browser.tabs.update({ url });
+    // 'open:<adresse>' : commande de run() pour les autres pages about: (about:config…) ; ignorée par un parent.js qui ne la connaît pas
+    return browser.kaon.run(ABOUT_RUN[url.toLowerCase().replace(/[#?].*/, '')] || 'open:' + url).catch(() => toast('Cette page interne ne peut pas être ouverte d\'ici.'));
+  }
   if (url) return newTab ? browser.tabs.create({ url, active: false }) : (location.href = url);
   browser.search.search({ query: v.trim(), disposition: newTab ? 'NEW_TAB' : 'CURRENT_TAB' }); // moteur choisi dans les paramètres
 }
@@ -92,19 +100,18 @@ function addPin(name, url) {
 function renderTiles() {
   const box = $('tiles');
   box.replaceChildren();
-  if (document.body.classList.contains('private')) return; // fenêtre privée : jamais vos sites habituels à l'écran
+  if (isPrivate()) return; // fenêtre privée : jamais vos sites habituels à l'écran
   for (const p of pins) {
     const a = el('a', { className: 'tile', href: p.url, title: p.url }, icon(p.url, p.name), el('span', { textContent: p.name }));
+    // le bouton est à côté du lien, pas dedans : un contrôle dans un <a> est mal annoncé et mal activé au clavier
     const x = el('button', { className: 'tile-x', type: 'button', title: 'Retirer ce raccourci', textContent: '×' });
     x.setAttribute('aria-label', 'Retirer le raccourci : ' + p.name);
-    x.onclick = (e) => {
-      e.preventDefault();
+    x.onclick = () => {
       const i = pins.indexOf(p);
       pins.splice(i, 1); save(); renderTiles();
       toast(`Raccourci retiré : ${p.name}`, () => { pins.splice(i, 0, p); save(); renderTiles(); });
     };
-    a.append(x);
-    box.append(a);
+    box.append(el('div', { className: 'tile-box' }, a, x));
   }
   if (pinEditing) {
     const u = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
@@ -145,21 +152,24 @@ function appTile(app, mode) {
 
 function renderApps() {
   const mine = el('div', { className: 'apps-grid' }), more = el('div', { className: 'apps-grid' });
+  // fenêtre privée : jamais la liste de l'utilisateur (comme les raccourcis) ; les applications par défaut, sans modification possible
+  const shown = isPrivate() ? APP_DEFAULTS.map(([name, url]) => ({ name, url })) : apps;
   // en-tête : menu pour choisir ce qui s'affiche en haut (vos favoris, Infomaniak, Proton, Google…)
-  const pick = el('select', { className: 'apps-suite', title: 'Choisir les services affichés' });
+  const pick = el('select', { className: 'apps-suite', title: 'Choisir les services affichés', ariaLabel: 'Services affichés' });
   pick.append(el('option', { value: '', textContent: 'Vos applications', selected: !suite }));
   for (const k of Object.keys(SUITES)) pick.append(el('option', { value: k, textContent: k, selected: k === suite }));
-  pick.onchange = () => { suite = pick.value; appsEdit = false; browser.storage.local.set({ appsSuite: suite }); renderApps(); };
+  pick.onchange = () => { suite = pick.value; appsEdit = false; if (!isPrivate()) browser.storage.local.set({ appsSuite: suite }); renderApps(); };
   const head = el('div', { className: 'apps-head' }, pick);
-  if (!suite) {
+  if (!suite && !isPrivate()) {
     const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos applications', textContent: appsEdit ? '✓' : '✎' });
+    edit.setAttribute('aria-label', appsEdit ? 'Terminer la modification des applications' : 'Modifier vos applications');
     edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
     head.append(edit);
   }
   const fav = el('div', { className: 'apps-fav' }, head, mine);
   if (suite) for (const [name, url] of SUITES[suite] || []) mine.append(appTile({ name, url }, ''));
-  else for (const a of apps) mine.append(appTile(a, appsEdit ? 'remove' : ''));
-  if (!suite && appsEdit) {
+  else for (const a of shown) mine.append(appTile(a, appsEdit ? 'remove' : ''));
+  if (!suite && appsEdit && !isPrivate()) {
     const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
     const add = () => {
       const u = toUrl(inp.value);
@@ -173,7 +183,7 @@ function renderApps() {
     btn.onclick = add;
     fav.append(el('div', { className: 'apps-add' }, inp, btn));
   }
-  for (const [name, url] of APP_SUGGEST) if (!apps.some((m) => m.url === url)) more.append(appTile({ name, url }, !suite && appsEdit ? 'add' : ''));
+  for (const [name, url] of APP_SUGGEST) if (!shown.some((m) => m.url === url)) more.append(appTile({ name, url }, !suite && appsEdit ? 'add' : ''));
   if (!more.children.length) more.append(el('small', { className: 'apps-empty', textContent: 'Toutes les suggestions sont dans vos applications.' }));
   $('apps').replaceChildren(fav, el('div', { className: 'apps-sub', textContent: 'Autres suggestions' }), more);
 }
@@ -188,7 +198,7 @@ addEventListener('drop', (e) => {
   const raw = e.dataTransfer?.getData('application/x-kaon-app');
   if (!raw) return;
   e.preventDefault();
-  try { const a = JSON.parse(raw); addPin(a.name, a.url); } catch {}
+  try { const a = JSON.parse(raw); if (typeof a?.name === 'string' && typeof a.url === 'string') addPin(a.name.slice(0, 100), a.url); } catch {}
 });
 
 $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('search').value.trim()) go($('search').value, e.altKey); };
@@ -215,6 +225,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('s
 
 // ---------- Pinceau : thèmes, couleurs et fond de la page d'accueil (mêmes réglages que les réglages rapides) ----------
 const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
+const ACCENT_NAMES = ['Violet', 'Vert', 'Rose', 'Bleu', 'Jaune', 'Corail', 'Gris'];
 let tp = null, ntImage = '';
 const tpEl = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 // image de fond choisie (gardée sur cet ordinateur, jamais envoyée) : affichée seulement avec le fond « Image »
@@ -251,7 +262,7 @@ function loadImage(file) {
 function renderThemePanel() {
   const k = KaonTheme.tokens(tp), box = $('themePanel');
   const head = (t) => tpEl('div', { className: 'tp-h', textContent: t });
-  const chips = tpEl('div', { className: 'tp-themes' });
+  const chips = tpEl('div', { className: 'tp-themes', role: 'group', ariaLabel: 'Thème' });
   for (const t of KAON_THEMES) {
     const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), type: 'button', title: t.desc }, tpEl('i'), t.name);
     b.setAttribute('aria-pressed', String(t.id === k.id));
@@ -259,11 +270,11 @@ function renderThemePanel() {
     b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged('kaon.theme', t.id); };
     chips.append(b);
   }
-  const acc = tpEl('div', { className: 'tp-acc' });
-  for (const c of ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: c }); b.setAttribute('aria-label', 'Accent ' + c); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
-  const seg = (items, cur, name, conv = (v) => v) => tpEl('div', { className: 'tp-seg' }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
+  const acc = tpEl('div', { className: 'tp-acc', role: 'group', ariaLabel: 'Couleur d\'accent' });
+  ACCENTS.forEach((c, i) => { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: ACCENT_NAMES[i] }); b.setAttribute('aria-label', 'Accent ' + ACCENT_NAMES[i]); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); });
+  const seg = (items, cur, name, conv = (v) => v, label = '') => tpEl('div', { className: 'tp-seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
   const nt = tp['kaon.theme.nt'] || 'theme';
-  const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt');
+  const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt', undefined, 'Fond de la page d\'accueil');
   const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });
   file.onchange = async () => {
     const f = file.files[0]; if (!f) return;
@@ -282,9 +293,9 @@ function renderThemePanel() {
     head('Thème'), chips,
     head('Couleur d\'accent'), acc,
     head('Fond de la page d\'accueil'), bgs, imgRow,
-    head('Barre d\'outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb'),
-    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number),
-    head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number),
+    head('Barre d\'outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb', undefined, 'Barre d\'outils'),
+    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number, 'Arrondis'),
+    head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number, 'Densité'),
   );
 }
 $('themeBtn').onclick = async () => {

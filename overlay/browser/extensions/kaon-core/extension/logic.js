@@ -42,12 +42,28 @@ var KaonLogic = (() => {
   // ---- Personnalisation par site : domaine et CSS acceptés, puis feuille unique ----
   // « localhost » et les IPv4 sont acceptés : domain() de @-moz-document compare le nom d'hôte complet (CSSMozDocumentRule.cpp)
   const okDomain = (d) => /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z0-9-]{2,63}$/.test(d || '') || d === 'localhost' || /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(d || '');
-  // accolades équilibrées, pas de commentaire ouvert ni de @-règle globale : le CSS d'un site ne peut pas sortir de son bloc
+  // accolades équilibrées, pas d'@-règle globale ni d'antislash hors chaîne : le CSS d'un site ne peut pas sortir de son bloc.
+  // Un seul passage qui lit comme le navigateur (commentaires, chaînes avec échappements, url(…) nu) : deux passes se laissaient tromper
+  // par un « /* » ou un « */ » caché dans deux chaînes différentes.
   function okCss(css) {
-    if (typeof css !== 'string' || css.length > 50000 || /\/\*(?![\s\S]*?\*\/)|@(import|namespace|charset|-moz-document|document)\b|\\/i.test(css)) return false;
+    if (typeof css !== 'string' || css.length > 50000) return false;
     let depth = 0;
-    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\n])*"|'(?:[^'\n])*'/g, '""').replace(/url\([^)]*\)/gi, 'url()')) { // url(…) sans guillemets : ses accolades ne comptent pas pour le CSS // accolades d'un commentaire ignorées ci-dessus
-      if (ch === '{') depth++; else if (ch === '}' && --depth < 0) return false;
+    for (let i = 0; i < css.length; i++) {
+      const c = css[i];
+      if (c === '/' && css[i + 1] === '*') { const e = css.indexOf('*/', i + 2); if (e < 0) return false; i = e + 1; }
+      else if (c === '"' || c === "'") {
+        for (i++; css[i] !== c; i++) { // « \201C » : échappement permis dans une chaîne ; saut de ligne nu ou chaîne ouverte : refus
+          if (i >= css.length || /[\n\r\f]/.test(css[i])) return false;
+          if (css[i] === '\\') i++;
+        }
+      } else if ((c === 'u' || c === 'U') && !/[\w-]/.test(css[i - 1] || '') && /^url\(\s*[^\s"']/i.test(css.slice(i, i + 300))) { // url(…) sans guillemets : ses accolades ne comptent pas
+        const e = css.indexOf(')', i);
+        if (e < 0 || css.slice(i, e).includes('\\')) return false;
+        i = e;
+      } else if (c === '\\') return false;
+      else if (c === '@' && /^@(import|namespace|charset|-moz-document|document)\b/i.test(css.slice(i, i + 15))) return false;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth < 0) return false;
     }
     return depth === 0;
   }
@@ -108,7 +124,9 @@ if (typeof module !== 'undefined' && require.main === module) {
   assert.deepStrictEqual(L.tabsToArchive(tabs, now, 24 * H).map((t) => t.id), ['old']);
   assert.deepStrictEqual(L.tabsToArchive(tabs, now, 0), []);
   assert.ok(L.okCss('body { color: red }') && L.okCss('a::after { content: "}" }'));
-  for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '/* x', 'a{}\\7d', 'p{color:red} q{b:url({)} } body{background:red} r{s:url({)} }']) assert.ok(!L.okCss(bad), bad);
+  for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '/* x', 'a{}\\7d', 'p{color:red} q{b:url({)} } body{background:red} r{s:url({)} }',
+    'a::after{content:"/*"}} body{background:red} p::after{content:"*/"}', 'a{content:"x', 'a{b:\\7d}']) assert.ok(!L.okCss(bad), bad);
+  assert.ok(L.okCss('a::after { content: "\\201C" }') && L.okCss('a::after{content:"/*"} p::after{content:"*/"}') && L.okCss("a{b:url(x.png)}"));
   assert.ok(L.okDomain('youtube.com') && !L.okDomain('a") {') && L.okDomain('localhost') && L.okDomain('192.168.1.5') && !L.okDomain('256.1.1.1') && !L.okDomain('intranet'));
   assert.ok(L.okCss('a { color: red } /* } { */'));
   const U = L.webUrl;

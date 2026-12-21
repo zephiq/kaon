@@ -8,24 +8,25 @@ const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/Place
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 function paletteActions(win) {
   const cmd = (id) => () => win.document.getElementById(id)?.doCommand();
+  const priv = PrivateBrowsingUtils.isWindowPrivate(win);
   return [
     ['Nouvel onglet', 'Ctrl+T', () => win.BrowserCommands.openTab()],
     ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow()],
-    ['Nouvelle fenêtre privée', 'Ctrl+Maj+N', () => win.OpenBrowserWindow({ private: true })],
+    ['Nouvelle fenêtre privée', shortcutText('private'), () => win.OpenBrowserWindow({ private: true })],
     ['Nouvelle fenêtre privée avec Tor', '', () => openTorWindow(win)],
-    ['Nouvel espace', '', () => addSpace(win)],
-    ['Rechercher un onglet ouvert ou fermé récemment', 'Ctrl+Maj+A', () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
-    ['Écran partagé', 'Ctrl+Maj+S', () => ACTIONS['kaon-split'](win)],
+    ...(priv ? [] : [['Nouvel espace', '', () => addSpace(win)], ...spacesList().map((s) => [`Aller à l'espace « ${s.name} »`, '', () => switchSpace(win, s.id)])]),
+    ['Rechercher un onglet ouvert ou fermé récemment', shortcutText('tabsearch'), () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
+    ['Écran partagé', shortcutText('split'), () => ACTIONS['kaon-split'](win)],
     ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win)],
-    ['Toujours au premier plan', 'Ctrl+Maj+P', () => ACTIONS['kaon-ontop'](win)],
-    ['Mode compact', 'Ctrl+Maj+K', () => ACTIONS['kaon-compact'](win)],
+    ['Toujours au premier plan', shortcutText('ontop'), () => ACTIONS['kaon-ontop'](win)],
+    ['Mode compact', shortcutText('compact'), () => ACTIONS['kaon-compact'](win)],
     ['Détacher une zone en mini-fenêtre', '', () => selectZone(win)],
     ['Bouclier', '', () => openShield(win)],
     ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win)]] : []),
     ['Personnaliser ce site (CSS)', '', () => openBoost(win)],
     [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false))],
-    ['Incrustation vidéo', 'Alt+P', cmd('View:PictureInPicture')],
-    ['Mode lecture', 'F9', cmd('View:ReaderView')],
+    ['Incrustation vidéo', shortcutText('pip'), cmd('View:PictureInPicture')],
+    ['Mode lecture', shortcutText('reader'), cmd('View:ReaderView')],
     ['Rechercher dans la page', 'Ctrl+F', () => win.gLazyFindCommand('onFindCommand')],
     ['Imprimer', 'Ctrl+P', cmd('cmd_print')],
     ['Plein écran', 'F11', () => win.BrowserCommands.fullScreen()],
@@ -35,7 +36,7 @@ function paletteActions(win) {
     ['Mots de passe', '', () => win.openTrustedLinkIn('about:logins', 'tab')],
     ['Extensions', '', () => win.BrowserAddonUI.openAddonsMgr('addons://list/extension')],
     ['Effacer les données de navigation', 'Ctrl+Maj+Suppr', () => win.Sanitizer.showUI(win)],
-    ['Paramètres', 'Ctrl+,', () => win.openPreferences()],
+    ['Paramètres', shortcutText('settings'), () => win.openPreferences()],
     ['Paramètres : vie privée et sécurité', '', () => win.openPreferences('privacy')],
     ['Paramètres : recherche', '', () => win.openPreferences('search')],
     ['Paramètres : mots de passe', '', () => win.openPreferences('privacy-logins')],
@@ -72,8 +73,13 @@ function openPalette(win, mode) {
   const box = H('div', 'kcmd-box');
   const input = H('input', 'kcmd-in');
   input.id = 'kaon-cmdk-in';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-controls', 'kaon-cmdk-list');
   input.placeholder = tabsOnly ? 'Rechercher un onglet ouvert ou fermé récemment…' : 'Rechercher un onglet, une action, un favori ou sur le web…';
   const list = H('div', 'kcmd-list');
+  list.id = 'kaon-cmdk-list';
+  list.setAttribute('role', 'listbox');
   box.append(input, list);
   back.append(box);
   d.documentElement.append(back);
@@ -94,6 +100,9 @@ function openPalette(win, mode) {
   const paint = () => {
     list.replaceChildren(...items.map((it, i) => {
       const r = H('div', 'kcmd-row' + (i === sel ? ' on' : ''));
+      r.id = 'kcmd-opt-' + i;
+      r.setAttribute('role', 'option');
+      r.setAttribute('aria-selected', String(i === sel));
       const ico = it.icon ? Object.assign(H('img', 'kcmd-ico'), { src: it.icon }) : H('span', 'kcmd-ico kcmd-' + it.kindId);
       const txt = H('div');
       txt.append(H('b', '', it.title), H('small', '', it.sub || ''));
@@ -108,6 +117,8 @@ function openPalette(win, mode) {
       return r;
     }));
     list.children[sel]?.scrollIntoView({ block: 'nearest' });
+    if (items[sel]) input.setAttribute('aria-activedescendant', 'kcmd-opt-' + sel);
+    else input.removeAttribute('aria-activedescendant');
   };
   const run = (i, newTab) => {
     const it = items[i];
@@ -169,12 +180,13 @@ function openPalette(win, mode) {
     typing = win.setTimeout(() => (ready = render()), 120);
   }; // une recherche dans l'historique par pause de frappe, pas par touche
   input.onkeydown = (e) => {
-    if (e.key === 'ArrowDown') {
+    // Tab / Maj+Tab : comme les flèches, le focus reste dans le champ (sinon Échap ne fermait plus la palette)
+    if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
       sel = Math.min(items.length - 1, sel + 1);
       paint();
     }
-    else if (e.key === 'ArrowUp') {
+    else if (e.key === 'ArrowUp' || e.key === 'Tab') {
       e.preventDefault();
       sel = Math.max(0, sel - 1);
       paint();

@@ -12,14 +12,14 @@
   <h2 class="sec">Apparence</h2>
   <div class="row static"><div><b>Icônes de la barre</b></div></div>
   <div id="tbItems" class="chips" role="group" aria-label="Icônes de la barre"></div>
-  <div class="row"><div><b>Accent</b></div><div id="accents" class="swatches"></div></div>
+  <div class="row"><div><b>Accent</b></div><div id="accents" class="swatches" role="group" aria-label="Couleur d'accent"></div></div>
   <details id="moreThemes" class="more-themes">
     <summary>Plus de thèmes</summary>
-    <div id="themeGrid" class="theme-grid"></div>
-    <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb"></div></div>
+    <div id="themeGrid" class="theme-grid" role="group" aria-label="Thème"></div>
+    <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb" role="group" aria-label="Barre d'outils"></div></div>
     <div class="row"><div><b>Fond de l'accueil</b></div><select id="selNt" aria-label="Fond de l'accueil"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image" title="Choisie avec Personnaliser, sur la page d'accueil">Image</option></select></div>
-    <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR"></div></div>
-    <div class="row"><div><b>Densité</b></div><div class="seg" id="segD"></div></div>
+    <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR" role="group" aria-label="Arrondis"></div></div>
+    <div class="row"><div><b>Densité</b></div><div class="seg" id="segD" role="group" aria-label="Densité"></div></div>
   </details>
   <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
   <label class="row"><div><b data-info="Les sites qui ont une version sombre l'affichent, même avec un thème Kaon clair. Les sites sans version sombre ne changent pas : rien n'est modifié dans les pages.">Sites en sombre</b></div><input type="checkbox" data-pref="kaon.forceDark"></label>

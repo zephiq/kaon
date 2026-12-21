@@ -20,3 +20,8 @@ ac_add_options --with-branding=browser/branding/kaon
 
 # Nom interne « Kaon » : profil dans %APPDATA%\Mozilla\Kaon, séparé de celui de Firefox
 ac_add_options --with-app-basename=Kaon
+
+# Rust par C:\kaon-build\rust (jonction vers la chaîne rustup) : ce chemin est affiché dans about:buildconfig, il ne doit pas contenir le dossier personnel
+export RUSTC=C:/kaon-build/rust/bin/rustc.exe
+export CARGO=C:/kaon-build/rust/bin/cargo.exe
+export RUSTDOC=C:/kaon-build/rust/bin/rustdoc.exe

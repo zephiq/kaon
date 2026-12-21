@@ -32,11 +32,14 @@ const shieldObserver = {
       c.n++;
       const h = ch.URI.host.replace(/^www\./, '');
       c.hosts[h] = (c.hosts[h] || 0) + 1;
-      shield.total++;
-      shield.saveTimer ||= setTimeout(() => {
-        shield.saveTimer = 0;
-        Services.prefs.setIntPref('kaon.shield.total', shield.total);
-      }, 300000);
+      // navigation privée : le total est écrit dans prefs.js, il ne doit pas en garder trace
+      if (!browser.browsingContext?.usePrivateBrowsing) {
+        shield.total++;
+        shield.saveTimer ||= setTimeout(() => {
+          shield.saveTimer = 0;
+          Services.prefs.setIntPref('kaon.shield.total', shield.total);
+        }, 300000);
+      }
       // repeint l'onglet visible de la fenêtre (comparer les deux vues d'un même onglet n'est pas fiable)
       const win = Cu.waiveXrays(browser.ownerDocument.defaultView); // ownerGlobal n'est pas visible à travers le filtre
       if (win.gBrowser?.selectedBrowser === browser && !win.__kaonShieldPaint) win.__kaonShieldPaint = win.setTimeout(() => {
@@ -121,7 +124,8 @@ async function openShield(win) {
   box.append(head);
   if (web) {
     const count = H('div', 'ksh-count');
-    count.append(H('b', '', String(active ? c.n : 0)), H('span', '', `élément${c.n > 1 ? 's' : ''} bloqué${c.n > 1 ? 's' : ''} sur cette page`));
+    const shown = active ? c.n : 0; // le pluriel suit le nombre affiché, pas le compteur caché quand le bouclier est coupé
+    count.append(H('b', '', String(shown)), H('span', '', `élément${shown > 1 ? 's' : ''} bloqué${shown > 1 ? 's' : ''} sur cette page`));
     const list = H('div', 'ksh-list');
     list.hidden = true;
     for (const [h, n] of hosts.slice(0, 30)) {
@@ -146,7 +150,7 @@ async function openShield(win) {
     hidden.hidden = true;
     const draw = () => {
       const l = siteZaps(b);
-      label.textContent = l.length ? `${l.length} masqué${l.length > 1 ? 's' : ''}` : 'Un bloc vous gêne ?';
+      label.textContent = l.length ? `${l.length} masqué${l.length > 1 ? 's' : ''} sur tout le site` : 'Un bloc vous gêne ?'; // la règle vise le domaine : sous-domaines compris
       see.hidden = !l.length;
       if (!l.length) hidden.hidden = true;
       hidden.replaceChildren(...l.map((x) => {
@@ -165,6 +169,7 @@ async function openShield(win) {
       hidden.hidden = !hidden.hidden;
       see.textContent = hidden.hidden ? 'Voir' : 'Masquer';
     };
+    go.title = 'Valable pour tout le site (' + siteDomain(b) + ' et ses sous-domaines)';
     go.onclick = () => {
       panel.hidePopup();
       startZap(win);
@@ -222,7 +227,7 @@ async function openShield(win) {
     win.openPreferences('privacy');
   };
   const boost = H('button', 'ksh-link', 'Personnaliser ce site');
-  boost.hidden = !web;
+  boost.hidden = !web || PrivateBrowsingUtils.isWindowPrivate(win); // en privé, openBoost() ne fait rien : pas de bouton muet
   boost.onclick = () => {
     panel.hidePopup();
     openBoost(win);

@@ -1,7 +1,6 @@
 {
   "policies": {
     "DisableFirefoxAccounts": true,
-    "DisableAccounts": true,
     "DisableSetDesktopBackground": true,
     "DisableRemoteImprovements": true,
     "SkipTermsOfUse": true,
@@ -35,7 +34,6 @@
     },
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
-    "DisablePocket": true,
     "DisableAppUpdate": true,
     "DisableFeedbackCommands": true,
     "DontCheckDefaultBrowser": true,

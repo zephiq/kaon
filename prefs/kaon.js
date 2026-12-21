@@ -18,7 +18,6 @@ pref("browser.newtabpage.activity-stream.showWeather", false);
 pref("browser.newtabpage.activity-stream.feeds.weatherfeed", false);
 pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
 pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false);
-pref("extensions.pocket.enabled", false);
 
 // --- Pistage et empreinte ---
 // protection renforcée contre le pistage (ETP strict) : posée au premier démarrage par kaon-core, Firefox ignore une valeur par défaut
@@ -38,7 +37,6 @@ pref("media.peerconnection.ice.no_host", true);
 
 // --- Sécurité ---
 pref("dom.disable_open_during_load", true);                // bloquer les fenêtres surgissantes (blockPopups)
-pref("security.webauthn.enable_softtoken", false);
 pref("signon.rememberSignons", true);                      // proposer d'enregistrer les mots de passe (savePasswords)
 pref("signon.management.page.os-auth.locked.enabled", true); // code ou mot de passe Windows demandé avant d'afficher, copier ou exporter un mot de passe
 pref("extensions.formautofill.creditCards.os-auth.locked.enabled", true);
@@ -60,7 +58,7 @@ pref("sidebar.visibility", "hide-sidebar");                 // pas de barre lat�
 pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true); // pas de bandeau promotionnel Mozilla dans les onglets verticaux
 pref("browser.toolbars.bookmarks.visibility", "never");    // barre de favoris cachée (bookmarksBar = false)
 pref("browser.tabs.splitView.enabled", true);              // écran partagé
-pref("browser.theme.content-theme", 0);                    // pages internes en sombre
+pref("browser.theme.content-theme", 0);                    // réécrite par Firefox selon le thème ; le thème des pages suit layout.css.prefers-color-scheme.content-override (theme.js)
 pref("browser.theme.toolbar-theme", 0);
 
 // --- Onglets ---
@@ -68,13 +66,12 @@ pref("browser.theme.toolbar-theme", 0);
 // --- Mozilla : télémétrie et études coupées (aussi imposé par policies.json) ---
 pref("datareporting.healthreport.uploadEnabled", false);
 pref("datareporting.policy.dataSubmissionEnabled", false);
-pref("toolkit.telemetry.enabled", false);
+pref("toolkit.telemetry.enabled", false);                   // sans effet (fixée par le canal de compilation) : ce sont les deux précédentes et policies.json qui coupent l'envoi
 pref("app.shield.optoutstudies.enabled", false);
 pref("app.normandy.enabled", false);
 pref("browser.discovery.enabled", false);
 
 // --- Retrait des éléments Mozilla sans utilité pour Kaon ---
-pref("browser.tabs.firefox-view", false);                  // pas de Firefox View
 pref("identity.fxaccounts.enabled", false);                // pas de compte Mozilla ni de synchronisation
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.vpn_promo.enabled", false);
@@ -87,7 +84,6 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 pref("messaging-system.askForFeedback", false);
-pref("browser.messaging-system.whatsNewPanel.enabled", false);
 pref("sidebar.main.tools", "history,bookmarks"); // barre latérale : outils utiles seulement (pas de chatbot)
 pref("browser.ml.linkPreview.enabled", false);
 pref("browser.ml.enable", false);
@@ -102,24 +98,18 @@ pref("browser.urlbar.quicksuggest.enabled", false);
 pref("browser.urlbar.showSearchTerms.enabled", false);
 pref("browser.contentblocking.report.lockwise.enabled", false);
 pref("browser.contentblocking.report.monitor.enabled", false);
-pref("browser.contentblocking.report.vpn.enabled", false);
 pref("browser.contentblocking.report.mobile-ios.url", "");
 pref("browser.contentblocking.report.mobile-android.url", "");
-pref("browser.privatebrowsing.vpnpromourl", "");
-pref("browser.privatebrowsing.promoEnabled", false);
 pref("browser.uitour.enabled", false);
-pref("browser.tabs.tabmanager.enabled", true);
-pref("browser.shopping.experience2023.enabled", false);
 pref("browser.profiles.enabled", false);                    // pas du gestionnaire de profils Mozilla
 pref("browser.startup.upgradeDialog.enabled", false);
 pref("startup.homepage_welcome_url", "");
 pref("startup.homepage_welcome_url.additional", "");
 pref("browser.startup.homepage_override.mstone", "ignore"); // pas de page « Quoi de neuf »
 pref("app.update.auto", false);
-pref("browser.preferences.experimental", false);           // pas de Firefox Labs
+pref("browser.preferences.experimental.hidden", true);    // pas de Firefox Labs
 pref("browser.settings-redesign.promo.dismissed", true);
 pref("extensions.getAddons.showPane", false);              // pas de page « Recommandations » dans les extensions
-pref("browser.backup.preferences.ui.enabled", true);
 pref("extensions.ui.lastCategory", "addons://list/extension"); // la page Extensions s'ouvre sur la liste installée
 
 // --- Fenêtres privées avec Tor (options d'anonymat, réglables dans les réglages rapides) ---
@@ -137,7 +127,7 @@ pref("kaon.sleep.enabled", true);      // mise en veille des onglets inactifs
 pref("kaon.sleep.minutes", 30);        // … après ce nombre de minutes sans être affichés
 pref("browser.download.autohideButton", false); // bouton Téléchargements toujours visible quand on l'a choisi
 pref("kaon.ui.extensionsButton", false); // bouton Extensions masqué dans la barre (réactivable dans les réglages rapides)
-pref("kaon.version", "1.3.2");   // version de Kaon (comparée au fichier de mises à jour)
+pref("kaon.version", "1.3.3");   // version de Kaon (comparée au fichier de mises à jour)
 pref("kaon.update.url", "https://raw.githubusercontent.com/zephiq/kaon/main/update.json"); // fichier de version publié avec chaque release (vide = pas de vérification)
 // Résolutions DNS anticipées : coupées par défaut (bloc Sécurité plus bas) et forcées coupées pendant une session Tor (torGlobals)
 pref("browser.ipProtection.enabled", false); // VPN de Mozilla : retiré
@@ -169,7 +159,7 @@ pref("kaon.zaps", "{}");           // éléments masqués par site : { "domaine"
 // --- Légèreté (revue 2) --- (Fission intact)
 pref("dom.ipc.processPrelaunch.fission.number", 1);        // un seul processus vide préchauffé au lieu de 3
 pref("browser.newtab.preload", false);                      // pas de page Nouvel onglet chargée d'avance en arrière-plan
-pref("browser.sessionstore.interval", 60000);               // session enregistrée toutes les 60 s au lieu de 15 s
+pref("browser.sessionstore.interval", 15000);               // session enregistrée toutes les 15 s : peu perdu après un plantage
 pref("browser.sessionstore.max_tabs_undo", 100);             // l'archivage ferme beaucoup d'onglets d'un coup : tous restent récupérables (Firefox : 25)
 pref("browser.sessionhistory.max_total_viewers", 4);        // au plus 4 pages gardées en mémoire pour Précédent
 pref("browser.cache.memory.capacity", 65536);               // cache mémoire plafonné à 64 Mo
@@ -192,20 +182,19 @@ pref("browser.urlbar.speculativeConnect.enabled", false);
 // TLS et certificats
 pref("dom.security.https_only_mode_send_http_background_request", false); // pas de requête HTTP en clair en parallèle
 pref("security.tls.enable_0rtt_data", false);               // pas de 0-RTT (rejouable)
-pref("security.remote_settings.crlite_filters.enabled", true);
-pref("security.pki.crlite_mode", 2);                         // révocation vérifiée en local (CRLite), sans OCSP
+pref("security.remote_settings.crlite_filters.enabled", true); // déjà la valeur de Firefox
+pref("security.pki.crlite_mode", 2);                         // révocation vérifiée en local (CRLite), sans OCSP ; déjà la valeur de Firefox, gardée explicite
 pref("security.ssl.require_safe_negotiation", true);        // peut refuser de très vieux serveurs (renégociation non sûre)
 pref("security.cert_pinning.enforcement_level", 2);
 // Divers
 pref("network.file.disable_unc_paths", true);               // pas de chemin réseau \\serveur (fuite du hachage NTLM de Windows)
-pref("network.gio.supported-protocols", "");
-pref("geo.provider.ms-windows-location", false);            // géolocalisation par Mozilla seulement sur demande, jamais par Windows
+pref("geo.provider.ms-windows-location", false);            // pas de position par Windows ; Windows n'a pas d'autre fournisseur : la géolocalisation ne trouve rien
 pref("pdfjs.enableScripting", false);                        // pas de JavaScript dans les PDF
 pref("network.IDN_show_punycode", true);                     // adresses en caractères trompeurs affichées en xn--…
 pref("security.csp.reporting.enabled", false);
 pref("browser.download.always_ask_before_handling_new_types", true);
 pref("browser.contentanalysis.enabled", false);
-pref("security.dialog_enable_delay", 1000);
+pref("security.dialog_enable_delay", 1000);                 // déjà la valeur de Firefox
 pref("network.auth.subresource-http-auth-allow", 1);         // pas de fenêtre d'identifiants ouverte par une image d'un autre site
 pref("extensions.webcompat-reporter.enabled", false);
 pref("security.webauthn.always_allow_direct_attestation", false);

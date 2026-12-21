@@ -390,8 +390,8 @@ function toggleCompact(win) {
     sp.setAttribute('flex', '1');
     bar.append(sp);
     for (const [id, tip, fn] of [
-      ['kaon-cb-exit', 'Quitter le mode compact (Ctrl+Maj+K)', () => toggleCompact(win)],
-      ['kaon-cb-top', 'Toujours au premier plan (Ctrl+Maj+P)', () => ACTIONS['kaon-ontop'](win)],
+      ['kaon-cb-exit', `Quitter le mode compact (${shortcutText('compact')})`, () => toggleCompact(win)],
+      ['kaon-cb-top', `Toujours au premier plan (${shortcutText('ontop')})`, () => ACTIONS['kaon-ontop'](win)],
       ['kaon-cb-zone', 'Détacher une zone', () => selectZone(win)],
       ['kaon-cb-close', 'Fermer la fenêtre', () => win.BrowserCommands?.tryToCloseWindow ? win.BrowserCommands.tryToCloseWindow() : win.close()],
     ]) {
@@ -403,6 +403,16 @@ function toggleCompact(win) {
       bar.append(b);
     }
     d.getElementById('navigator-toolbox').before(bar);
+    // barres masquées : une demande d'autorisation (position, caméra…) n'aurait pas d'ancre visible et Ctrl+L
+    // viserait une barre d'adresse invisible. On quitte le mode compact juste avant.
+    const leave = () => d.documentElement.hasAttribute('kaon-compact') && toggleCompact(win);
+    d.addEventListener('PopupNotificationsBeforeAnchor', leave, true);
+    d.getElementById('notification-popup')?.addEventListener('popupshowing', leave); // l'ancre peut être cachée sans être « invisible »
+    d.getElementById('Browser:OpenLocation')?.addEventListener('command', () => {
+      if (!d.documentElement.hasAttribute('kaon-compact')) return;
+      leave();
+      win.gURLBar.select();
+    });
   }
   root.toggleAttribute('kaon-compact', on);
   paint(win);

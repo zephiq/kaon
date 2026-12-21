@@ -13,4 +13,4 @@
 
 - [ ] Aucun nom, e-mail ou chemin personnel dans les fichiers
 - [ ] Documentation mise à jour si nécessaire
-- [ ] Si un fichier copié de Firefox (`overlay/`) change : noté dans la description
+- [ ] Aucun fichier de code de Firefox copié dans `overlay/` : une modification du moteur passe par un correctif de `patches/` (voir CONTRIBUTING.md)

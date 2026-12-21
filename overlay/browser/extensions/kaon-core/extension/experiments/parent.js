@@ -45,7 +45,7 @@ this.kaon = class extends ExtensionAPI {
     for (const id of WIDGETS) {
       try {
         CustomizableUI.createWidget({
-          id, label: LABELS[id], tooltiptext: TIPS[id], defaultArea: CustomizableUI.AREA_NAVBAR,
+          id, label: LABELS[id], tooltiptext: TIPS()[id], defaultArea: CustomizableUI.AREA_NAVBAR,
           // la fenêtre est vue à travers un filtre (Xray) qui masque gBrowser : on le lève pour appeler le navigateur
           onCommand: (e) => {
             try {
@@ -169,14 +169,12 @@ this.kaon = class extends ExtensionAPI {
       for (const w of torWindows()) torFP(w);
       if (name === 'kaon.tor.nowebrtc') torGlobals(torWindows().length > 0);
     });
+    Services.obs.addObserver(mediaQuitCheck, 'quit-application-requested'); // téléchargement en cours : confirmation avant de quitter
     Services.obs.addObserver(() => {
       torStop();
       torGlobals(false);
-      for (const j of media.jobs) try {
-        j.proc?.kill(0);
-      } catch {
-        // processus déjà terminé
-      } Services.prefs.setIntPref('kaon.shield.total', shield.total);
+      // arbre entier : yt-dlp et le ffmpeg qu'il a lancé
+      for (const j of media.jobs) if (j.proc) killTree(j.proc).catch(() => { /* processus déjà terminé */ }); Services.prefs.setIntPref('kaon.shield.total', shield.total);
     }, 'quit-application');
     const onWin = (win) => {
       setupWindow(win, css);
@@ -589,7 +587,7 @@ this.kaon = class extends ExtensionAPI {
             throw new ExtensionUtils.ExtensionError('Fichier illisible : ce n\'est pas un fichier de réglages Kaon.');
           }
           if (data?.kaon !== 'reglages') throw new ExtensionUtils.ExtensionError('Ce fichier n\'est pas un fichier de réglages Kaon.');
-          const { prefs, storage } = readSettings(data), P = Services.prefs;
+          const { prefs, storage, ignored } = readSettings(data), P = Services.prefs;
           for (const n of absentPrefs(data)) P.clearUserPref(n); // le fichier ne les contient pas : retour au défaut
           for (const [n, v] of prefs) {
             try {
@@ -613,7 +611,7 @@ this.kaon = class extends ExtensionAPI {
               console.warn('[kaon] espace de travail', e);
             }
           }
-          return { prefs: prefs.length, storage: Object.keys(storage).length };
+          return { prefs: prefs.length, storage: Object.keys(storage).length, ignored };
         },
         async takeImported() {
           const v = Services.prefs.getStringPref('kaon.import.pending', '');
@@ -681,8 +679,7 @@ this.kaon = class extends ExtensionAPI {
             break;
             case 'torToggle': await setTor(win, !win.__kaonTor);
             break;
-            case 'torNew': await torNewIdentity();
-            for (const b of win.gBrowser.browsers) b.reload();
+            case 'torNew': await torNewIdentity(); // onglets recréés (pas de simple rechargement : sessionStorage, window.name)
             break;
             case 'clear': win.Sanitizer.showUI(win);
             break;
@@ -694,14 +691,15 @@ this.kaon = class extends ExtensionAPI {
             break;
             case 'addons': win.BrowserAddonUI.openAddonsMgr();
             break;
+            // page about: tapée dans la barre du nouvel onglet (une page d'extension ne peut pas y naviguer elle-même)
+            default: if (/^open:about:[a-z-]+$/i.test(command)) win.openTrustedLinkIn(command.slice(5), 'tab');
+            break;
             case 'migrate': win.MigrationUtils.showMigrationWizard(win, { entrypoint: win.MigrationUtils.MIGRATION_ENTRYPOINTS.FILE_MENU });
             break;
             case 'default': await win.ShellService.setDefaultBrowser(false);
             break; // Windows : ouvre au besoin les Paramètres du système
-            case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) {
-              clearPrivateData();
-              for (const b of win.gBrowser.browsers) if (!b.currentURI.spec.startsWith('about:')) b.reload();
-            } break;
+            case 'clearPrivate': if (PrivateBrowsingUtils.isWindowPrivate(win)) await torRenewTabs(privateWindows(), clearPrivateData);
+            break;
             case 'reset': {
               const { ResetProfile } = ChromeUtils.importESModule('resource://gre/modules/ResetProfile.sys.mjs');
               ResetProfile.openConfirmationDialog(win);

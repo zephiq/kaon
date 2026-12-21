@@ -5,7 +5,6 @@ Ce que les fichiers du dépôt ne peuvent pas régler se fait sur la page GitHub
 ## Après la création du dépôt
 
 - [ ] **Nom du dépôt** : `README.md` (badges et liens) et `.github/ISSUE_TEMPLATE/config.yml` pointent vers `zephiq/kaon`. À changer si le dépôt est renommé.
-- [ ] **LICENSE** : remplacer le fichier par le texte officiel de la MPL-2.0 (https://www.mozilla.org/media/MPL/2.0/index.txt). GitHub reconnaîtra alors la licence.
 - [ ] **Description** (champ « About ») : par exemple « Navigateur personnel pour Windows basé sur Firefox ESR ».
 - [ ] **Topics** : `firefox`, `firefox-esr`, `gecko`, `browser`, `web-browser`, `windows`, `privacy`, `mozilla`, `yt-dlp`, `tor`.
 - [ ] **Security Advisories** : Settings > Security > Code security > activer « Private vulnerability reporting » (nécessaire pour [SECURITY.md](../SECURITY.md)).

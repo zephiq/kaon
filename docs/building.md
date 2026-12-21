@@ -55,7 +55,7 @@ Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfi
 
 ## Durées
 
-Je ne les ai pas mesurées. La première compilation complète de Firefox prend plusieurs heures sur une machine ordinaire ; les suivantes sont plus courtes grâce à `sccache` et à la compilation incrémentale. Si `apply.ps1` modifie un fichier de moteur (`overlay/widget/…`, `overlay/toolkit/…`), seule la partie concernée est recompilée.
+Je ne les ai pas mesurées. La première compilation complète de Firefox prend plusieurs heures sur une machine ordinaire ; les suivantes sont plus courtes grâce à `sccache` et à la compilation incrémentale. Si `apply.ps1` modifie un fichier de moteur (corrigé par un fichier de `patches/`, par exemple `widget/…`), seule la partie concernée est recompilée.
 
 ## Tester sans risque
 

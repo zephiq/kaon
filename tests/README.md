@@ -29,4 +29,10 @@ Kaon (`spacesList()`, `logic()`, `checkUpdate()`…, avec `win`, `ok(cond, messa
 18 sombre forcé · 19 fenêtre privée sans Tor · 20 restauration de session (espaces) · 21 réglages de qs.html présents dans la liste blanche PREFS ·
 22 aucune erreur Kaon dans la console pendant toute la suite (à garder en dernier).
 
+## Tests sans navigateur (Node)
+
+Trois fichiers vérifient de la logique pure, sans lancer Kaon : `node tests/media-net.test.mjs` (yt-dlp et ffmpeg ne sortent jamais en direct),
+`node tests/media-pages.test.mjs` (titres, listes, flux) et `node tests/player-resume.test.mjs` (reprise de lecture) ; `node overlay/browser/extensions/kaon-core/extension/logic.js` fait de même pour `logic.js`.
+`media-net.test.mjs` fait aussi des essais réels avec yt-dlp et ffmpeg : `KAON_MEDIA` donne le dossier `kaon-media` d'un profil qui les contient ; sans eux, ces essais sont sautés.
+
 Le test 10 injecte d'abord une fausse erreur de page (« sonde ») : si le détecteur ne la voit pas, il échoue au lieu de passer à vide.

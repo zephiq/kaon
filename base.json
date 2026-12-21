@@ -1,5 +1,5 @@
 {
-  "comment": "Version de Firefox sur laquelle Kaon est construit. Mettre à jour à chaque correctif ESR (voir tools/).",
+  "comment": "Version de Firefox sur laquelle Kaon est construit. Mettre à jour à chaque correctif ESR (voir docs/updating-esr.md).",
   "product": "firefox",
   "version": "153.9.0esr",
   "url": "https://archive.mozilla.org/pub/firefox/releases/153.9.0esr/source/firefox-153.9.0esr.source.tar.xz",

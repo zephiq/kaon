@@ -11,7 +11,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const read = (f) => readFileSync(new URL('../overlay/browser/extensions/kaon-core/extension/experiments/modules/' + f, import.meta.url), 'utf8').replace("'use strict';", '');
-const TOOLS = process.env.KAON_MEDIA || 'C:\\kaon-build\\profil-test\\kaon-media', tools = existsSync(path.join(TOOLS, 'yt-dlp.exe')) && existsSync(path.join(TOOLS, 'ffmpeg', 'ffmpeg.exe'));
+const TOOLS = process.env.KAON_MEDIA || '', // jamais le profil de l'utilisateur par défaut : une copie des outils
+  tools = existsSync(path.join(TOOLS, 'yt-dlp.exe')) && existsSync(path.join(TOOLS, 'ffmpeg', 'ffmpeg.exe'));
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'kaon-net-')), out = path.join(tmp, 'out'), www = path.join(tmp, 'www');
 for (const d of [out, www, path.join(tmp, 'kaon-media')]) mkdirSync(d);
 const prefs = {}, jar = [], calls = [], errors = [];
@@ -46,7 +47,7 @@ const ctx = vm.createContext({
   ExtensionUtils: { ExtensionError: Error }, tor: { state: 'ready', socks: 0 }, torWindows: () => torWins,
 });
 const K = vm.runInContext(read('media.js') + read('media-pages.js') + `;mediaReady = async () => {}; YT = 0;
-({ toolNet, refererFor, streamCookies, ffCookies, cookieSpace, spaceKey, siteText, cleanTitle, mediaStart, mediaRun, streamThumb, analyzeUrl, media, tor, BLOCKED_BY_PROXY, FFMPEG_NET })`, ctx);
+({ toolNet, refererFor, streamCookies, ffCookies, cookieSpace, spaceKey, siteText, cleanTitle, safeName, removeParts, mediaQuitCheck, mediaStart, mediaRun, streamThumb, analyzeUrl, media, tor, BLOCKED_BY_PROXY, FFMPEG_NET })`, ctx);
 const eq = (a, b, m) => assert.equal(JSON.stringify(a), JSON.stringify(b), m);
 
 // --- proxy du navigateur ---
@@ -81,6 +82,14 @@ assert.doesNotMatch(K.ffCookies('http://cdn.site.test/v', {}), /sid=S/);
 const oa = K.cookieSpace({ getAttribute: () => '3' });
 assert.match(K.ffCookies('https://cdn.site.test/v', oa), /^pro=P/);
 assert.notEqual(K.spaceKey(oa), K.spaceKey({}));
+
+// --- nom de fichier : jamais coupé au milieu d'un emoji ---
+assert.equal(K.safeName('a'.repeat(119) + '😀 suite'), 'a'.repeat(119) + '😀');
+
+// --- Kaon fermé pendant un téléchargement : question posée, « non » annule la fermeture ---
+const quit = (answer) => { const c = { data: false, QueryInterface: () => c }; ctx.Services.prompt = { confirm: (w, t, m) => (quit.m = m, answer) }; ctx.Services.wm = { getMostRecentWindow: () => null }; K.mediaQuitCheck(c); return c.data; };
+quit.m = ''; assert.equal(quit(false), false); assert.equal(quit.m, ''); // rien en cours : aucune question
+K.media.jobs.push({ state: 'running' }); assert.equal(quit(false), true); assert.match(quit.m, /perdu/); assert.equal(quit(true), false); K.media.jobs.length = 0;
 
 // --- page piégée : titre énorme, liste sans fin ---
 const t0 = Date.now(); K.cleanTitle({ title: Array.from({ length: 40000 }, (_, i) => `s${i % 1000}e${i}`).join(' ') }, 'a.test');
@@ -169,10 +178,18 @@ else {
   // site exempté et connexion directe
   seen.length = 0; await go('v.mp4', false); assert.ok(seen.some((x) => x.f === 'v.mp4' && x.direct), 'exception du proxy ignorée');
   P({ type: 0 }); assert.equal((await go('master.m3u8', false)).state, 'done');
+  // « Effacer les terminés » : un travail en erreur dont le nom a été repris n'efface jamais la vidéo réussie
+  const bad = await go('absent.m3u8', false, { title: 'même nom' }); assert.equal(bad.state, 'error');
+  const good = await go('master.m3u8', false, { title: 'même nom' }); assert.equal(good.state, 'done'); assert.equal(path.basename(good.file), 'même nom.mp4');
+  await K.removeParts(bad); assert.ok(existsSync(good.file), 'vidéo réussie effacée');
+  // morceau HLS manquant : erreur, jamais une vidéo trouée marquée « Terminé »
+  await put('troue.m3u8', EXT + '#EXTINF:2,\nv0.ts\n#EXTINF:2,\nmanque.ts\n#EXT-X-ENDLIST\n');
+  assert.equal((await go('troue.m3u8', false)).state, 'error');
   // Tor activé après coup : une nouvelle tentative ne part plus en direct
   const j = await go('absent.m3u8', false); assert.equal(j.state, 'error');
   seen.length = 0; torWins = [win]; j.state = 'queued'; await K.mediaRun(j); assert.ok(j.tor && seen.length && seen.every((x) => !x.direct), 'nouvelle tentative en direct');
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log('OK');
-process.exit(0);
+// sortie différée : un process.exit immédiat fait planter libuv sous Windows (requête « sansfin » encore en fermeture), code 127
+setTimeout(() => process.exit(0), 200);

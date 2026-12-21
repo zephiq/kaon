@@ -30,7 +30,7 @@ index eb31b10..4d3a0ce 100644
        case "mousedown":
        case "pointerup":
        case "mouseup": {
-+        if (this.kaonDragUp && event.type !== "mousedown") { const up = this.kaonDragUp; this.kaonDragUp = null; up(event); } // Kaon : fin du clic ou du glisser
++        if (this.kaonDragUp) { const up = this.kaonDragUp; this.kaonDragUp = null; if (event.type === "mousedown") up.cancel(); else up(event); } // Kaon : fin du clic ou du glisser ; nouvel appui = ancien relâché hors de la page, abandonné
          this.onMouseButtonEvent(event);
          break;
        }
@@ -66,7 +66,7 @@ index eb31b10..4d3a0ce 100644
 +      };
 +      win.addEventListener("pointermove", move, true);
 +      // le relâchement est intercepté plus haut par Firefox : il est transmis à « up » depuis handleEvent
-+      this.kaonDragUp = up;
++      up.cancel = () => win.removeEventListener("pointermove", move, true); this.kaonDragUp = up;
      }
    }
  

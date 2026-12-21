@@ -40,7 +40,8 @@ main { display: flex; flex-direction: column; align-items: center; padding-top: 
 .tile-plus .ti { font-size: 24px; font-weight: 400; color: var(--muted); border: 1px dashed var(--line); background: none; }
 .tile-plus:hover .ti { color: var(--accent2); border-color: var(--accent); }
 .tile-x { position: absolute; top: 4px; right: 6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--s3); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--t-fast); font-size: var(--fs-md); line-height: 1; }
-.tile:hover .tile-x, .tile-x:focus { opacity: 1; } .tile-x:hover { color: var(--text); }
+.tile-box:hover .tile-x, .tile-x:focus { opacity: 1; }
+.tile-box { position: relative; display: flex; } .tile-box > .tile { flex: 1; min-width: 0; } .tile-x:hover { color: var(--text); }
 .tile-form { grid-column: 1 / -1; width: min(312px, 100%); justify-self: center; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-lg); background: var(--s1); }
 .tile-form input, .apps-add input { height: 28px; background: var(--s2); border: 0; border-radius: var(--r-sm); padding: 0 12px; }
 .tile-form div { display: flex; justify-content: flex-end; gap: 8px; }

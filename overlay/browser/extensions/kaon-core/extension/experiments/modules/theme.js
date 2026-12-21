@@ -33,6 +33,12 @@ function applyAccent(win) {
   root.toggleAttribute('kaon-round', k.radius >= 12);
   root.toggleAttribute('kaon-bubble', k.radius >= 18);
   if (PrivateBrowsingUtils.isWindowPrivate(win)) {
+    // fond violet sombre : accent d'un thème clair éclairci pour rester lisible
+    const pa = kaonThemeLib.KaonTheme.privateAccent(k);
+    set('--k-accent', pa.accent);
+    set('--k-accent2', pa.accent2);
+    set('--k-accent-ink', pa.ink);
+    set('--k-accent-bg', pa.accent);
     root.style.colorScheme = 'dark';
     if (win.document.documentElement.getAttribute('windowtype') === 'navigator:browser') windowCorners(win, k.radius, '#3a2a52');
     return;
@@ -46,7 +52,7 @@ function applyAccent(win) {
     ['line', k.line],
     ['line-soft', kaonThemeLib.KaonTheme.mix(k.line, k.bg, 0.4)],
     ['text', k.text],
-    ['muted', k.muted]
+    ['muted', k.tbMuted] // lisible aussi sur la barre en dégradé
   ])
     set('--k-' + n, v);
   set('--k-toolbox-bg', k.tbFlat);

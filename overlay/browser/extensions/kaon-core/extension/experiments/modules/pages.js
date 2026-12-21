@@ -39,7 +39,8 @@ let kaonCss = '';
 function libraryInTab(win, item) {
   // fenêtre privée : la page des téléchargements privés (la Bibliothèque montre l'historique normal)
   if (PrivateBrowsingUtils.isWindowPrivate(win) && item === 'Downloads') return win.switchToTabHavingURI('about:downloads', true, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-  let tab = win.gBrowser.tabs.find((t) => t.__kaonLibrary || t.linkedBrowser.currentURI.spec === LIBRARY);
+  // __kaonLibrary : onglet ouvert mais pas encore chargé (about:blank) ; parti ailleurs, il n'est plus la Bibliothèque
+  let tab = win.gBrowser.tabs.find((t) => [LIBRARY, ...(t.__kaonLibrary ? ['about:blank'] : [])].includes(t.linkedBrowser.currentURI.spec));
   if (!tab) (tab = win.gBrowser.addTab(LIBRARY, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })).__kaonLibrary = true;
   win.gBrowser.selectedTab = tab;
   // la page se charge dans le processus de Kaon : thème Kaon et rubrique demandée dès qu'elle est prête

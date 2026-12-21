@@ -92,6 +92,10 @@
 #unified-extensions-empty-state > img, #unified-extensions-discover-extensions { display: none !important; }
 /* ---- Pastilles de la barre d'onglets : espaces, « Navigation privée », Tor (comme l'ancien Kaon) ---- */
 #kaon-spaces, #kaon-torbox { display: flex; align-items: center; gap: 4px; padding-inline: 8px 4px; -moz-window-dragging: no-drag; }
+/* fenêtres surgissantes (sans barre d'outils) : pas de pastilles, même quand la barre de navigation les accueille (onglets verticaux) */
+:root[chromehidden~="toolbar"] :is(#kaon-spaces, #kaon-torbox) { display: none !important; }
+/* groupe dont tous les onglets sont dans un autre espace : son étiquette disparaît aussi */
+tab-group:not(:has(.tabbrowser-tab:not([hidden]))) { display: none !important; }
 #kaon-torbox { padding-inline: 4px 8px; }
 .kaon-pill { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px; border-radius: var(--k-r-pill); border: 0;
   background: var(--k-s1); color: var(--k-muted); font: inherit; font-size: var(--k-fs-sm); white-space: nowrap; cursor: pointer; transition: background var(--k-t-fast), color var(--k-t-fast); }

@@ -247,7 +247,8 @@ const mediaObserver = {
         list.set(
           key,
           {
-            url,
+            // jamais l'adresse d'un seul morceau (bytestart/byteend : Facebook…) : le fichier serait illisible
+            url: url.replace(/(?<=[?&])(?:bytestart|byteend)=[^&]*(&|$)/gi, '').replace(/[?&]$/, ''),
             type: isList ? (/dash\+xml/i.test(ct) || (!/mpegurl/i.test(ct) && /\.mpd(\?|$)/i.test(url)) ? 'DASH' : 'HLS') : (ct.split('/')[1] || 'vidéo').toUpperCase(),
             size,
             mime: ct,
@@ -376,10 +377,11 @@ const PRESET_FORMAT = {
 };
 // noms réservés de Windows (CON, NUL…) : ce seraient des périphériques, pas des fichiers
 // « $ » et « ~ » au début : yt-dlp les remplacerait par une variable ou un dossier de Windows
-const safeName = (s) => (s || '').replace(
+// coupé par caractères, jamais au milieu d'un emoji (deux unités UTF-16)
+const safeName = (s) => [...(s || '').replace(
   /[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g,
   ' '
-).replace(/\$/g, '＄').replace(/\s+/g, ' ').replace(/^[~\s]+/, '').trim().slice(0, 120).replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video';
+).replace(/\$/g, '＄').replace(/\s+/g, ' ').replace(/^[~\s]+/, '').trim()].slice(0, 120).join('').replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1') || 'video';
 // nom de fichier libre dans le dossier : « titre », puis « titre (2) »… (jamais d'écrasement ni de saut)
 // Nom libre : aucun fichier du dossier ne commence par « nom. » (l'annulation efface les fichiers à ce nom : jamais ceux de l'utilisateur)
 const reservedBases = new Set();
@@ -483,6 +485,7 @@ async function mediaRun(j) {
         arguments: [
           '-hide_banner',
           '-nostats',
+          '-xerror', // morceau illisible ou coupure : erreur, jamais une vidéo tronquée marquée « Terminé »
           ...input(j.video),
           ...input(j.audio),
           '-map',
@@ -542,6 +545,7 @@ async function mediaRun(j) {
         '30',
         '--fragment-retries',
         '30',
+        '--abort-on-unavailable-fragments', // morceau HLS manquant : erreur plutôt qu'une vidéo trouée
         '--extractor-retries',
         '10',
         '--retry-sleep',
@@ -640,12 +644,29 @@ async function mediaRun(j) {
     }
   } finally {
     j.proc = null;
+    // en erreur : partiels effacés tout de suite, avant de rendre le nom ; ensuite plus rien à effacer
+    // (« Effacer les terminés » ne doit jamais toucher la vidéo d'un autre travail qui aurait repris ce nom)
+    if (j.state === 'error') {
+      await removeParts(j);
+      j.parts = [];
+      j.dir = '';
+    }
     // nom rendu (repris par « Réessayer » s'il est encore libre)
     if ((j.state === 'cancelled' || j.state === 'error') && j.base) reservedBases.delete(j.base.toLowerCase());
     if (j.state === 'cancelled') removeParts(j); // annulé : aucun fichier partiel laissé dans Téléchargements
     if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     mediaPump();
   }
+}
+// Kaon fermé pendant un téléchargement : on demande d'abord, comme Firefox pour les siens (observateur « quit-application-requested »)
+function mediaQuitCheck(subject) {
+  const cancel = subject.QueryInterface(Ci.nsISupportsPRBool);
+  const n = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)).length;
+  if (cancel.data || !n) return; // déjà refusé ailleurs, ou rien en cours
+  const ok = Services.prompt.confirm(Services.wm.getMostRecentWindow('navigator:browser'), 'Téléchargements en cours',
+    n > 1 ? `${n} téléchargements de vidéos sont en cours. Si vous quittez Kaon maintenant, ils seront perdus. Quitter quand même ?`
+      : 'Un téléchargement de vidéo est en cours. Si vous quittez Kaon maintenant, il sera perdu. Quitter quand même ?');
+  if (!ok) cancel.data = true;
 }
 // Erreurs de yt-dlp traduites en phrase claire ; le message d'origine reste si rien ne correspond
 const DL_ERRORS = [
@@ -677,10 +698,18 @@ function lowPriority(proc) {
       const open = k32.declare('OpenProcess', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.uint32_t, ctypes.int32_t, ctypes.uint32_t);
       const prio = k32.declare('SetPriorityClass', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
       const close = k32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t);
+      // Kaon planté : sans ceci yt-dlp et ffmpeg continueraient seuls (la tâche Windows de Subprocess ne les arrête pas).
+      // Une tâche « tuer à la fermeture » dont Kaon garde la poignée jusqu'à sa mort ; les programmes lancés par yt-dlp en héritent.
+      const job = k32.declare('CreateJobObjectW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t)(null, null);
+      const info = new (ctypes.uint32_t.array(ctypes.voidptr_t.size === 8 ? 36 : 28))(); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+      info[4] = 0x2000; // LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (après deux LARGE_INTEGER)
+      k32.declare('SetInformationJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t)(job, 9, info.address(), info.constructor.size);
+      const assign = k32.declare('AssignProcessToJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.voidptr_t);
       setPrio = (pid) => {
-        const h = open(0x0200 | 0x1000, 0, pid);
+        const h = open(0x0200 | 0x1000 | 0x0100 | 0x0001, 0, pid); // + PROCESS_SET_QUOTA, PROCESS_TERMINATE pour la tâche
         if (!h.isNull()) {
           prio(h, 0x40 /* IDLE_PRIORITY_CLASS */);
+          if (!job.isNull()) assign(job, h);
           close(h);
         }
       };

@@ -79,7 +79,7 @@ function openBoost(win) {
       return;
     }
     if (css && !logic().okCss(css)) {
-      help.textContent = 'CSS refusé : accolades non équilibrées, commentaire non fermé, barre oblique inverse ou règle @import / @namespace.';
+      help.textContent = 'CSS refusé : accolades non équilibrées, commentaire ou chaîne non fermé, barre oblique inverse hors d\'une chaîne ou règle @import / @namespace.';
       return;
     }
     write((l) => {

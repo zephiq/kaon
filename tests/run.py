@@ -188,9 +188,10 @@ ok(ids(200 * H) === '[]', 'délai plus long que tout : rien');
 def t06_boosts(k, ctx):
     k.kx("""
 const L = logic(), P = Services.prefs, sss = Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService);
-for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '@namespace x;', '@-moz-document url(x) { a{} }', '/* x', 'a{}\\\\7d', 'a { b: "x" } }', 1, null, 'a{}'.repeat(20000)])
+for (const bad of ['} body { color: red', 'a { b', '@import url(x);', '@namespace x;', '@-moz-document url(x) { a{} }', '/* x', 'a{}\\\\7d', 'a { b: "x" } }', 'a::after{content:"/*"}} body{background:red} p::after{content:"*/"}', 'a{content:"x', 1, null, 'a{}'.repeat(20000)])
   ok(!L.okCss(bad), 'CSS dangereux accepté : ' + String(bad).slice(0, 40));
 ok(L.okCss('body { color: red }') && L.okCss('a::after { content: "}" }'), 'CSS sain refusé');
+ok(L.okCss('a::after { content: "\\\\201C" }') && L.okCss('a::after{content:"/*"} p::after{content:"*/"}'), 'CSS sain refusé (échappement ou commentaire dans une chaîne)');
 ok(!L.okDomain('a") {') && L.okDomain('kaon.test'), 'okDomain');
 try {
   P.setStringPref('kaon.boosts', JSON.stringify({ 'kaon.test': { css: 'body { color: rgb(1, 2, 3) }' }, 'mal.test': { css: '} * { display: none' } }));
@@ -359,6 +360,15 @@ try {
   finalUrl = null;
   P.setStringPref('kaon.update.url', 'http://kaon.test/update.json');
   ok((await checkUpdate()).state === 'nourl', 'adresse http acceptée');
+  // téléchargement de l'installateur (la 1.3.2 plantait ici avant même la requête) : empreinte fausse, donc rien n'est lancé
+  P.setStringPref('kaon.update.url', 'https://kaon.test/update.json');
+  await chk({ version: '1.26.0', url: 'https://kaon.test/setup.exe', sha256: H });
+  let sig = null;
+  globalThis.fetch = async (u, o) => { sig = o?.signal; return { ok: true, status: 200, url: u, headers: { get: () => '3' }, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }; };
+  let err = '';
+  try { await installUpdate(); } catch (e) { err = String(e.message || e); }
+  ok(/corrompu/.test(err), 'téléchargement de l’installateur : ' + err);
+  ok(sig && typeof sig.aborted === 'boolean', 'téléchargement sans délai maximal');
 } finally {
   globalThis.fetch = realFetch; update = null;
   for (const [n, v] of Object.entries(saved)) if (v === null) P.clearUserPref(n); else P.setStringPref(n, v);
@@ -592,6 +602,7 @@ ok(st.ntpPins.length === 1 && st.ntpPins[0].url === 'https://a.test/' && !st.app
         open(path, 'w', encoding='utf-8').write(json.dumps({'kaon': 'reglages', 'prefs': {'dom.security.https_only_mode': False, 'network.trr.uri': 'https://evil.test/', 'kaon.archive.hours': 'x'}}))
         r = api('import'); assert r and r.get('prefs') == 0, 'import piégé accepté : ' + json.dumps(r)
         assert k.chrome("return Services.prefs.getBoolPref('dom.security.https_only_mode');") is True, 'HTTPS seulement coupé par un import'
+        assert r.get('ignored', 0) >= 1, 'protection affaiblie non signalée : ' + json.dumps(r)
     finally:
         k.kx("pickFile = globalThis.__pf; delete globalThis.__pf;")
         for n, s in saved:

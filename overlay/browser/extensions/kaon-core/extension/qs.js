@@ -48,7 +48,15 @@ document.getElementById('resetAll').onclick = () => {
 let ck = 0;
 for (const lab of document.querySelectorAll('label.row')) {
   const c = lab.querySelector('input[type=checkbox]');
-  if (c) { c.id ||= 'ck' + ck++; lab.htmlFor = c.id; } // clic sur le texte : bascule le réglage, pas la bulle ni le menu
+  if (!c) continue;
+  c.id ||= 'ck' + ck++;
+  const t = lab.querySelector('b[data-info]');
+  if (!t) { lab.htmlFor = c.id; continue; } // clic sur le texte : bascule le réglage, pas la bulle ni le menu
+  // avec bulle ⓘ : la rangée n'est plus un <label> (un bouton dans un label est mal annoncé) ; elle bascule le réglage au clic, hors bouton et explication
+  c.setAttribute('aria-label', t.textContent);
+  const row = document.createElement('div');
+  row.className = lab.className; row.append(...lab.childNodes); lab.replaceWith(row);
+  row.onclick = (e) => { if (!e.target.closest('button, p, input, select')) c.click(); };
 }
 for (const t of document.querySelectorAll('b[data-info]')) {
   const i = document.createElement('button');
@@ -73,14 +81,15 @@ for (const t of document.querySelectorAll('b[data-info]')) {
 })();
 // Couleur d'accent (couleurs de l'ancien Kaon), mise en veille, proxy
 const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
+const ACCENT_NAMES = ['Violet', 'Vert', 'Rose', 'Bleu', 'Jaune', 'Corail', 'Gris'];
 (async () => {
   const p = await K.getPrefs(['kaon.sleep.minutes', 'browser.uidensity', ...KaonTheme.PREFS]);
   // thème : ce panneau, les pages ouvertes et les fenêtres changent tout de suite
   const changed = async (name, value) => { await K.setPref(name, value); p[name] = value; KaonTheme.applyPage(p); paintThemeUI(); browser.runtime.sendMessage({ theme: 1 }).catch(() => {}); };
   const box = document.getElementById('accents');
-  for (const c of ACCENTS) {
+  for (const [i, c] of ACCENTS.entries()) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = c; b.setAttribute('aria-label', 'Accent ' + c);
+    b.type = 'button'; b.className = 'sw-c'; b.dataset.c = c; b.style.background = c; b.title = ACCENT_NAMES[i]; b.setAttribute('aria-label', 'Accent ' + ACCENT_NAMES[i]);
     b.onclick = () => changed('kaon.accent', c);
     box.append(b);
   }
@@ -215,7 +224,8 @@ document.getElementById('setImpBtn').onclick = async () => {
     const r = await K.importSettings();
     if (!r) return;
     await applyImported();
-    msg.textContent = `Importé : ${r.prefs} réglages${r.storage ? " et la page d'accueil" : ''}.`;
+    msg.textContent = `Importé : ${r.prefs} réglages${r.storage ? " et la page d'accueil" : ''}.` // les protections du fichier qui diffèrent des vôtres ne sont jamais reprises
+      + (r.ignored ? ` ${r.ignored} protection${r.ignored > 1 ? 's' : ''} à régler à la main.` : '');
   } catch (e) { msg.textContent = 'Échec : ' + e.message; }
 };
 
