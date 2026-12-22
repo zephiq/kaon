@@ -33,8 +33,8 @@ function applyAccent(win) {
   root.toggleAttribute('kaon-round', k.radius >= 12);
   root.toggleAttribute('kaon-bubble', k.radius >= 18);
   if (PrivateBrowsingUtils.isWindowPrivate(win)) {
-    // fond violet sombre : accent d'un thème clair éclairci pour rester lisible
-    const pa = kaonThemeLib.KaonTheme.privateAccent(k);
+    // accent violet fixe, lisible sur le fond violet sombre
+    const pa = kaonThemeLib.KaonTheme.privateAccent();
     set('--k-accent', pa.accent);
     set('--k-accent2', pa.accent2);
     set('--k-accent-ink', pa.ink);

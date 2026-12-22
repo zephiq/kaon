@@ -1,20 +1,62 @@
 <!doctype html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Bienvenue dans Kaon</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="firstrun.css"></head>
-<body>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Bienvenue dans Kaon</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="firstrun.css"></head>
+<body data-step="1">
+  <div class="scene" aria-hidden="true">
+    <div id="sun"></div>
+    <svg id="ground"></svg>
+  </div>
+  <div id="bird" aria-hidden="true"><img src="mascotte-salut.svg" alt=""></div>
+  <header>
+    <div id="progress" role="img" aria-label="Étape 1 sur 4"><i></i><i></i><i></i><i></i></div>
+    <button type="button" class="btn ghost" id="skip">Passer</button>
+  </header>
   <main>
-    <img class="mark" src="mascotte.svg" alt="">
-    <h1>Bienvenue dans Kaon</h1>
-    <p class="lead">Les publicités et le pistage sont déjà bloqués. Le reste est facultatif.</p>
-    <div class="group">
-      <section class="item"><div class="txt"><span class="name">Importer d'un autre navigateur</span><span class="desc" role="status">Favoris, historique et mots de passe de Chrome, Edge, Firefox…</span></div><button type="button" class="btn" data-run="migrate" aria-label="Importer d'un autre navigateur">Importer</button></section>
-      <section class="item"><div class="txt"><span class="name">Importer l'ancien Kaon</span><span class="desc" id="impMsg" role="status">Historique, favoris, raccourcis et réglages. L'ancien n'est pas modifié.</span></div><button type="button" class="btn" id="impBtn" aria-label="Importer l'ancien Kaon">Importer</button></section>
-      <section class="item"><div class="txt"><span class="name">Navigateur par défaut</span><span class="desc" id="defMsg" role="status">Vos liens s'ouvriront dans Kaon.</span></div><button type="button" class="btn" id="defBtn" aria-label="Définir Kaon comme navigateur par défaut">Définir</button></section>
-    </div>
-    <p class="hint">Protections, Tor, proxy et apparence : le bouton en forme de curseurs, à droite de la barre d'adresse.</p>
-    <p class="end"><button type="button" id="done" class="btn primary">Commencer à naviguer</button></p>
+    <section data-step="1">
+      <h1 tabindex="-1">Bonjour.</h1>
+      <p class="lead">Voici Kaon. Il vous protège dès maintenant.</p>
+      <ul class="shield" id="shield"></ul>
+      <div class="go"><button type="button" class="btn primary next">Commencer</button></div>
+    </section>
+    <section data-step="2" hidden>
+      <h1 tabindex="-1">Choisissez vos couleurs</h1>
+      <p class="lead" id="themeMsg" role="status">Toute la fenêtre suit votre choix.</p>
+      <div id="themes" role="radiogroup" aria-label="Thème"></div>
+      <div class="go"><button type="button" class="btn primary next">Continuer</button><button type="button" class="btn ghost back">Retour</button></div>
+    </section>
+    <section data-step="3" hidden>
+      <h1 tabindex="-1">Retrouvez vos affaires</h1>
+      <p class="lead">Rien n'est effacé dans votre ancien navigateur.</p>
+      <div class="group">
+        <div class="item"><div class="txt"><span class="name">Autre navigateur</span><span class="desc" id="migMsg" role="status">Favoris, historique et mots de passe de Chrome, Edge ou Firefox.</span></div><button type="button" class="btn" id="migBtn" aria-label="Importer d'un autre navigateur">Importer</button></div>
+        <div class="item"><div class="txt"><span class="name">Ancien Kaon</span><span class="desc" id="impMsg" role="status">Historique, favoris, raccourcis et réglages.</span></div><button type="button" class="btn" id="impBtn" aria-label="Importer l'ancien Kaon">Importer</button></div>
+        <div class="item"><div class="txt"><span class="name">Navigateur par défaut</span><span class="desc" id="defMsg" role="status">Vos liens s'ouvriront dans Kaon.</span></div><button type="button" class="btn" id="defBtn" aria-label="Définir Kaon comme navigateur par défaut">Définir</button></div>
+      </div>
+      <div class="go"><button type="button" class="btn primary next">Continuer</button><button type="button" class="btn ghost back">Retour</button></div>
+    </section>
+    <section data-step="4" hidden>
+      <h1 tabindex="-1">Trois gestes utiles</h1>
+      <p class="lead">Essayez-les ici, ils marchent partout dans Kaon.</p>
+      <div class="group" id="tips">
+        <div class="tip">
+          <h2><button type="button" aria-expanded="true" aria-controls="tip1">Tout retrouver</button></h2>
+          <div id="tip1"><p id="keyMsg" role="status">Appuyez sur ces touches pour chercher un onglet, un favori ou une action.</p><div class="keys" id="keys"><kbd>Ctrl</kbd><kbd>K</kbd></div></div>
+        </div>
+        <div class="tip">
+          <h2><button type="button" aria-expanded="false" aria-controls="tip2">Ranger ses onglets par espace</button></h2>
+          <div id="tip2" hidden><p>Changez d'espace avec les pastilles, à gauche des onglets.</p>
+            <div class="demo"><div class="pills" role="group" aria-label="Exemple d'espaces"><button type="button" aria-pressed="true" data-tabs="Famille,Recettes,Météo">Maison</button><button type="button" aria-pressed="false" data-tabs="Courriel,Agenda">Travail</button></div><div class="tabs" id="demoTabs" role="status"></div></div></div>
+        </div>
+        <div class="tip">
+          <h2><button type="button" aria-expanded="false" aria-controls="tip3">Cacher son adresse IP</button></h2>
+          <div id="tip3" hidden><p id="torMsg" role="status">Une fenêtre avec Tor passe par trois relais. Les sites ne voient pas d'où vous venez. C'est plus lent.</p><button type="button" class="btn" id="torBtn">Ouvrir une fenêtre avec Tor</button></div>
+        </div>
+      </div>
+      <div class="go"><button type="button" class="btn primary" id="done">Commencer à naviguer</button><button type="button" class="btn ghost back">Retour</button></div>
+    </section>
   </main>
   <script src="themes.js"></script>
+  <script src="logic.js"></script>
   <script src="firstrun.js"></script>
 </body>
 </html>

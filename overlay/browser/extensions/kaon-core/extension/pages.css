@@ -14,7 +14,7 @@
 @-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
 /* Couleurs du thème actif : les jetons --k-* sont posés sur ces pages par experiments/modules/window-chrome.js (themeDoc).
    Sans l'attribut kaon-themed (script en échec), Firefox garde ses couleurs. */
-@-moz-document url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons"), url-prefix("about:downloads") { @media not (forced-colors: active) {
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons"), url-prefix("about:downloads"), url-prefix("chrome://browser/content/sidebar/") { @media not (forced-colors: active) {
   :root[kaon-themed] {
     --background-color-canvas: var(--k-bg) !important; --background-color-box: var(--k-s1) !important;
     --text-color: var(--k-text) !important; --text-color-deemphasized: var(--k-muted) !important; --icon-color: var(--k-muted) !important;

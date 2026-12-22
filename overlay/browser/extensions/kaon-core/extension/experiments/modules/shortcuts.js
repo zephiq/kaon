@@ -13,14 +13,29 @@ const SHORTCUTS = [
   { id: 'ontop', label: 'Toujours au premier plan', key: 'P', mods: 'accel,shift', soft: true, run: (w) => ACTIONS['kaon-ontop'](w) },
   // (Firefox : rouvrir une fenêtre)
   { id: 'private', label: 'Nouvelle fenêtre privée', key: 'N', mods: 'accel,shift', run: (w) => w.OpenBrowserWindow({ private: true }) },
-  { id: 'settings', label: 'Paramètres', key: ',', mods: 'accel', run: (w) => w.openPreferences() },
+  // (Firefox : ses propres paramètres)
+  { id: 'settings', label: 'Réglages', key: ',', mods: 'accel', run: (w) => openReglages(w) },
   // (Firefox : recherche web)
   { id: 'palette', label: 'Palette de commandes', key: 'K', mods: 'accel', soft: true, run: (w) => openPalette(w) },
   // (Firefox : extensions)
   { id: 'tabsearch', label: 'Rechercher un onglet', key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') },
   { id: 'pip', label: 'Incrustation vidéo', key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() },
   { id: 'reader', label: 'Mode lecture', keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },
+  { id: 'spacenext', label: 'Espace suivant', keycode: 'VK_F8', mods: '', soft: true, run: (w) => stepSpace(w, 1) },
+  { id: 'spaceprev', label: 'Espace précédent', keycode: 'VK_F8', mods: 'shift', soft: true, run: (w) => stepSpace(w, -1) },
 ];
+function stepSpace(win, by) {
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return; // pas d'espaces en navigation privée
+  const l = spacesList(), i = l.findIndex((s) => s.id === curSpace(win));
+  if (l.length > 1) switchSpace(win, l[(i + by + l.length) % l.length].id);
+}
+// page Réglages de Kaon (rubrique au choix) : l'onglet déjà ouvert s'il existe
+function openReglages(win, rubrique = '') {
+  win.switchToTabHavingURI(kaonPage('reglages.html') + (rubrique && '#' + rubrique), true, {
+    ignoreFragment: rubrique ? 'whenComparingAndReplace' : 'whenComparing',
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+}
 const normMods = (m) => (m || '').split(/[\s,]+/).filter(Boolean).map((x) => (x === 'control' ? 'accel' : x)).sort().join(',');
 // raccourcis choisis dans les réglages (kaon.shortcuts : { id: "accel,shift+S" }), sinon ceux de SHORTCUTS
 function userShortcuts() {

@@ -1,4 +1,5 @@
 /* Interface de Kaon : couleurs et boutons de l'ancien Kaon, appliqués à chaque fenêtre par experiments/parent.js */
+@import url("resource://builtin-addons/kaon-core/icons/icons.css");
 :root {
   --k-bg: #161d24; --k-s1: #1d262f; --k-s2: #26313c; --k-s3: #32404d; --k-s4: #414e5a; --k-line: #394855; --k-line-soft: #2b3741; --k-text: #eef2f1; --k-muted: #a8b6c1;
   --k-accent: #f6c33c; --k-accent2: #ffdf8a;
@@ -18,14 +19,15 @@
   --tab-background-color-selected: var(--k-s2) !important;
   --tab-selected-textcolor: var(--k-text) !important;
   --tab-border-radius: var(--k-r-sm) !important;
-  --toolbar-field-background-color: var(--k-s1) !important;
-  --toolbar-field-background-color-focus: var(--k-s1) !important;
+  --toolbar-field-background-color: var(--k-field) !important;
+  --toolbar-field-background-color-focus: var(--k-field) !important;
   --toolbar-field-text-color: var(--k-text) !important;
   --toolbar-field-text-color-focus: var(--k-text) !important;
   --toolbar-field-border-color: var(--k-line) !important;
   --toolbar-field-border-color-focus: var(--k-accent) !important;
-  --urlbar-box-background-color: var(--k-s1) !important;
-  --urlbar-box-background-color-focus: var(--k-s1) !important;
+  --urlbar-box-background-color: var(--k-s3) !important;
+  --urlbar-box-background-color-focus: var(--k-s3) !important;
+  --k-field: var(--k-s2);
   --urlbar-box-text-color: var(--k-text) !important;
   --panel-background-color: var(--k-s1) !important;
   --panel-text-color: var(--k-text) !important;
@@ -43,16 +45,21 @@
   --k-bg: #120c1c; --k-s1: #1a1226; --k-s2: #231833; --k-s3: #2f2142; --k-line: #3a2a52;
 }
 #urlbar-background { border-radius: var(--k-r-md) !important; }
-#urlbar[focused] #urlbar-background { outline: 1px solid var(--k-accent) !important; outline-offset: -1px; }
+#urlbar:not([focused]):hover #urlbar-background { border-color: color-mix(in srgb, var(--k-muted) 55%, var(--k-line)) !important; }
+#urlbar[focused] #urlbar-background { outline: 2px solid var(--k-accent) !important; outline-offset: -1px; }
+:root[kaon-light] { --k-field: var(--k-s1); }
+/* icônes du champ (cadenas, protection, extensions, étoile) : même couleur que celles de la barre */
+#urlbar :is(.urlbar-icon, .urlbar-page-action, #identity-box, #trust-icon-container, #tracking-protection-icon-container) { color: var(--k-muted) !important; fill: var(--k-muted) !important; }
+#urlbar #star-button[starred] { fill: var(--k-accent) !important; }
 .toolbarbutton-1:hover:not([disabled]) > .toolbarbutton-icon, .toolbarbutton-1:hover > .toolbarbutton-badge-stack { fill: var(--k-text) !important; }
 .toolbarbutton-1[checked] > .toolbarbutton-icon { fill: var(--k-accent2) !important; background-color: color-mix(in srgb, var(--k-accent) 16%, transparent) !important; }
 
-/* Icônes des boutons Kaon (traits, style de l'ancien Kaon) */
-#kaon-split  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M12 4v16'/%3E%3C/svg%3E"); }
-#kaon-vtabs  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); }
-#kaon-ontop  { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
-#kaon-compact { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E"); }
-#kaon-core_kaon_local-browser-action { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E") !important; }
+/* Icônes de Kaon : icons/*.svg, même trait ; « context-fill » leur donne la couleur du thème (adresse resource:// obligatoire : refusé en file: et jar:) */
+#kaon-split  { list-style-image: url("resource://builtin-addons/kaon-core/icons/split.svg"); }
+#kaon-vtabs  { list-style-image: url("resource://builtin-addons/kaon-core/icons/sidebar.svg"); }
+#kaon-ontop  { list-style-image: url("resource://builtin-addons/kaon-core/icons/pin.svg"); }
+#kaon-compact { list-style-image: url("resource://builtin-addons/kaon-core/icons/compact.svg"); }
+#kaon-core_kaon_local-browser-action, #kaon-core_kaon_local-browser-action .toolbarbutton-1 { list-style-image: url("resource://builtin-addons/kaon-core/icons/settings.svg") !important; }
 
 /* Mode compact : barres cachées, elles réapparaissent au survol du haut de la fenêtre */
 /* Mode compact : barres masquées, fine bande en haut avec 4 boutons (comme l'ancien Kaon) */
@@ -60,17 +67,17 @@
 :root[kaon-compact] #navigator-toolbox { visibility: collapse !important; }
 :root[kaon-compact] #kaon-compactbar { display: flex; align-items: center; height: 22px; padding-inline: 6px 4px; gap: 2px; background: var(--k-bg); }
 .kaon-cb { appearance: none !important; width: 22px; height: 22px; min-width: 0; padding: 4px; margin: 0; border-radius: var(--k-r-xs); -moz-window-dragging: no-drag;
-  list-style-image: var(--kcb-ico); -moz-context-properties: fill; }
+  list-style-image: var(--kcb-ico); }
 .kaon-cb > .toolbarbutton-icon { width: 14px; height: 14px; }
 .kaon-cb > .toolbarbutton-text { display: none; }
 .kaon-cb:hover { background: var(--k-s2); }
 .kaon-cb[checked] { background: var(--k-s3); }
 #kaon-cb-close:hover { background: #c42b1c; }
-:root #kaon-cb-close:hover > .toolbarbutton-icon, :root[kaon-light] #kaon-cb-close:hover > .toolbarbutton-icon { filter: brightness(0) invert(1); }
-#kaon-cb-exit { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E"); }
-#kaon-cb-top { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E"); }
-#kaon-cb-zone { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
-#kaon-cb-close { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+#kaon-cb-close:hover { fill: #fff !important; } /* rouge de fermeture de Windows : blanc dessus */
+#kaon-cb-exit { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/expand.svg"); }
+#kaon-cb-top { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/pin.svg"); }
+#kaon-cb-zone { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/zone.svg"); }
+#kaon-cb-close { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/close.svg"); }
 
 /* Retrait des éléments Mozilla inutiles (compte, IA, promotions, aide Mozilla) — le reste du menu est conservé */
 #appMenu-fxa-status2, #appMenu-fxa-separator, #appMenu-new-ai-window-button, #appMenu-new-classic-window-button,
@@ -85,36 +92,38 @@
 #identity-box.extensionPage #identity-icon-label { display: none !important; }
 /* pages internes : logo Kaon seul, sans l'étiquette de marque héritée du paquet de langue */
 #identity-box.chromeUI #identity-icon-label { display: none !important; }
-#kaon-zone { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14a2 2 0 0 0 2 2h14'/%3E%3Cpath d='M18 22V8a2 2 0 0 0-2-2H2'/%3E%3C/svg%3E"); }
+#kaon-zone { list-style-image: url("resource://builtin-addons/kaon-core/icons/zone.svg"); }
 /* panneau de protection : pas d'illustration Mozilla, carte aux couleurs Kaon */
 #trustpanel-graphic-image { display: none !important; }
 /* panneau Extensions : sans illustration Mozilla ni bouton vers le catalogue Mozilla */
 #unified-extensions-empty-state > img, #unified-extensions-discover-extensions { display: none !important; }
 /* ---- Pastilles de la barre d'onglets : espaces, « Navigation privée », Tor (comme l'ancien Kaon) ---- */
 #kaon-spaces, #kaon-torbox { display: flex; align-items: center; gap: 4px; padding-inline: 8px 4px; -moz-window-dragging: no-drag; }
+#kaon-spaces:not(:empty) { align-self: center; gap: 2px; margin-inline: 8px 8px; padding: 2px; border: 1px solid var(--k-line-soft); border-radius: var(--k-r-pill); background: var(--k-s1); }
+#kaon-spaces:has(> .kaon-private) { border-color: transparent; background: none; padding: 0; }
 /* fenêtres surgissantes (sans barre d'outils) : pas de pastilles, même quand la barre de navigation les accueille (onglets verticaux) */
 :root[chromehidden~="toolbar"] :is(#kaon-spaces, #kaon-torbox) { display: none !important; }
 /* groupe dont tous les onglets sont dans un autre espace : son étiquette disparaît aussi */
 tab-group:not(:has(.tabbrowser-tab:not([hidden]))) { display: none !important; }
 #kaon-torbox { padding-inline: 4px 8px; }
 .kaon-pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: var(--k-r-pill); border: 0;
-  background: var(--k-s1); color: var(--k-muted); font: inherit; font-size: var(--k-fs-sm); white-space: nowrap; cursor: pointer; transition: background var(--k-t-fast), color var(--k-t-fast); }
+  background: transparent; color: var(--k-muted); font: inherit; font-size: var(--k-fs-sm); white-space: nowrap; cursor: pointer; transition: background var(--k-t-fast), color var(--k-t-fast); }
 .kaon-pill:hover { background: var(--k-s2); color: var(--k-text); }
-.kaon-pill.active { background: var(--k-s3); color: var(--k-text); }
+.kaon-pill.active { background: var(--k-s3); color: var(--k-text); font-weight: 600; }
 .kaon-pill.drop { outline: 2px solid var(--k-accent); }
-toolbarbutton.kaon-pill.add { width: 28px; padding: 0; justify-content: center; font-size: var(--k-fs-lg); background: transparent; border-radius: var(--k-r-sm); }
+toolbarbutton.kaon-pill.add { width: 28px; padding: 0; justify-content: center; font-size: 18px; font-weight: 400; }
 toolbarbutton.kaon-pill.add:hover { background: var(--k-s2); }
-#TabsToolbar > #kaon-spaces, #TabsToolbar-customization-target > #kaon-spaces { border-inline-end: 1px solid var(--k-line); margin-inline-end: 4px; }
 .kaon-pill i { width: 8px; height: 8px; border-radius: 50%; }
 .kaon-private { background: rgba(139, 92, 246, .28); color: #e9d5ff; font-weight: 600; cursor: default; }
 .kaon-torbtn { border: 1px solid var(--k-line); }
 .kaon-torbtn:hover { border-color: var(--k-muted); }
-.kaon-torbtn::before { content: ""; width: 14px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.kaon-torbtn::before { content: ""; width: 14px; height: 14px; background: url("resource://builtin-addons/kaon-core/icons/tor.svg") center / contain no-repeat; fill: currentColor; }
 .kaon-torbtn.active { background: rgba(56, 189, 248, .15); border-color: rgba(56, 189, 248, .5); color: #7dd3fc; }
 .kaon-torstate { cursor: default; font-weight: 600; }
 .kaon-torstate[data-state="ready"] { background: rgba(74, 222, 128, .14); color: #4ade80; }
 .kaon-torstate[data-state="starting"], .kaon-torstate[data-state="installing"] { background: rgba(251, 191, 36, .14); color: #fbbf24; }
 .kaon-torstate[data-state="error"] { background: rgba(248, 113, 113, .16); color: #f87171; }
+.kaon-torbtn { background: var(--k-s1); }
 .kaon-torrenew { width: 28px; height: 28px; border: 0; border-radius: var(--k-r-sm); background: none; color: var(--k-muted); font-size: var(--k-fs-lg); cursor: pointer; }
 .kaon-torrenew:hover { background: var(--k-s2); color: var(--k-text); }
 [hidden] { display: none !important; }
@@ -142,8 +151,8 @@ toolbarbutton.kaon-space::before { content: ""; width: 8px; height: 8px; border-
 toolbarbutton.kaon-torrenew { justify-content: center; }
 toolbarbutton.kaon-pill[busy] { opacity: .6; }
 /* ---- Bouclier : icône, nombre de blocages, panneau (comme l'ancien Kaon) ---- */
-#kaon-shield { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffdf8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E"); }
-#kaon-shield[kaon-off] { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b98a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E"); }
+#kaon-shield { list-style-image: url("resource://builtin-addons/kaon-core/icons/shield.svg"); }
+#kaon-shield[kaon-off] { list-style-image: url("resource://builtin-addons/kaon-core/icons/shield.svg"); }
 #kaon-shield > .toolbarbutton-icon { position: relative; }
 #kaon-shield::after { content: attr(kaon-count); position: absolute; margin-inline-start: 18px; margin-top: -10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--k-r-pill);
   background: var(--k-accent-bg); color: var(--k-accent-ink); font-size: var(--k-fs-xs); font-weight: 700; line-height: 16px; text-align: center; pointer-events: none; }
@@ -152,8 +161,8 @@ toolbarbutton.kaon-pill[busy] { opacity: .6; }
 .ksh { width: 312px; display: flex; flex-direction: column; gap: 8px; padding: 4px; color: var(--k-text); font-size: var(--k-fs-md); }
 .ksh-head { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--k-r-sm); background: var(--k-s2); }
 .ksh-head > div { flex: 1; min-width: 0; } .ksh-head b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ksh-head small { color: var(--k-muted); font-size: var(--k-fs-xs); }
-.ksh-ico { width: 22px; height: 22px; border-radius: var(--k-r-xs); background: var(--k-s3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b98a3' stroke-width='2'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E") center / 14px no-repeat; flex: none; }
-.ksh-head.on .ksh-ico { background-color: color-mix(in srgb, var(--k-accent) 20%, transparent); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffdf8a' stroke-width='2'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E"); }
+.ksh-ico { fill: var(--k-muted); width: 22px; height: 22px; border-radius: var(--k-r-xs); background: var(--k-s3) url("resource://builtin-addons/kaon-core/icons/shield.svg") center / 14px no-repeat; flex: none; }
+.ksh-head.on .ksh-ico { fill: var(--k-accent2); background-color: color-mix(in srgb, var(--k-accent) 20%, transparent); background-image: url("resource://builtin-addons/kaon-core/icons/shield.svg"); }
 .ksh-count { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; } .ksh-count b { font-size: var(--k-fs-xl); font-weight: 700; } .ksh-count span { flex: 1; color: var(--k-muted); }
 .ksh-list { max-height: 160px; overflow-y: auto; } .ksh-host { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: var(--k-fs-sm); }
 .ksh-host span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ksh-host b { color: var(--k-muted); font-weight: 500; }
@@ -216,21 +225,19 @@ toolbarbutton.kaon-pill[busy] { opacity: .6; }
 .kbo-row { padding: 0; justify-content: flex-end; }
 /* croix de fermeture sur l'onglet survolé, même quand les onglets sont étroits */
 #tabbrowser-tabs .tabbrowser-tab:not([pinned]):hover .tab-close-button { display: flex !important; visibility: visible !important; }
-/* onglet actif : la couleur seule ne suffit pas (s2 sur bg ≈ 1,2:1) ; un liseré et une ombre légère marquent la forme */
-.tab-background:is([selected], [multiselected]) { outline: 1px solid color-mix(in srgb, var(--k-text) 22%, transparent) !important; outline-offset: -1px; box-shadow: 0 1px 3px rgb(0 0 0 / .22) !important; }
 /* toujours un espace libre après le « + » pour déplacer la fenêtre */
 #TabsToolbar-customization-target { padding-inline-end: 32px !important; }
 /* espaces : point, nom, croix visible au survol */
 toolbarbutton.kaon-space { gap: 8px; }
 .kaon-space-name { margin: 0 !important; }
-.kaon-space-x { width: 14px; height: 14px; margin: 0 -4px 0 0; border-radius: 50%; opacity: 0; transition: opacity var(--k-t-fast);
-  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7 7 17'/%3E%3C/svg%3E"); }
+.kaon-space-x { fill: currentColor; width: 14px; height: 14px; margin: 0 -4px 0 0; border-radius: 50%; opacity: 0; transition: opacity var(--k-t-fast);
+  list-style-image: url("resource://builtin-addons/kaon-core/icons/close.svg"); }
 toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 .kaon-space-x:hover { opacity: 1 !important; background-color: color-mix(in srgb, var(--k-text) 14%, transparent); }
 .kaon-space-x:focus-visible { opacity: 1; }/* bouton de barre latérale de Firefox : Kaon a son propre bouton d'onglets verticaux */
 #sidebar-button { display: none !important; }
 /* pastilles dans la barre de navigation en mode onglets verticaux */
-:root[kaon-vtabs] #nav-bar > #kaon-spaces { padding-inline: 6px 2px; flex-wrap: wrap; }
+:root[kaon-vtabs] #nav-bar > #kaon-spaces { flex-wrap: wrap; margin-inline: 4px; }
 /* fenêtre étroite : les pastilles gardent leur point de couleur (nom en infobulle), sinon les boutons de droite se chevauchent */
 @media (max-width: 900px) {
   :root[kaon-vtabs] .kaon-space-name, :root[kaon-vtabs] .kaon-space-x, :root[kaon-vtabs] #forward-button { display: none !important; }
@@ -262,14 +269,48 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 :root { --panel-border-radius: var(--k-r-md) !important; --arrowpanel-border-radius: var(--k-r-md) !important; --panel-shadow: var(--k-sh-pop) !important;
   --panel-separator-color: var(--k-line-soft) !important; --menuitem-border-radius: var(--k-r-sm) !important; --menuitem-hover-background-color: var(--k-s2) !important; }
 #appMenu-popup .subviewbutton, .panel-subview-body .subviewbutton, panelview .subviewbutton { min-height: 32px; border-radius: var(--k-r-sm) !important; }
-.subviewbutton:not([disabled]):hover { background-color: var(--k-s2) !important; }
-.subviewbutton:not([disabled]):hover:active { background-color: var(--k-s3) !important; }
 .subviewbutton[shortcut]::after, .subviewbutton .menu-accel, menupopup .menu-accel, menupopup .menu-accel-container { color: var(--k-muted) !important; font-size: var(--k-fs-sm) !important; opacity: 1 !important; }
 menupopup { --panel-border-radius: var(--k-r-md) !important; }
 menupopup > menuitem, menupopup > menu { min-height: 32px; border-radius: var(--k-r-sm); }
-menupopup > menuitem[_moz-menuactive]:not([disabled]), menupopup > menu[_moz-menuactive]:not([disabled]) { background-color: var(--k-s2) !important; }
 toolbarseparator, menuseparator { border-color: var(--k-line-soft) !important; }
 menuseparator::before { border-color: var(--k-line-soft) !important; }
+
+/* ---- Barre d'outils : couleur unique, états nets, groupes ---- */
+#nav-bar .toolbarbutton-1, .kaon-cb { fill: var(--k-muted); }
+#nav-bar .toolbarbutton-1:not([disabled]):hover, .kaon-cb:hover { fill: var(--k-text); }
+#nav-bar .toolbarbutton-1:not([disabled]):hover > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack), #TabsToolbar .toolbarbutton-1:not([disabled]):hover > .toolbarbutton-icon { background-color: var(--k-s2) !important; }
+#nav-bar .toolbarbutton-1:not([disabled]):is(:hover:active, [open]) > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack), #TabsToolbar .toolbarbutton-1:not([disabled]):hover:active > .toolbarbutton-icon { background-color: var(--k-s3) !important; }
+#nav-bar #kaon-shield:not([kaon-off]) { fill: var(--k-accent2); }
+:root[kaon-light] #nav-bar #kaon-shield:not([kaon-off]) { fill: var(--k-accent); }
+#nav-bar #kaon-shield[kaon-off] > .toolbarbutton-icon { opacity: .6; }
+/* un trait fin sépare les outils de la page, les bibliothèques et le menu */
+#nav-bar :is(#kaon-split, #downloads-button, #PanelUI-button) { position: relative; margin-inline-start: 9px !important; }
+#nav-bar :is(#kaon-split, #downloads-button, #PanelUI-button)::before { content: ""; position: absolute; inset-inline-start: -5px; top: 50%; height: 16px; margin-top: -8px; width: 1px; background: var(--k-line); }
+/* flèches de disposition : un groupe à part, avant les boutons de la fenêtre */
+.kaon-arrows { border-inline-end: 1px solid var(--k-line); margin-block: 8px; margin-inline-end: 4px; }
+
+/* ---- Onglets : l'actif est une surface pleine avec un repère d'accent (la forme, pas seulement la couleur) ---- */
+.tab-background { position: relative; }
+.tabbrowser-tab:not([selected], [multiselected]):hover > .tab-stack > .tab-background { background-color: var(--k-s1) !important; }
+.tab-background:is([selected], [multiselected]) { background-color: var(--k-s3) !important; box-shadow: 0 1px 4px rgb(0 0 0 / .28) !important; }
+.tab-background[selected]::after { content: ""; position: absolute; bottom: 0; left: 50%; width: 24px; height: 2px; margin-left: -12px; border-radius: 2px; background: var(--k-accent); }
+:root[kaon-vtabs] .tab-background[selected]::after { left: 0; bottom: 50%; width: 3px; height: 16px; margin: 0 0 -8px; }
+.tabbrowser-tab[selected] .tab-label { font-weight: 600; }
+
+/* ---- Menus, panneaux, suggestions, barre latérale : mêmes surfaces et mêmes lignes que les Réglages ---- */
+:root { --panel-background-color: var(--k-s1) !important; --arrowpanel-background: var(--k-s1) !important; --arrowpanel-color: var(--k-text) !important; --arrowpanel-border-color: var(--k-line) !important; }
+.subviewbutton, menupopup > menuitem, menupopup > menu { padding-inline: 12px !important; }
+.subviewbutton > .toolbarbutton-icon, menupopup .menu-icon { fill: var(--k-muted); }
+.subviewbutton:not([disabled]):hover, .unified-extensions-item:hover { background-color: var(--k-s3) !important; }
+.subviewbutton:not([disabled]):hover:active { background-color: var(--k-s4) !important; }
+menupopup > menuitem[_moz-menuactive]:not([disabled]), menupopup > menu[_moz-menuactive]:not([disabled]) { background-color: var(--k-s3) !important; color: var(--k-text) !important; }
+.subviewbutton:focus-visible { outline: 2px solid var(--k-accent) !important; outline-offset: -2px; }
+.panel-header h1 { font-size: var(--k-fs-md); font-weight: 600; }
+.urlbarView-row > .urlbarView-row-inner { border-radius: var(--k-r-sm) !important; }
+.urlbarView-row:hover > .urlbarView-row-inner { background-color: var(--k-s3) !important; color: var(--k-text) !important; }
+.urlbarView-row[selected] > .urlbarView-row-inner { background-color: var(--k-s4) !important; color: var(--k-text) !important; box-shadow: inset 2px 0 0 var(--k-accent); }
+.urlbarView-row[selected] :is(.urlbarView-url, .urlbarView-action, .urlbarView-title-separator) { color: var(--k-text) !important; }
+#sidebar-box { background-color: var(--k-bg) !important; color: var(--k-text) !important; }
 
 /* ---- États : anneau de focus commun (2 px d'accent), états pressés ---- */
 [id^="kaon-"]:focus-visible, .kaon-pill:focus-visible, .kaon-cb:focus-visible, .kaon-torrenew:focus-visible, .kaon-space-x:focus-visible,
@@ -281,7 +322,7 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 /* palette Ctrl+K : apparition discrète */
 @keyframes k-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) {
-  .kcmd-box, .ksw, .ksw::after, .kaon-pill, .kaon-space-x, .kaon-arrows > .kaon-cb, .kaon-arrows > .kaon-cb > .toolbarbutton-icon { animation: none !important; transition: none !important; }
+  .tab-background, .kcmd-box, .ksw, .ksw::after, .kaon-pill, .kaon-space-x, .kaon-arrows > .kaon-cb, .kaon-arrows > .kaon-cb > .toolbarbutton-icon { animation: none !important; transition: none !important; }
 }
 /* bouton Extensions de Firefox : masqué sauf si choisi dans « Icônes de la barre » (uBlock reste accessible par le bouclier) */
 :root:not([kaon-extbtn]) #unified-extensions-button { display: none !important; }
@@ -297,9 +338,6 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
 /* Rond et Bulle : la page va jusqu'au bord ; ce sont les coins de la fenêtre qui sont arrondis (parent.js) */
 :root[kaon-round][sizemode="maximized"] #tabbrowser-tabbox, :root[kaon-round][inFullscreen] #tabbrowser-tabbox { margin: 0 !important; }
 :root[kaon-round][inFullscreen] .browserStack, :root[kaon-round][inFullscreen] #tabbrowser-tabpanels { border-radius: 0 !important; }
-/* thèmes clairs : icônes de Kaon assombries pour rester visibles */
-:root[kaon-light] :is(#kaon-shield, #kaon-split, #kaon-vtabs, #kaon-ontop, #kaon-compact, #kaon-zone, #kaon-core_kaon_local-browser-action, .kaon-cb) .toolbarbutton-icon { filter: brightness(.38); }
-:root[kaon-light] .kaon-torbtn::before, :root[kaon-light] .kaon-space-x { filter: brightness(.38); }
 :root[kaon-light] .kaon-torstate[data-state="ready"] { background: rgba(21, 128, 61, .14); color: #15803d; }
 :root[kaon-light] .kaon-torstate[data-state="starting"], :root[kaon-light] .kaon-torstate[data-state="installing"] { background: rgba(180, 83, 9, .14); color: #92400e; }
 :root[kaon-light] .kaon-torstate[data-state="error"] { background: rgba(185, 28, 28, .12); color: #b91c1c; }
@@ -315,8 +353,8 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
   transition: background-color var(--k-t-fast) ease, transform var(--k-t-fast) ease; }
 .kaon-arrows > .kaon-cb:active { transform: scale(.9); }
 .kaon-arrows > .kaon-cb > .toolbarbutton-icon { width: 14px; height: 14px; transition: rotate .35s cubic-bezier(.2,.8,.2,1); }
-.kaon-arr-tb { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M6 13l6 6 6-6'/%3E%3C/svg%3E"); }
-.kaon-arr-side { --kcb-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4bfc7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
+.kaon-arr-tb { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/arrow-down.svg"); }
+.kaon-arr-side { --kcb-ico: url("resource://builtin-addons/kaon-core/icons/arrow-right.svg"); }
 :root[kaon-tb-bottom] .kaon-arr-tb > .toolbarbutton-icon, :root[kaon-side-right] .kaon-arr-side > .toolbarbutton-icon { rotate: 180deg; }
 :root:not([kaon-vt]) .kaon-arr-side { display: none; } /* barre latérale seulement en onglets verticaux */
 
@@ -331,6 +369,9 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
     --k-accent: Highlight !important; --k-accent2: LinkText !important; --k-accent-bg: Highlight !important; --k-accent-ink: HighlightText !important;
   }
   .tab-background:is([selected], [multiselected]) { outline: 2px solid Highlight !important; outline-offset: -2px; }
+  .tab-background[selected]::after { background: Highlight; }
+  .urlbarView-row[selected] > .urlbarView-row-inner { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is(#kaon-shield, #nav-bar .toolbarbutton-1, .kaon-cb) { fill: ButtonText !important; }
   .ksw { forced-color-adjust: none; background: Canvas; border: 1px solid ButtonText; }
   .ksw::after { background: ButtonText; }
   .ksw:checked { background: Highlight; border-color: Highlight; } .ksw:checked::after { background: HighlightText; }
@@ -339,3 +380,5 @@ menuseparator::before { border-color: var(--k-line-soft) !important; }
   .kcmd-row.on { outline: 2px solid Highlight; outline-offset: -2px; }
   [id^="kaon-"]:focus-visible, .kaon-pill:focus-visible, .kaon-cb:focus-visible, .ksh button:focus-visible, .ksh input:focus-visible, .kcmd-row:focus-visible { outline-color: Highlight !important; }
 }
+/* pages de Kaon (adresse vide) : pas de pastille « extension » à côté d'un champ vide */
+#urlbar[pageproxystate="invalid"] #identity-box.extensionPage { display: none !important; }

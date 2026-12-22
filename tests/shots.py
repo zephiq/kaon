@@ -15,7 +15,7 @@ def main():
     prof, port = tempfile.mkdtemp(prefix='kaon-shots-'), R.free_port()
     theme = os.environ.get('KAON_THEME')
     with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
-        f.write('user_pref("marionette.port", %d);\nuser_pref("kaon.update.lastAuto", 2000000000);\nuser_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);\n' % port)
+        f.write('user_pref("marionette.port", %d);\nuser_pref("kaon.update.lastAuto", 2000000000);\nuser_pref("kaon.firstrun.done", true);\nuser_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);\n' % port)
         if theme: f.write('user_pref("kaon.theme", "%s");\n' % theme)
     p = subprocess.Popen([R.KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof])
     try:

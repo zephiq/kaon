@@ -73,6 +73,8 @@ let iconCache = null;
 const iconStore = async () => (iconCache ??= (await browser.storage.local.get(ICONS_KEY))[ICONS_KEY] || {});
 function icon(url, name) {
   const host = hostOf(url), box = el('div', { className: 'ti' }), img = el('img', { alt: '' });
+  // teinte propre à chaque site, tirée de son adresse : on le retrouve à la couleur
+  box.style.setProperty('--h', [...host].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
   const letter = () => { img.remove(); box.textContent = [...(name || host)][0]?.toUpperCase() || '?'; };
   let queue = null;
   img.onload = async () => { const s = await iconStore(); if (s[host] !== img.src) { s[host] = img.src; browser.storage.local.set({ [ICONS_KEY]: s }); } };
@@ -108,6 +110,16 @@ function renderTiles() {
   const box = $('tiles');
   box.replaceChildren();
   if (isPrivate()) return; // fenêtre privée : jamais vos sites habituels à l'écran
+  box.classList.toggle('none', !pins.length && !pinEditing);
+  box.style.setProperty('--n', Math.min(6, pins.length + 1));
+  if (!pins.length && !pinEditing) {
+    const plus = el('button', { className: 'btn primary tile-plus', type: 'button' }, svgIcon('plus'), 'Ajouter un raccourci');
+    plus.onclick = () => { pinEditing = true; renderTiles(); };
+    const more = el('button', { className: 'btn ghost', type: 'button', textContent: 'Voir les applications' });
+    more.onclick = () => $('appsBtn').click();
+    box.append(el('div', { className: 'txt' }, el('strong', { textContent: 'Vos sites à portée de clic' }), el('span', { textContent: 'Ajoutez une adresse, ou glissez une application sur la page.' })), el('div', { className: 'acts' }, plus, more));
+    return;
+  }
   for (const p of pins) {
     const a = el('a', { className: 'tile', href: p.url, title: p.url }, icon(p.url, p.name), el('span', { textContent: p.name }));
     // le bouton est à côté du lien, pas dedans : un contrôle dans un <a> est mal annoncé et mal activé au clavier
@@ -217,9 +229,11 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('s
     document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée';
     const t = await browser.kaon.getTor();
     document.body.classList.toggle('tor', t.on);
-    $('private').textContent = t.on
-      ? 'Navigation privée avec Tor : votre trafic passe par le réseau Tor et les sites ne voient pas votre adresse IP. Pour un anonymat maximal, utilisez le Tor Browser.'
-      : 'Navigation privée : l\'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Le bouton Tor, dans la barre d\'onglets, fait passer cette fenêtre par le réseau Tor.';
+    if (t.on) {
+      $('pvTitle').textContent = 'Navigation privée avec Tor';
+      $('pvT1').textContent = 'Protégé'; $('pvD1').textContent = 'Votre trafic passe par le réseau Tor : les sites ne voient pas votre adresse IP.';
+      $('pvT2').textContent = 'Pour aller plus loin'; $('pvD2').textContent = 'Pour un anonymat maximal, utilisez le Tor Browser.';
+    } else $('pvD2').textContent += " Le bouton Tor, dans la barre d'onglets, fait passer cette fenêtre par le réseau Tor.";
   }
   { const st = await browser.kaon.takeImported().catch(() => null); if (st) await browser.storage.local.set(st); } // réglages importés en attente
   const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);

@@ -1,26 +1,38 @@
 /* Page des téléchargements de vidéos : jetons et composants dans ui.css */
-header, main { max-width: 880px; margin: 0 auto; }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 48px 24px 20px; }
+header, main { width: min(760px, 100% - 48px); margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 56px 0 8px; }
 h1 { font-size: var(--fs-2xl); }
+#sum { min-height: 20px; margin-top: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .head-act { display: flex; flex-wrap: wrap; gap: 8px; }
-main { width: calc(100% - 48px); max-width: 832px; margin-bottom: 48px; }
-.thumb { display: grid; place-items: center; flex: none; width: 128px; height: 72px; border-radius: var(--r-sm); object-fit: cover; background: var(--s3); color: var(--muted); }
+main { padding-bottom: 48px; }
+h2 { margin: 24px 4px 8px; color: var(--muted); font-size: var(--fs-sm); }
+ul { margin: 0; padding: 0; overflow: hidden; list-style: none; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.item { padding: 12px 16px 12px 12px; transition: background var(--t-fast); }
+.item:hover, .item:focus-within { background: color-mix(in srgb, var(--s2) 70%, transparent); }
+.thumb { position: relative; display: grid; place-items: center; flex: none; width: 112px; height: 63px; overflow: hidden; border-radius: var(--r-sm); background: var(--s3); color: var(--muted); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb svg { width: 24px; height: 24px; }
-.thumb svg, .empty svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-lg); font-weight: 600; }
-.status { margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.status.ok { color: var(--ok); }
+.thumb svg, .status svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* posé sur une image : couleurs fixes */
+.badge { position: absolute; right: 4px; bottom: 4px; padding: 0 5px; border-radius: 4px; background: rgb(0 0 0 / .72); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 16px; }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; }
+.status { margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status svg { width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; }
+.status.ok svg { color: var(--ok); }
 .status.err { color: var(--red); }
-.badge { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: var(--r-xs); background: var(--s3); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; vertical-align: 1px; }
-.bar { height: 4px; margin-top: 8px; overflow: hidden; border-radius: var(--r-pill); background: var(--s3); }
-.bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.error .thumb { background: var(--red-soft); }
+.bar { height: 6px; margin-top: 10px; overflow: hidden; border-radius: var(--r-pill); background: var(--s3); }
+.bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width .3s linear; }
 .bar.busy i { width: 35% !important; animation: slide 1.2s ease-in-out infinite; }
+.queued .bar i { display: none; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
-.act { display: flex; flex: none; gap: 8px; }
+.act { display: flex; flex: none; justify-content: flex-end; gap: 4px; }
+.empty { padding-top: 96px; }
+.empty span { display: block; max-width: 360px; margin: 0 auto; }
 @media (max-width: 620px) {
   .item { flex-wrap: wrap; }
-  .thumb { width: 72px; height: 41px; }
-  .act { width: 100%; justify-content: flex-end; }
+  .thumb { width: 80px; height: 45px; }
+  .act { width: 100%; }
 }
 @media (forced-colors: active) {
   .badge, .bar { border: 1px solid ButtonText; }

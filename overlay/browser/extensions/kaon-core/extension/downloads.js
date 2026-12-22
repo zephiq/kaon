@@ -11,6 +11,9 @@ const SVG = {
   retry: 'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
   down: 'M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
   film: 'M4 5h16v14H4zM10 9.5v5l4.5-2.5z',
+  check: 'm5 12.5 4.5 4.5L19 7.5',
+  alert: 'M12 8v5M12 16.5v.5M12 3 2.5 20h19z',
+  clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
 };
 function svg(kind) {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
@@ -19,7 +22,7 @@ function svg(kind) {
 }
 // label : texte visible ; sans lui, bouton à icône seule
 const btn = (kind, label, title, action, id, name) => {
-  const b = el('button', { className: 'btn' + (label ? '' : ' icon'), type: 'button', title }, svg(kind), label);
+  const b = el('button', { className: 'btn' + (label ? '' : ' ghost icon'), type: 'button', title }, svg(kind), label);
   b.setAttribute('aria-label', title + ' : ' + name);
   b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(id, action).then(render, () => { b.disabled = false; }); };
   return b;
@@ -32,9 +35,13 @@ async function render() {
   const list = document.getElementById('list');
   const live1 = (j) => ['running', 'preparing', 'queued'].includes(j.state);
   document.getElementById('clear').disabled = !jobs.some((j) => !live1(j));
-  list.classList.toggle('group', !!jobs.length);
+  const running = jobs.filter(live1), past = jobs.filter((j) => !live1(j));
+  const count = (s) => jobs.filter((j) => j.state === s).length, plural = (n, one, many) => n && `${n} ${n > 1 ? many : one}`;
+  document.getElementById('sum').textContent = [plural(running.length - count('queued'), 'en cours', 'en cours'), plural(count('queued'), 'en attente', 'en attente'),
+    plural(count('done'), 'terminé', 'terminés'), plural(count('error'), 'échec', 'échecs')].filter(Boolean).join(' · ');
   if (!jobs.length) return list.replaceChildren(el('div', { className: 'empty' }, el('img', { src: 'mascotte-vide.svg', alt: '' }), el('strong', { textContent: 'Aucun téléchargement de vidéo' }), el('span', { textContent: 'Ouvrez une page avec une vidéo et utilisez le bouton de téléchargement de la barre d\'adresse.' })));
-  list.replaceChildren(...jobs.map((j) => {
+  const focused = document.activeElement?.getAttribute('aria-label'); // la liste est redessinée chaque seconde : le clavier reste sur son bouton
+  const row = (j) => {
     const live = ['running', 'preparing', 'queued'].includes(j.state);
     const final = j.state === 'running' && j.pct >= 100; // étape finale : assemblage des pistes
     const step = j.total > 1 && j.state === 'running' && !final ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
@@ -49,12 +56,16 @@ async function render() {
       bar = el('div', { className: 'bar' + (final || j.state !== 'running' ? ' busy' : ''), role: 'progressbar', ariaLabel: 'Progression' }, Object.assign(el('i'), { style: `width:${Math.max(0, Math.min(100, +j.pct || 0))}%` }));
       if (j.state === 'running' && !final) bar.setAttribute('aria-valuenow', Math.round(j.pct) || 0);
     }
-    return el('div', { className: 'item' },
-      j.thumb ? el('img', { className: 'thumb', src: j.thumb, alt: '' }) : el('div', { className: 'thumb' }, svg('film')),
+    const mark = { done: 'check', error: 'alert', queued: 'clock' }[j.state];
+    return el('li', { className: 'item ' + j.state },
+      el('div', { className: 'thumb' }, j.thumb ? el('img', { src: j.thumb, alt: '' }) : svg('film'), el('span', { className: 'badge', textContent: j.kind })),
       el('div', { className: 'txt' }, el('div', { className: 'title', title: j.title, textContent: j.title }),
-        el('div', { className: 'status' + (j.state === 'done' ? ' ok' : j.state === 'error' ? ' err' : ''), title: detail }, el('span', { className: 'badge', textContent: j.kind }), (j.tor ? 'Tor · ' : '') + detail), bar),
+        el('div', { className: 'status' + (j.state === 'done' ? ' ok' : j.state === 'error' ? ' err' : ''), title: detail }, mark ? svg(mark) : '', (j.tor ? 'Tor · ' : '') + detail), bar),
       el('div', { className: 'act' }, ...actions));
-  }));
+  };
+  list.replaceChildren(...[['En cours', running], ['Historique', past]].filter(([, l]) => l.length)
+    .map(([title, l]) => el('section', {}, el('h2', { textContent: title }), el('ul', { className: 'group' }, ...l.map(row)))));
+  if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus({ preventScroll: true });
 }
 document.getElementById('folder').onclick = () => K.mediaAction(0, 'folder');
 document.getElementById('clear').onclick = () => K.mediaAction(0, 'clear').then(render);

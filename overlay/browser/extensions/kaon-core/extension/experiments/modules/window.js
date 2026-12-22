@@ -37,11 +37,14 @@ function setupWindow(win, css) {
   win = Cu.waiveXrays(win); // accès à gBrowser, BrowserAddonUI, delayedStartupPromise…
   if (win.document.documentElement.getAttribute('windowtype') !== 'navigator:browser' || win.__kaon) return;
   win.__kaon = true;
-  // fenêtre privée ouverte hors session Tor : marquée « pas Tor » ; ouverte pendant une session Tor : laissée sans marque, donc Tor dès sa première requête
-  if (!torWindows().length || !PrivateBrowsingUtils.isWindowPrivate(win)) win.__kaonTor = false;
+  // fenêtre privée ouverte hors session Tor : marquée « pas Tor » ; ouverte pendant une session Tor (tor.born) : Tor, même si la
+  // dernière fenêtre Tor s'est fermée entre-temps
+  if (tor.born.delete(win.browsingContext.id) && PrivateBrowsingUtils.isWindowPrivate(win)) win.__kaonTor = true;
+  else if (!torWindows().length || !PrivateBrowsingUtils.isWindowPrivate(win)) win.__kaonTor = false;
   // fenêtre privée hors Tor après la fermeture de la dernière fenêtre Tor : fin du blocage gardé pour les envois de sortie
   if (tor.draining && !win.__kaonTor && PrivateBrowsingUtils.isWindowPrivate(win)) {
     tor.draining = false;
+    if (privateWindows().length === 1) clearPrivateData(); // rien de la session Tor ne doit resservir en direct
     torGlobals(false);
   }
   win.windowUtils.loadSheetUsingURIString(css, win.windowUtils.AUTHOR_SHEET);
@@ -60,7 +63,7 @@ function setupWindow(win, css) {
   (win.delayedStartupPromise || Promise.resolve()).then(() => {
     // fenêtre privée ouverte depuis une fenêtre Tor (lien, fenêtre surgissante…) : en Tor aussi, sinon elle révélerait votre adresse
     // toutes les fenêtres privées sont déjà en Tor : on marque la nouvelle sans tout effacer ni recharger les autres
-    if (PrivateBrowsingUtils.isWindowPrivate(win) && !win.__kaonTor && torWindows().length) {
+    if (PrivateBrowsingUtils.isWindowPrivate(win) && win.__kaonTor !== false && torWindows().length) {
       win.__kaonTor = true;
       try {
         torFP(win);
@@ -81,12 +84,7 @@ function setupWindow(win, css) {
   win.addEventListener('unload', () => {
     if (win.__kaonTor) {
       win.__kaonTor = false;
-      if (!torWindows().length) {
-        // aiguillage gardé : les envois de sortie des pages (beacon, keepalive de pagehide) partent après cet événement ;
-        // Tor arrêté, ils sont bloqués au lieu de sortir en direct. Levé à la prochaine fenêtre privée hors Tor (plus haut).
-        torStop();
-        tor.draining = true;
-      }
+      torLeave();
     }
   });
   paint(win);

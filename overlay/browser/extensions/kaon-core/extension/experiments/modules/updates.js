@@ -119,9 +119,15 @@ async function autoUpdateCheck(force = false) {
   if (u?.next) bar('kaon-update', `Kaon ${u.next} est disponible (vous avez la version portable ${KAON_VERSION()}). Pour l'installer, remplacez le dossier App.`, [{ label: 'Voir la page des versions', callback: () => {
       win.openTrustedLinkIn(RELEASES, 'tab');
     } }]);
-  if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la version ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: () => {
-      installUpdate().catch((e) => Cu.reportError(e));
-    } }]);
+  // le clic remplace la barre : téléchargement en cours, puis l'échec et sa raison
+  const install = () => {
+    bar('kaon-update', `Téléchargement de Kaon ${u.version}… Kaon se fermera pour lancer l'installation.`);
+    installUpdate().catch((e) => {
+      Cu.reportError(e);
+      if (!win.closed) bar('kaon-update', `Mise à jour impossible. ${e.message || e}`, [{ label: 'Réessayer', callback: install }], win.gNotificationBox.PRIORITY_WARNING_HIGH);
+    });
+  };
+  if (u?.state === 'available') bar('kaon-update', `Kaon ${u.version} est disponible (vous avez la version ${KAON_VERSION()}).`, [{ label: 'Installer maintenant', callback: install }]);
   // correctifs de sécurité du moteur : Kaon ne les reçoit pas tout seul, il faut une nouvelle version compilée.
   // Seul le numéro de la dernière version ESR publiée par Mozilla est lu (rien n'est envoyé, aucun cookie).
   try {

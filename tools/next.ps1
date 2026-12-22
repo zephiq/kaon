@@ -17,6 +17,9 @@ $cur = [IO.File]::ReadAllText($pref); $i = $cur.IndexOf($mark); if ($i -ge 0) { 
 # marque Canary : nom et images des fenêtres (l'icône du programme : tools\icone.py, une seule fois)
 Copy-Item "$root\branding\canary\content\*" "$app\browser\chrome\browser\content\branding" -Force
 foreach ($k in 'concerned', 'happy', 'in-circle') { Copy-Item "$root\branding\canary\mascotte.svg" "$app\chrome\toolkit\skin\classic\global\illustrations\kit-$k.svg" -Force }
+# listes vides de Firefox (historique, onglets synchronisés, extensions) : la mascotte endormie à la place des dessins de Mozilla
+$vide = [IO.File]::ReadAllText("$root\branding\canary\mascotte-vide.svg") -replace '^<svg ', '<svg width="160" height="160" '
+foreach ($f in 'content\browser\firefoxview\history-empty.svg', 'content\browser\firefoxview\synced-tabs-empty.svg', 'skin\classic\browser\addons\extensions-panel-empty-illustration.svg') { [IO.File]::WriteAllText("$app\browser\chrome\browser\$f", $vide) }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 foreach ($f in 'chrome\browser\builtin-addons\kaon-core\l10n\fr\branding\brand.ftl', 'localization\en-US\branding\brand.ftl', 'chrome\en-US\locale\branding\brand.properties') {
   $t = [IO.File]::ReadAllText("$app\browser\$f")

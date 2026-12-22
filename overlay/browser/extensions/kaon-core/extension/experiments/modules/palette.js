@@ -2,6 +2,50 @@
 'use strict';
 // Kaon, palette de commandes Ctrl+K.
 // Chargé par parent.js dans sa portée globale : voir docs/architecture.md.
+// Icônes au trait (24×24) : dessinées en SVG avec currentColor, elles suivent le thème.
+const PALETTE_ICONS = {
+  tab: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
+  plus: 'M12 5v14M5 12h14',
+  window: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M7 6.5h.01',
+  private: 'M2 12h20M5 12l2-7h10l2 7M10 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM10 17q2-1.5 4 0',
+  tor: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+  space: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 14v6M13.5 17h6',
+  go: 'M4 12h15M13 6l6 6-6 6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  split: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 4v16',
+  sidebar: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 4v16',
+  pin: 'M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V17h14v-1.8a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z',
+  compact: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
+  crop: 'M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2',
+  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  brush: 'M9 15l11-11 0 3-8 9M9 15a3 3 0 0 0-3 3c0 1-1 2-2 2 1 1 3 1.5 4 1a3 3 0 0 0 1-6z',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  pip: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 12h6v4h-6z',
+  reader: 'M12 7v13M3 5h5a4 4 0 0 1 4 2 4 4 0 0 1 4-2h5v13h-6a3 3 0 0 0-3 2 3 3 0 0 0-3-2H3z',
+  find: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3l5 5M15 12a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM21 22l-3-3',
+  print: 'M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z',
+  full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
+  download: 'M12 3v12M7 11l5 5 5-5M5 21h14',
+  star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
+  key: 'M8 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM11.5 12.5L20 4M16 8l3 3',
+  puzzle: 'M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v5H6v-5h2a2 2 0 1 0 0-4H6V6h4z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  camera: 'M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM12 9.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
+};
+function paletteIcon(d, name) {
+  const NS = 'http://www.w3.org/2000/svg', svg = d.createElementNS(NS, 'svg'), path = d.createElementNS(NS, 'path');
+  svg.setAttribute('class', 'kcmd-ico');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', PALETTE_ICONS[name]);
+  svg.append(path);
+  return svg;
+}
 // ---------- Palette Ctrl+K (comme l'ancien Kaon) ----------
 // Onglets ouverts (tous les espaces), actions et réglages, favoris, historique et recherche web, au clavier.
 const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs');
@@ -10,36 +54,40 @@ function paletteActions(win) {
   const cmd = (id) => () => win.document.getElementById(id)?.doCommand();
   const priv = PrivateBrowsingUtils.isWindowPrivate(win);
   return [
-    ['Nouvel onglet', 'Ctrl+T', () => win.BrowserCommands.openTab()],
-    ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow()],
-    ['Nouvelle fenêtre privée', shortcutText('private'), () => win.OpenBrowserWindow({ private: true })],
-    ['Nouvelle fenêtre privée avec Tor', '', () => openTorWindow(win)],
-    ...(priv ? [] : [['Nouvel espace', '', () => addSpace(win)], ...spacesList().map((s) => [`Aller à l'espace « ${s.name} »`, '', () => switchSpace(win, s.id)])]),
-    ['Rechercher un onglet ouvert ou fermé récemment', shortcutText('tabsearch'), () => win.setTimeout(() => openPalette(win, 'tabs'), 0)],
-    ['Écran partagé', shortcutText('split'), () => ACTIONS['kaon-split'](win)],
-    ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win)],
-    ['Toujours au premier plan', shortcutText('ontop'), () => ACTIONS['kaon-ontop'](win)],
-    ['Mode compact', shortcutText('compact'), () => ACTIONS['kaon-compact'](win)],
-    ['Détacher une zone en mini-fenêtre', '', () => selectZone(win)],
-    ['Bouclier', '', () => openShield(win)],
-    ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win)]] : []),
-    ['Personnaliser ce site (CSS)', '', () => openBoost(win)],
-    [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false))],
-    ['Incrustation vidéo', shortcutText('pip'), cmd('View:PictureInPicture')],
-    ['Mode lecture', shortcutText('reader'), cmd('View:ReaderView')],
-    ['Rechercher dans la page', 'Ctrl+F', () => win.gLazyFindCommand('onFindCommand')],
-    ['Imprimer', 'Ctrl+P', cmd('cmd_print')],
-    ['Plein écran', 'F11', () => win.BrowserCommands.fullScreen()],
-    ['Historique', 'Ctrl+H', () => win.SidebarController.toggle('viewHistorySidebar')],
-    ['Téléchargements', 'Ctrl+J', () => win.BrowserCommands.downloadsUI()],
-    ['Favoris', 'Ctrl+Maj+O', () => win.PlacesCommandHook.showPlacesOrganizer('AllBookmarks')],
-    ['Mots de passe', '', () => win.openTrustedLinkIn('about:logins', 'tab')],
-    ['Extensions', '', () => win.BrowserAddonUI.openAddonsMgr('addons://list/extension')],
-    ['Effacer les données de navigation', 'Ctrl+Maj+Suppr', () => win.Sanitizer.showUI(win)],
-    ['Paramètres', shortcutText('settings'), () => win.openPreferences()],
-    ['Paramètres : vie privée et sécurité', '', () => win.openPreferences('privacy')],
-    ['Paramètres : recherche', '', () => win.openPreferences('search')],
-    ['Paramètres : mots de passe', '', () => win.openPreferences('privacy-logins')],
+    ['Nouvel onglet', 'Ctrl+T', () => win.BrowserCommands.openTab(), 'plus'],
+    ['Nouvelle fenêtre', 'Ctrl+N', () => win.OpenBrowserWindow(), 'window'],
+    ['Nouvelle fenêtre privée', shortcutText('private'), () => win.OpenBrowserWindow({ private: true }), 'private'],
+    ['Nouvelle fenêtre privée avec Tor', '', () => openTorWindow(win), 'tor'],
+    ...(priv ? [] : [['Nouvel espace', '', () => addSpace(win), 'space'], ...spacesList().map((s) => [`Aller à l'espace « ${s.name} »`, '', () => switchSpace(win, s.id), 'go'])]),
+    ['Rechercher un onglet ouvert ou fermé récemment', shortcutText('tabsearch'), () => win.setTimeout(() => openPalette(win, 'tabs'), 0), 'search'],
+    ['Écran partagé', shortcutText('split'), () => ACTIONS['kaon-split'](win), 'split'],
+    ['Onglets verticaux', '', () => ACTIONS['kaon-vtabs'](win), 'sidebar'],
+    ['Toujours au premier plan', shortcutText('ontop'), () => ACTIONS['kaon-ontop'](win), 'pin'],
+    ['Mode compact', shortcutText('compact'), () => ACTIONS['kaon-compact'](win), 'compact'],
+    ['Détacher une zone en mini-fenêtre', '', () => selectZone(win), 'crop'],
+    // outil de Firefox : absent tant que distribution/policies.json le coupe (DisableFirefoxScreenshots)
+    ...(Services.prefs.getBoolPref('screenshots.browser.component.enabled', false) ? [['Capture d\'écran', '', () => Services.obs.notifyObservers(win, 'menuitem-screenshot'), 'camera']] : []),
+    ['Bouclier', '', () => openShield(win), 'shield'],
+    ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win), 'brush']] : []),
+    ['Personnaliser ce site (CSS)', '', () => openBoost(win), 'code'],
+    [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false)), 'moon'],
+    ['Incrustation vidéo', shortcutText('pip'), cmd('View:PictureInPicture'), 'pip'],
+    ['Mode lecture', shortcutText('reader'), cmd('View:ReaderView'), 'reader'],
+    ['Rechercher dans la page', 'Ctrl+F', () => win.gLazyFindCommand('onFindCommand'), 'find'],
+    ['Imprimer', 'Ctrl+P', cmd('cmd_print'), 'print'],
+    ['Plein écran', 'F11', () => win.BrowserCommands.fullScreen(), 'full'],
+    ['Historique', 'Ctrl+H', () => win.SidebarController.toggle('viewHistorySidebar'), 'history'],
+    ['Téléchargements', 'Ctrl+J', () => win.BrowserCommands.downloadsUI(), 'download'],
+    ['Favoris', 'Ctrl+Maj+O', () => win.PlacesCommandHook.showPlacesOrganizer('AllBookmarks'), 'star'],
+    ['Mots de passe', '', () => win.openTrustedLinkIn('about:logins', 'tab'), 'key'],
+    ['Extensions', '', () => win.BrowserAddonUI.openAddonsMgr('addons://list/extension'), 'puzzle'],
+    ['Effacer les données de navigation', 'Ctrl+Maj+Suppr', () => win.Sanitizer.showUI(win), 'trash'],
+    ['Réglages', shortcutText('settings'), () => openReglages(win), 'settings'],
+    ['Réglages : apparence', '', () => openReglages(win, 'apparence'), 'brush'],
+    ['Réglages : confidentialité', '', () => openReglages(win, 'confidentialite'), 'lock'],
+    ['Réglages : Tor', '', () => openReglages(win, 'tor'), 'tor'],
+    ['Réglages : raccourcis clavier', '', () => openReglages(win, 'raccourcis'), 'settings'],
+    ['Paramètres avancés (Firefox)', '', () => win.openPreferences(), 'settings'],
   ];
 }
 async function placesMatches(words) {
@@ -71,6 +119,8 @@ function openPalette(win, mode) {
   const back = H('div');
   back.id = 'kaon-cmdk';
   const box = H('div', 'kcmd-box');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', tabsOnly ? 'Recherche d\'onglets' : 'Palette de commandes');
   const input = H('input', 'kcmd-in');
   input.id = 'kaon-cmdk-in';
   input.setAttribute('role', 'combobox');
@@ -80,7 +130,17 @@ function openPalette(win, mode) {
   const list = H('div', 'kcmd-list');
   list.id = 'kaon-cmdk-list';
   list.setAttribute('role', 'listbox');
-  box.append(input, list);
+  input.setAttribute('aria-label', input.placeholder);
+  const top = H('div', 'kcmd-top'), foot = H('div', 'kcmd-foot');
+  top.append(paletteIcon(d, 'search'), input);
+  foot.setAttribute('aria-hidden', 'true');
+  const keys = (...k) => k.map((x) => H('kbd', '', x));
+  for (const [k, what] of [[['↑', '↓'], 'Naviguer'], [['Entrée'], 'Ouvrir'], ...(tabsOnly ? [] : [[['Ctrl', 'Entrée'], 'Nouvel onglet']]), [['Échap'], 'Fermer']]) {
+    const hint = H('span');
+    hint.append(...keys(...k), H('span', '', what));
+    foot.append(hint);
+  }
+  box.append(top, list, foot);
   back.append(box);
   d.documentElement.append(back);
   let items = [], sel = 0, gen = 0;
@@ -97,28 +157,57 @@ function openPalette(win, mode) {
     }
   }; // pas d'identifiant interne de l'extension
   const go = (url, newTab) => (newTab ? win.gBrowser.addTrustedTab(url, { inBackground: false }) : win.gBrowser.selectedBrowser.fixupAndLoadURIString(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }));
+  // surbrillance seule (sans reconstruire la liste) ; scroll : au clavier, l'en-tête de section reste visible
+  const mark = (scroll) => {
+    for (const r of list.querySelectorAll('.kcmd-row')) {
+      const on = r.id === 'kcmd-opt-' + sel;
+      r.classList.toggle('on', on);
+      r.setAttribute('aria-selected', String(on));
+      if (on && scroll) {
+        if (!r.previousElementSibling?.classList.contains('kcmd-row')) r.previousElementSibling?.scrollIntoView({ block: 'nearest' });
+        r.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    if (items[sel]) input.setAttribute('aria-activedescendant', 'kcmd-opt-' + sel);
+    else input.removeAttribute('aria-activedescendant');
+  };
   const paint = () => {
-    list.replaceChildren(...items.map((it, i) => {
-      const r = H('div', 'kcmd-row' + (i === sel ? ' on' : ''));
+    let group = null;
+    list.replaceChildren();
+    items.forEach((it, i) => {
+      if (group?.getAttribute('aria-label') !== it.kind) {
+        group = H('div');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', it.kind);
+        const h = H('div', 'kcmd-head', it.kind);
+        h.setAttribute('aria-hidden', 'true');
+        group.append(h);
+        list.append(group);
+      }
+      const r = H('div', 'kcmd-row');
       r.id = 'kcmd-opt-' + i;
       r.setAttribute('role', 'option');
-      r.setAttribute('aria-selected', String(i === sel));
-      const ico = it.icon ? Object.assign(H('img', 'kcmd-ico'), { src: it.icon }) : H('span', 'kcmd-ico kcmd-' + it.kindId);
-      const txt = H('div');
+      const ico = it.icon ? Object.assign(H('img', 'kcmd-ico'), { src: it.icon, alt: '' }) : paletteIcon(d, it.ico);
+      const txt = H('div', 'kcmd-txt');
       txt.append(H('b', '', it.title), H('small', '', it.sub || ''));
-      r.append(ico, txt, H('span', 'kcmd-kind', it.kind));
+      r.append(ico, txt);
+      if (it.kbd) {
+        const k = H('span', 'kcmd-keys');
+        k.append(...it.kbd.split(/\+(?!$)/).map((x) => H('kbd', '', x)));
+        r.append(k);
+      }
       r.onmousemove = () => {
         if (sel !== i) {
           sel = i;
-          paint();
+          mark();
         }
       };
       r.onclick = (e) => run(i, e.ctrlKey);
-      return r;
-    }));
-    list.children[sel]?.scrollIntoView({ block: 'nearest' });
-    if (items[sel]) input.setAttribute('aria-activedescendant', 'kcmd-opt-' + sel);
-    else input.removeAttribute('aria-activedescendant');
+      group.append(r);
+    });
+    if (!items.length) list.append(H('div', 'kcmd-empty', 'Aucun onglet ne correspond.'));
+    list.scrollTop = 0;
+    mark();
   };
   const run = (i, newTab) => {
     const it = items[i];
@@ -134,12 +223,16 @@ function openPalette(win, mode) {
       return words.every((w) => s.includes(w));
     };
     const next = [];
-    for (const t of win.gBrowser.tabs) {
+    // puis, si l'on cherche, les autres fenêtres de même sorte (normale, privée et Tor ne se voient jamais entre elles)
+    const kin = (w) => w !== win && PrivateBrowsingUtils.isWindowPrivate(w) === PrivateBrowsingUtils.isWindowPrivate(win) && !!w.__kaonTor === !!win.__kaonTor;
+    for (const w of [win, ...(q || tabsOnly ? allBrowserWindows().filter(kin) : [])]) for (const t of w.gBrowser.tabs) {
       const u = t.linkedBrowser.currentURI.spec;
       if (t.closing || (/^about:(newtab|home|blank)/.test(u) || /^moz-extension:.*\/newtab\.html/.test(u)) || !hit(t.label, u)) continue;
-      next.push({ kind: 'Onglet', kindId: 'tab', title: t.label, sub: host(u), icon: t.image || '', run: () => {
-          if (t.__kaonSpace && t.__kaonSpace !== curSpace(win)) switchSpace(win, t.__kaonSpace);
-          win.gBrowser.selectedTab = t;
+      next.push({ kind: w === win ? 'Onglets ouverts' : 'Autres fenêtres', ico: 'tab', title: t.label, sub: host(u), icon: t.image || '', run: () => {
+          if (w.closed || t.closing) return;
+          if (t.__kaonSpace && t.__kaonSpace !== curSpace(w)) switchSpace(w, t.__kaonSpace);
+          w.gBrowser.selectedTab = t;
+          if (w !== win) w.focus();
         } });
     }
     if (tabsOnly) {
@@ -152,20 +245,20 @@ function openPalette(win, mode) {
       for (const c of closed) {
         const e = c.state?.entries?.[(c.state.index || 1) - 1], u = e?.url || '';
         if (!u || !hit(c.title, u)) continue;
-        next.push({ kind: 'Fermé', kindId: 'hist', title: c.title || u, sub: host(u), run: () => win.SessionStore.undoCloseById(c.closedId, true, win) });
+        next.push({ kind: 'Fermés récemment', ico: 'history', title: c.title || u, sub: host(u), run: () => win.SessionStore.undoCloseById(c.closedId, true, win) });
       }
       items = next.slice(0, 60);
       sel = 0;
       return paint();
     }
-    for (const [label, kbd, fn] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Action', kindId: 'act', title: label, sub: kbd, run: fn });
+    for (const [label, kbd, fn, ico] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Actions', ico, title: label, kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
       if (my !== gen) return;
-      for (const b of p.bm) next.push({ kind: 'Favori', kindId: 'bm', title: b.title || b.url, sub: host(b.url), run: (nt) => go(b.url, nt) });
-      for (const h of p.hist) if (!p.bm.some((b) => b.url === h.url)) next.push({ kind: 'Historique', kindId: 'hist', title: h.title || h.url, sub: host(h.url), run: (nt) => go(h.url, nt) });
+      for (const b of p.bm) next.push({ kind: 'Favoris', ico: 'star', title: b.title || b.url, sub: host(b.url), run: (nt) => go(b.url, nt) });
+      for (const h of p.hist) if (!p.bm.some((b) => b.url === h.url)) next.push({ kind: 'Historique', ico: 'history', title: h.title || h.url, sub: host(h.url), run: (nt) => go(h.url, nt) });
       const addr = logic().webUrl(raw), looksUrl = !!addr && /^https?:/i.test(addr); // même règle que la page d'accueil
-      next.push({ kind: 'Web', kindId: 'web', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`, sub: 'Entrée',
+      next.push({ kind: 'Web', ico: looksUrl ? 'globe' : 'search', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`,
         run: async (nt) => go(looksUrl ? addr : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
     }
     items = next.slice(0, 40);
@@ -183,13 +276,13 @@ function openPalette(win, mode) {
     // Tab / Maj+Tab : comme les flèches, le focus reste dans le champ (sinon Échap ne fermait plus la palette)
     if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
-      sel = Math.min(items.length - 1, sel + 1);
-      paint();
+      sel = Math.max(0, Math.min(items.length - 1, sel + 1));
+      mark(true);
     }
     else if (e.key === 'ArrowUp' || e.key === 'Tab') {
       e.preventDefault();
       sel = Math.max(0, sel - 1);
-      paint();
+      mark(true);
     }
     else if (e.key === 'Enter') {
       e.preventDefault();

@@ -12,7 +12,7 @@ nav a[aria-current] { background: var(--s3); color: var(--text); }
 nav a[aria-current] svg { color: var(--accent2); }
 nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-main { width: 100%; max-width: 776px; margin: 0 auto; padding: 40px 32px 96px; outline: none; }
+main { width: 100%; max-width: 776px; margin: 0 auto; padding: 40px 32px 96px; } main:focus-visible { outline: none; }
 section > header { margin-bottom: 24px; }
 section > header h2 { font-size: var(--fs-2xl); }
 section > header p { margin-top: 6px; max-width: 60ch; color: var(--muted); font-size: 14px; }
@@ -31,6 +31,10 @@ section > header p { margin-top: 6px; max-width: 60ch; color: var(--muted); font
 .item label { cursor: pointer; }
 .msg.bad { color: var(--red); }
 .end { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* état des protections */
+.shield { display: flex; align-items: center; gap: 20px; padding: 20px 24px; } .shield .txt { flex: 1; min-width: 0; } .shield h3 { font-size: var(--fs-xl); } .shield .desc { margin-top: 4px; color: var(--muted); }
+.shield > svg { flex: none; width: 44px; height: 44px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; } .shield.full > svg { fill: rgb(var(--accent-rgb) / .18); stroke: var(--accent2); }
 
 /* thèmes : aperçu en miniature de la fenêtre */
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 16px 12px; }

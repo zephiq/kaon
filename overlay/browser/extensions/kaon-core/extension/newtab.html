@@ -24,9 +24,15 @@
     <h1 class="brand" aria-label="Kaon">
       <svg class="brand-k" viewBox="40 28 176 200" aria-hidden="true"><path d="M52 84 L91 61.4 V194.6 L52 172 Z M109 51 L128 40 L188.8 75.2 L118 128 L188.8 180.8 L128 216 L109 205 Z"/></svg><span>aon</span>
     </h1>
-    <p id="private" class="hidden">Navigation privée : l'historique, les cookies, le cache et les mots de passe de cette fenêtre sont effacés à sa fermeture. Votre fournisseur d'accès et les sites visités peuvent toujours voir votre adresse IP.</p>
     <input id="search" aria-label="Rechercher ou saisir une adresse" spellcheck="false" autocomplete="off" placeholder="Rechercher ou saisir une adresse" autofocus>
     <div id="tiles" role="group" aria-label="Raccourcis"></div>
+    <section id="private" class="hidden group" aria-labelledby="pvTitle">
+      <div class="item pv-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6z"/></svg><h2 id="pvTitle">Navigation privée</h2></div>
+      <dl class="item">
+        <div><dt id="pvT1">Effacé à la fermeture</dt><dd id="pvD1">L'historique, les cookies, le cache et les mots de passe de cette fenêtre.</dd></div>
+        <div><dt id="pvT2">Toujours visible</dt><dd id="pvD2">Votre adresse IP, par votre fournisseur d'accès et les sites visités.</dd></div>
+      </dl>
+    </section>
   </main>
   <div id="toast" class="hidden" role="status"><span></span><button type="button" class="btn ghost">Annuler</button></div>
   <script src="themes.js"></script>

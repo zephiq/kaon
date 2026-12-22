@@ -178,7 +178,7 @@ function windowCorners(win, radius, line) {
 }
 
 // ---------- Pages chargées dans le processus de Kaon : couleurs du thème actif (pages.css et zone.xhtml lisent ces jetons) ----------
-const THEMED_DOC = /^(about:(preferences|settings|addons|downloads)([?#]|$)|chrome:\/\/[^?#]*\/kaon-zone\.xhtml)/;
+const THEMED_DOC = /^(about:(preferences|settings|addons|downloads)([?#]|$)|chrome:\/\/browser\/content\/sidebar\/|chrome:\/\/[^?#]*\/kaon-zone\.xhtml)/;
 function themeDoc(doc) {
   if (!doc?.documentElement || !THEMED_DOC.test(doc.documentURI)) return;
   const w = Cu.waiveXrays(doc.defaultView);
@@ -201,7 +201,7 @@ Services.obs.addObserver(themeDocObserver, 'document-element-inserted');
 // changement de thème : les pages déjà ouvertes suivent (après applyAccent des fenêtres, d'où le report)
 const themeOpenDocs = { observe: () => Services.tm.dispatchToMainThread(() => {
   for (const win of Services.wm.getEnumerator('navigator:browser'))
-    for (const b of Cu.waiveXrays(win).gBrowser.browsers) themeDocObserver.observe(b.contentDocument);
+    for (const b of [...Cu.waiveXrays(win).gBrowser.browsers, win.document.getElementById('sidebar')]) themeDocObserver.observe(b?.contentDocument);
 }) };
 for (const n of ['kaon.theme', 'kaon.accent', 'kaon.theme.radius', 'kaon.forceDark']) Services.prefs.addObserver(n, themeOpenDocs);
 

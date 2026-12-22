@@ -70,7 +70,7 @@ function buildRow(key, changed) {
     const on = r.on ?? true, off = r.off ?? false;
     if (r.type === 'addon') {
       const paint = async () => { const s = await K.getAddonEnabled(r.addon); ctl.checked = !!s; ctl.disabled = s === null; };
-      ctl.onchange = async () => { try { await K.setAddonEnabled(r.addon, ctl.checked); } finally { paint(); } };
+      ctl.onchange = async () => { try { await K.setAddonEnabled(r.addon, ctl.checked); } finally { changed(); } };
       row.sync = paint;
     } else {
       ctl.onchange = () => write(ctl.checked ? on : off);

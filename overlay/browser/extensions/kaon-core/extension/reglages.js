@@ -6,7 +6,8 @@ const say = (t) => { $('live').textContent = t; };
 const fail = (e) => 'Échec : ' + String(e.message || e).replace(/^Error: /, '');
 const syncs = []; // tout ce qui se remet à jour quand une préférence change
 let seq = 0; // lectures dans le désordre : seule la dernière est appliquée
-async function refresh() { const n = ++seq, p = await readPrefs(); if (n === seq) for (const f of syncs) f(p); return p; }
+async function refresh() { const n = ++seq, p = await readPrefs(); if (n === seq) { await Promise.all(syncs.map((f) => f(p))); paintShield?.(); } return p; }
+let paintShield; // après toutes les lignes : l'état du bloqueur de pubs arrive plus tard que les autres
 async function changed(pref, value, theme) {
   const p = await refresh();
   if (theme) { KaonTheme.applyPage(await K.getPrefs(KaonTheme.PREFS)); browser.runtime.sendMessage({ theme: 1 }).catch(() => {}); }
@@ -112,12 +113,28 @@ function barre() {
 
 // ---------- Confidentialité ----------
 function confidentialite() {
+  const web = rows('ads', 'tracking', 'finger', 'links', 'popups'), net = rows('https', 'dns', 'webrtc');
   return [
-    block('Publicités et pistage', group(...rows('ads', 'tracking', 'finger', 'links', 'popups'))),
-    block('Connexion', proxy(rows('https', 'dns', 'webrtc'))),
+    block('', shield([...web.slice(0, 4), net[0], net[2]])), // pop-ups : coupé d'origine, un choix et non un manque
+    block('Publicités et pistage', group(...web)),
+    block('Connexion', proxy(net)),
     block('Mots de passe', group(...rows('passwords'), action('Mots de passe enregistrés', 'Voir, modifier ou exporter. Windows vous demande votre code.', 'Ouvrir', run('passwords')))),
     block('Vos traces', group(...rows('clearExit'), action('Effacer les données de navigation', "Choisissez la période et ce qui doit disparaître.", 'Effacer…', run('clear')))),
   ];
+}
+// état des protections en un regard ; le bouton remet celles qui sont coupées
+function shield(lines) {
+  const inputs = lines.map((r) => r.querySelector('input')), off = () => inputs.filter((i) => !i.checked);
+  const box = el('div', { className: 'group shield' }, icon(TOOLS['kaon-shield']));
+  const t = el('h3'), d = el('p', { className: 'desc' }), b = el('button', { type: 'button', className: 'btn', textContent: 'Tout activer', onclick: () => { for (const i of off()) i.click(); $('main').focus({ preventScroll: true }); } });
+  box.append(el('div', { className: 'txt' }, t, d), b); d.setAttribute('role', 'status');
+  paintShield = () => {
+    const o = off().map((i) => i.closest('.item').querySelector('.name').textContent);
+    box.classList.toggle('full', !o.length); b.hidden = !o.length;
+    t.textContent = o.length ? `${inputs.length - o.length} protections actives sur ${inputs.length}` : 'Toutes les protections sont actives';
+    d.textContent = o.length ? `Coupé : ${o.join(', ')}.` : 'Si un site fonctionne mal, coupez-les pour lui seul avec le bouclier de la barre.';
+  };
+  return box;
 }
 function proxy(before) {
   const mode = el('select', { id: 'pxMode' }, new Option('Celui de Windows', 'system'), new Option('Aucun', 'none'), new Option('Personnalisé', 'manual'));
@@ -212,15 +229,13 @@ function systeme() {
 }
 function apropos() {
   const ver = el('span', { className: 'desc', textContent: 'Version …' }); syncs.push((p) => { ver.textContent = `Version ${p['kaon.version'] || '1.0.0'}`; });
-  const upd = action('Mises à jour', 'Kaon vérifie à chaque lancement.', 'Rechercher', async (msg, b) => {
+  const upd = action('Mises à jour', 'Voir si une version plus récente existe.', 'Rechercher', async (msg, b) => {
     if (b.dataset.install) { msg('Téléchargement de la mise à jour…'); return K.installUpdate(); }
     msg('Recherche…');
     const u = await K.checkUpdate();
-    msg(u.state === 'available' ? `La version ${u.version} est disponible.` : u.state === 'nourl' ? 'Aucune source de mises à jour configurée.' : u.state === 'portable' ? (u.next ? `La version ${u.next} est disponible : remplacez le dossier App.` : 'Version portable : remplacez le dossier App pour la mettre à jour.') : 'Kaon est à jour.');
+    msg(u.state === 'available' ? `La version ${u.version} est disponible.` : u.state === 'nourl' ? "Version d'essai : elle ne se met pas à jour toute seule." : u.state === 'portable' ? (u.next ? `La version ${u.next} est disponible : remplacez le dossier App.` : 'Version portable : remplacez le dossier App pour la mettre à jour.') : 'Kaon est à jour.');
     if (u.state === 'available') { b.textContent = 'Installer'; b.className = 'btn primary'; b.dataset.install = '1'; }
   });
-  // version d'essai : aucune source de mises à jour, donc rien à rechercher
-  K.getPrefs(['kaon.update.url']).then((p) => { if (!p['kaon.update.url']) { upd.msg("Version d'essai : elle ne se met pas à jour toute seule."); upd.btn.hidden = true; } });
   return [block('', group(el('div', { className: 'about' }, el('img', { src: 'mascotte.svg', alt: '' }), el('div', { className: 'txt' }, el('h3', { textContent: 'Kaon Canary' }), ver)), upd,
     action('Premiers pas', 'Revoir la page de bienvenue.', 'Ouvrir', () => browser.tabs.create({ url: 'firstrun.html' })))),
   block('Licence', el('p', { className: 'hint', textContent: "Kaon est un logiciel libre construit sur Firefox ESR (MPL 2.0). Ce n'est pas un produit de Mozilla." }))];

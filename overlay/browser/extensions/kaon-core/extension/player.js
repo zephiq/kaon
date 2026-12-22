@@ -10,7 +10,7 @@ try { sources = JSON.parse(q.get('q') || '[]').filter((x) => web(x?.u)); } catch
 if (!sources.some((x) => x.u === src)) sources.unshift({ u: src, l: 'Qualité du flux' });
 document.title = q.get('t') || 'Lecteur Kaon';
 let msgTimer = 0;
-const msg = (t, short) => { clearTimeout(msgTimer); $('msg').textContent = t; $('msg').hidden = !t; $('msg').classList.toggle('toast', !!short); if (short) msgTimer = setTimeout(msg, 6000, ''); }; // short : s'efface tout seul
+const msg = (t, short) => { clearTimeout(msgTimer); $('msgText').textContent = t; $('msgActs').hidden = !!short; $('msgDl').hidden = !K || !web(cur); $('msg').hidden = !t; $('msg').classList.toggle('toast', !!short); if (short) msgTimer = setTimeout(msg, 6000, ''); }; // short : s'efface tout seul
 const tabView = q.get('tab_view') === '1'; // lecteur ouvert dans un onglet, pas dans le cadre
 const REFUSED = 'Le site refuse de fournir la vidéo hors de sa page. Essayez le bouton Télécharger.';
 const PLAIN = 'Cette vidéo n’est pas servie en connexion sécurisée (https) : le lecteur ne peut pas l’ouvrir. Essayez le bouton Télécharger.';
@@ -359,6 +359,8 @@ function askResume({ at: t, dur }) {
 }
 $('resume').onmousedown = (e) => { if (!e.target.closest('button')) e.preventDefault(); }; // un clic à côté garde le focus sur la carte
 function savePos() {
+  // onglet rouvert (session restaurée) : la lecture repart d'ici, pas de la position d'ouverture
+  if (tabView && !pend && !v.ended && v.currentTime > 0) { q.set('at', v.currentTime.toFixed(1)); lastSave = Date.now(); history.replaceState(null, '', '?' + q); }
   if (!canSave || pend || v.ended || !(v.currentTime > 0) || !isFinite(v.duration)) return;
   lastSave = Date.now(); R.save(rid, v.currentTime, v.duration).catch(() => {});
 }
@@ -397,4 +399,6 @@ async function follow(id, miss = 0) {
   else dlShow('', 0, 'Télécharger cette vidéo'); // annulé
 }
 
+$('msgRetry').onclick = () => location.reload();
+$('msgDl').onclick = () => $('dl').click();
 load(src);

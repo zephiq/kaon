@@ -387,6 +387,18 @@ function ffCookies(url, oa) {
     return '';
   }
 }
+// Fichiers temporaires dans le profil, jamais dans %TEMP% (lisible par d'autres programmes) : cookies, miniatures, captures et
+// téléchargements privés. Vidé au lancement (parent.js) et à la fermeture de Kaon, avant qu'il ne s'arrête.
+const tmpDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tmp');
+const makeTmp = () => IOUtils.makeDirectory(tmpDir(), { ignoreExisting: true });
+async function clearTmp() {
+  const mine = async () => (await IOUtils.getChildren(tmpDir(), { ignoreAbsent: true })).filter((f) => !/-setup\.exe$/i.test(f)); // installateur en cours de lancement (updates.js)
+  // un fichier reste verrouillé un court instant après l'arrêt de yt-dlp ou ffmpeg : quelques essais, 2 s au plus
+  for (let i = 0, l; i < 10 && (l = await mine()).length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 200));
+    await Promise.all(l.map((f) => IOUtils.remove(f, { recursive: true, ignoreAbsent: true }).catch(() => { /* verrouillé : essai suivant */ })));
+  }
+}
 let thumbSlots = 2;
 const thumbWait = [];
 
@@ -404,7 +416,8 @@ async function streamThumb(s, oa) {
     const ck = streamCookies(s) ? ffCookies(s.url, oa) : '';
     const hdr = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     // une image du flux (aperçu) + ses informations (durée, résolution, image/son)
-    const jpg = PathUtils.join(PathUtils.tempDir, `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+    await makeTmp();
+    const jpg = PathUtils.join(tmpDir(), `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
     const live = s.type === 'HLS' || s.type === 'DASH';
     const args = ['-hide_banner', '-y', '-ss', live ? '3' : '1', '-user_agent', BROWSER_UA(), ...FFMPEG_NET, ...(hdr ? ['-headers', hdr] : []), ...(ck ? ['-cookies', ck] : []), '-i', s.url,
       '-frames:v', '1', '-vf', 'scale=192:-2', '-f', 'image2', '-c:v', 'mjpeg', jpg];

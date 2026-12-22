@@ -35,7 +35,9 @@ export class KaonZapChild extends JSWindowActorChild {
   // éléments masqués en navigation privée : feuille posée sur cette page seulement
   sheet(css) {
     if (!this.docShell?.QueryInterface(Ci.nsILoadContext).usePrivateBrowsing) return;
-    const u = this.contentWindow.windowUtils, uri = (c) => 'data:text/css;charset=utf-8,' + encodeURIComponent(c);
+    const u = this.contentWindow?.windowUtils;
+    if (!u) return; // page déjà quittée
+    const uri = (c) => 'data:text/css;charset=utf-8,' + encodeURIComponent(c);
     if (this.css) u.removeSheetUsingURIString(uri(this.css), u.USER_SHEET);
     this.css = css;
     if (css) u.loadSheetUsingURIString(uri(css), u.USER_SHEET);

@@ -45,9 +45,11 @@ function selectZone(win) {
   });
 }
 
+const zones = new Map(); // mini-fenêtre → page recopiée : cette page n'est jamais mise en veille
 function openZone(win, browser, r) {
   const mini = Cu.waiveXrays(win.openDialog('chrome://browser/content/kaon-zone.xhtml', '_blank', `chrome,dialog=no,resizable,width=${Math.round(r.w)},height=${Math.round(r.h)}`));
   const setup = () => {
+    zones.set(mini, browser);
     const d = mini.document, c = d.getElementById('c');
     d.getElementById('x')?.addEventListener('click', () => mini.close()); // le clic en ligne est bloqué par la règle de sécurité
     // quand on agrandit, la fenêtre garde les proportions de la zone : l'image grandit au lieu d'avoir des bandes noires
@@ -73,7 +75,18 @@ function openZone(win, browser, r) {
     let alive = true;
     mini.addEventListener('unload', () => {
       alive = false;
+      zones.delete(mini);
     });
+    // image inchangée (comparée en tout petit) : 5 images par seconde suffisent
+    const tiny = d.createElementNS('http://www.w3.org/1999/xhtml', 'canvas').getContext('2d', { willReadFrequently: true });
+    tiny.canvas.width = tiny.canvas.height = 64;
+    let seen = null, calm = 0;
+    const still = () => {
+      tiny.drawImage(c, 0, 0, 64, 64);
+      const old = seen;
+      seen = new Uint32Array(tiny.getImageData(0, 0, 64, 64).data.buffer);
+      return !!old && seen.every((v, i) => v === old[i]);
+    };
     const frame = async () => {
       if (!alive || mini.closed) return;
       if (mini.document.hidden || mini.windowState === mini.STATE_MINIMIZED) {
@@ -86,6 +99,7 @@ function openZone(win, browser, r) {
         return;
       }
       const dpr = win.devicePixelRatio, zoom = browser.fullZoom || 1;
+      let wait = 50; // environ 20 images par seconde
       try {
         // instantané de la partie visible de la page, puis on ne garde que la zone choisie
         const bmp = await wg.drawSnapshot(null, zoom * dpr, '#ffffff');
@@ -96,10 +110,12 @@ function openZone(win, browser, r) {
         }
         ctx.drawImage(bmp, r.x * dpr, r.y * dpr, w, h, 0, 0, w, h);
         bmp.close();
+        calm = still() ? calm + 1 : 0;
+        if (calm > 10) wait = 200;
       } catch {
         // page en cours de chargement ou fermée : nouvel essai à l'image suivante
       }
-      mini.setTimeout(frame, 50); // environ 20 images par seconde
+      mini.setTimeout(frame, wait);
     };
     frame();
   };

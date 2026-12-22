@@ -315,13 +315,13 @@ def t10_pages(k, ctx):
 def t11_prefs(k, ctx):
     r = k.chrome("""const P = Services.prefs; return {
       dns: P.getBoolPref('network.proxy.socks_remote_dns', false), failover: P.getBoolPref('network.proxy.failover_direct', true),
-      https: P.getBoolPref('dom.security.https_only_mode', false), url: P.getStringPref('kaon.update.url', ''),
+      https: P.getBoolPref('dom.security.https_only_mode', false), url: P.getStringPref('kaon.update.url', ''), canary: document.title.includes('Canary'),
       etp: P.getStringPref('browser.contentblocking.category', '') !== 'standard' && P.getBoolPref('kaon.etp.set', false) && P.prefHasUserValue('browser.contentblocking.category') && P.getBoolPref('privacy.trackingprotection.socialtracking.enabled', false),
       dbg: !P.getDefaultBranch('').getBoolPref('devtools.chrome.enabled') && !P.getDefaultBranch('').getBoolPref('devtools.debugger.remote-enabled'),
       os: P.getBoolPref('signon.management.page.os-auth.locked.enabled', false), breach: P.getDefaultBranch('').getBoolPref('signon.management.page.breach-alerts.enabled', false),
       hevc: !P.getBoolPref('media.mp4.frame-ends-across-fragments.enabled', true) };""")
     bad = [n for n, ok in [('socks_remote_dns', r['dns']), ('failover_direct=false', not r['failover']), ('https_only_mode', r['https']),
-                           ('kaon.update.url en https', r['url'].startswith('https://')), ('anti-pistage strict appliqué', r['etp']),
+                           ('kaon.update.url en https', r['url'].startswith('https://') or (r['canary'] and not r['url'])), ('anti-pistage strict appliqué', r['etp']),
                            ('débogage coupé', r['dbg']), ('mots de passe protégés par Windows', r['os']), ('alerte de fuite de mots de passe', r['breach']),
                            ('gel des vidéos HEVC (bug 2102050)', r['hevc'])] if not ok]
     assert not bad, 'préférences : ' + ', '.join(bad) + ' ' + json.dumps(r)
@@ -737,13 +737,197 @@ return { miss, none };""", sorted(names))
     assert not r['none'], 'réglages sans valeur par défaut (bouton toujours décoché) : ' + ', '.join(r['none'])
     return '%d réglages' % len(names)
 
+def t23_page_reglages(k, ctx):
+    url = ctx['base'] + 'reglages.html#confidentialite'
+    k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", url); wait_loaded(k, url); time.sleep(1)
+    k.m.switch_to_window(k.chrome("return ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager.getIdForBrowser(gBrowser.selectedBrowser);"), focus=False)
+    names = ['kaon.forceDark', 'network.trr.mode', 'network.trr.uri', 'kaon.shortcuts', 'kaon.accent', 'kaon.theme', 'kaon.sleep.enabled']
+    get = "const P = Services.prefs; const o = {}; for (const n of arguments[0]) { const t = P.getPrefType(n); o[n] = t === P.PREF_BOOL ? P.getBoolPref(n) : t === P.PREF_INT ? P.getIntPref(n) : P.getStringPref(n, ''); } return o;"
+    def page(js):
+        k.m.set_context('content')
+        try: return k.m.execute_async_script("const done = arguments[arguments.length - 1], D = document, wait = (ms = 250) => new Promise((r) => setTimeout(r, ms)), it = (key) => D.querySelector(`[data-key=\"${key}\"]`);\n(async () => {" + js + "})().then((v) => done(v ?? null), (e) => done('ERR ' + e));")
+        finally: k.m.set_context('chrome')
+    try:
+        vis = page("return [...D.querySelectorAll('section')].filter((s) => !s.hidden).map((s) => s.id)")
+        assert vis == ['s-confidentialite'], 'rubrique affichée : %s' % vis
+        r = page("await wait(500); const t = () => D.querySelector('.shield h3').textContent, a = t(); it('links').querySelector('input').click(); await wait(500); const b = t(); D.querySelector('.shield .btn').click(); await wait(700); return [a, b, t()];")
+        assert r[0] == r[2] and 'Toutes' in r[0] and '5 protections actives sur 6' in r[1], 'état des protections : %s' % r
+        # bouton, menu et liste : la préférence suit
+        page("it('darkSites').querySelector('input').click(); await wait(); const s = it('dns').querySelector('select'); s.value = 'https://dns.quad9.net/dns-query'; s.dispatchEvent(new Event('change')); await wait();")
+        v = k.chrome(get, names); assert v['kaon.forceDark'] is True and v['network.trr.mode'] == 2 and 'quad9' in v['network.trr.uri'], str(v)
+        page("const s = it('dns').querySelector('select'); s.value = 'off'; s.dispatchEvent(new Event('change')); it('sleep').querySelector('input').click(); await wait();")
+        assert k.chrome(get, names)['network.trr.mode'] == 5, 'DNS non coupé'
+        assert page("return it('sleepMin').querySelector('select').disabled") is True, 'délai de veille encore actif sans la veille'
+        # thème puis accent
+        page("[...D.querySelectorAll('.theme')].find((b) => b.textContent === 'Océan').click(); await wait(400); D.querySelector('.swatch[data-c=\"#4ade80\"]').click(); await wait(400);")
+        v = k.chrome(get, names); assert v['kaon.theme'] == 'ocean' and v['kaon.accent'] == '#4ade80', str(v)
+        # recherche sans accent, dans toutes les rubriques ; puis rien
+        r = page("const q = D.getElementById('q'); q.value = 'veille onglets'; q.dispatchEvent(new Event('input')); const a = [...D.querySelectorAll('.item')].filter((e) => e.checkVisibility()).map((e) => e.dataset.key); q.value = 'zzzz'; q.dispatchEvent(new Event('input')); const n = D.querySelector('.empty').hidden; q.value = ''; q.dispatchEvent(new Event('input')); return [a, n];")
+        assert 'sleep' in r[0] and 'dns' not in r[0] and r[1] is False, 'recherche : %s' % r
+        # raccourci : doublon refusé, nouveau accepté, rétabli
+        r = page("""const press = async (id, key, code) => { D.querySelector(`.keys[data-id="${id}"]`).dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); await wait(400); };
+          D.querySelector('.keys[data-id="split"]').click(); await press('split', 'K', 'KeyK'); const dup = D.querySelector('#s-raccourcis .hint').className; await press('split', '9', 'Digit9'); if (D.getElementById('dlg').open) { D.getElementById('dlgOk').click(); await wait(500); }
+          return [dup, D.querySelector('.keys[data-id="split"]').textContent, D.querySelector('#s-raccourcis .hint').textContent];""")
+        assert 'bad' in r[0], 'doublon de raccourci accepté : %s' % r
+        assert '9' in k.chrome(get, names)['kaon.shortcuts'], 'raccourci non enregistré : %s' % r
+        # changement fait ailleurs : la page suit au retour
+        k.chrome("Services.prefs.setBoolPref('kaon.forceDark', false);"); page("D.dispatchEvent(new Event('visibilitychange')); await wait();")
+        assert page("return it('darkSites').querySelector('input').checked") is False, 'page non remise à jour'
+        # réinitialiser : la boîte s'ouvre et Annuler ne fait rien
+        r = page("[...D.querySelectorAll('.btn.danger')][0].click(); await wait(); const o = D.getElementById('dlg').open; D.querySelector('#dlg [value=no]').click(); await wait(); return [o, D.getElementById('dlg').open];")
+        assert r == [True, False], 'confirmation : %s' % r
+    finally:
+        k.chrome("for (const n of arguments[0]) Services.prefs.clearUserPref(n); gBrowser.removeTab(gBrowser.selectedTab);", names)
+        k.m.switch_to_window(k.m.window_handles[0])
+
+def t30_tor_fenetre_naissante(k, ctx):
+    # une fenêtre née pendant Tor reste Tor, même si la dernière fenêtre Tor se ferme avant qu'elle soit prête : jamais de requête directe.
+    # Faux Tor : un port local qui compte les connexions puis raccroche ; le site : un serveur local qui ne doit rien recevoir.
+    direct, socks = [], []
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self): direct.append(self.path); self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start()
+    ls = socket.socket(); ls.bind(('127.0.0.1', 0)); ls.listen(50)
+    def accept():
+        try:
+            while True: c, _ = ls.accept(); socks.append(1); c.close()
+        except OSError: pass
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        for how in ('fenêtre', 'onglet détaché'):
+            socks.clear()
+            r = k.kx(UNTIL + """
+const ready = (x) => until(() => x.__kaon && x.gBrowserInit?.delayedStartupFinished, 10000, 'fenêtre privée non prête');
+const load = (x) => x.gBrowser.selectedBrowser.loadURI(Services.io.newURI(A.url), { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ privateBrowsingId: 1 }) });
+const realStart = globalThis.torStart, w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true }));
+globalThis.torStart = async () => {};
+let w2 = null;
+const seen = (x, topic) => { if (topic === 'domwindowopened' && !w2) { w2 = Cu.waiveXrays(x); if (A.how === 'fenêtre') setTimeout(() => w.close(), 0); } };
+try {
+  await ready(w);
+  await setTor(w, true);
+  Object.assign(tor, { socks: A.socks, state: 'ready' });
+  let res = null; // canal en erreur : bloqué, jamais en direct
+  torFilter.applyFilter({ loadInfo: { originAttributes: { privateBrowsingId: 1 }, get browsingContext() { throw new Error('[test] canal en erreur'); } } }, null, { onProxyFilterResult: (p) => { res = p; } });
+  ok(res?.port === 1, 'canal en erreur non bloqué');
+  Services.ww.registerNotification(seen);
+  if (A.how === 'fenêtre') w.OpenBrowserWindow({ private: true });
+  else { const t = w.gBrowser.addTrustedTab('about:blank'); w.gBrowser.replaceTabWithWindow(t); setTimeout(() => w.close(), 60); }
+  await until(() => w.closed && w2, 10000, 'la fenêtre Tor ne s\\'est pas fermée');
+  await ready(w2); await sleep(300);
+  load(w2); await sleep(700);
+  return { tor: w2.__kaonTor === true, filtre: torHooks, attente: tor.born.size };
+} finally {
+  Services.ww.unregisterNotification(seen);
+  if (w2 && !w2.closed) { if (w2.__kaonTor) await setTor(w2, false); w2.close(); }
+  if (!w.closed) w.close();
+  await sleep(300);
+  tor.draining = false; if (!torWindows().length) { torStop(); torGlobals(false); }
+  globalThis.torStart = realStart; win.focus();
+}
+""", {'url': 'http://127.0.0.1:%d/' % site.server_address[1], 'socks': ls.getsockname()[1], 'how': how})
+            assert not direct, '%s : %d requête(s) en direct, hors de Tor' % (how, len(direct))
+            assert r == {'tor': True, 'filtre': True, 'attente': 0} and socks, '%s : %s, connexions au faux Tor : %d' % (how, r, len(socks))
+    finally:
+        site.shutdown(); site.server_close(); ls.close()
+
+def t40_barre_laterale(k, ctx):
+    # user.js du profil : « toujours affichée », comme un choix fait dans Firefox ; le démarrage ne doit pas l'effacer
+    v = k.kx("const v = Services.prefs.getStringPref('sidebar.visibility'); for (const n of ['sidebar.verticalTabs', 'sidebar.visibility']) Services.prefs.clearUserPref(n); await sleep(500); return v;")
+    assert v == 'always-show', 'choix de la barre latérale écrasé au démarrage : ' + v
+
+def t41_veille_saisie(k, ctx):
+    r = k.kx(UNTIL + """
+const g = win.gBrowser, url = A.http + 'saisie.html', keep = g.selectedTab, out = {};
+const cases = {
+  rien: '', saisie: 'type("t", "brouillon")', videe: 'type("t", "x"); type("t", "")', initiale: 'type("v", "Lyon"); type("v", "Paris")',
+  recherche: 'type("s", "chats")', editable: 'type("d", "long message")', cadre: 'd = d.querySelector("iframe").contentDocument; type("d", "dans le cadre")',
+};
+for (const [name, js] of Object.entries(cases)) {
+  const t = g.addTrustedTab(url), b = t.linkedBrowser;
+  try {
+    g.selectedTab = t;
+    await until(() => b.currentURI.spec === url && !t.hasAttribute('busy'), 8000, 'page non chargée');
+    await new Promise((r) => {
+      b.messageManager.addMessageListener('kaon-test', () => r());
+      b.messageManager.loadFrameScript('data:,' + encodeURIComponent(`{ let d = content.document; const type = (id, x) => { const e = d.getElementById(id); e.focus();
+        if (e.isContentEditable) d.execCommand('insertText', false, x); else e.setUserInput(x); }; ${js}; sendAsyncMessage('kaon-test'); }`), false);
+    });
+    g.selectedTab = keep;
+    t.updateLastAccessed(Date.now() - 24 * 3600e3);
+    await sleepTabs();
+    out[name] = !t.linkedPanel;
+  } finally { g.removeTab(t, { animate: false }); }
+}
+return out;""", {'http': ctx['http']})
+    assert r == {'rien': True, 'saisie': False, 'videe': True, 'initiale': True, 'recherche': True, 'editable': False, 'cadre': False}, 'onglets mis en veille : %s' % r
+
+def t42_capture_gardee(k, ctx):
+    k.kx(UNTIL + """
+const g = win.gBrowser, url = A.http + 'glance.html', keep = g.selectedTab, jobs = media.jobs, ready = mediaReady;
+const t = g.addTrustedTab(url), b = t.linkedBrowser;
+const chunk = () => ChromeUtils.importESModule('resource://builtin-addons/kaon-core/capture-parent.mjs').KaonCapture.handler(b, 'chunk', { id: 1, win: 5, mime: 'video/mp4', bytes: new Uint8Array(1000) }, 7);
+mediaReady = async () => { throw new Error('outils absents'); };
+try {
+  await until(() => b.currentURI.spec === url && !t.hasAttribute('busy'), 8000, 'page non chargée');
+  captureStart(win, b, 'essai'); chunk();
+  t.updateLastAccessed(Date.now() - 24 * 3600e3);
+  await sleepTabs();
+  ok(t.linkedPanel, 'onglet en capture mis en veille');
+  g.removeTab(t, { animate: false }); // onglet fermé : la capture est assemblée, pas jetée
+  await until(() => media.jobs[0]?.state === 'error', 5000, 'capture jetée avec son onglet');
+  const [job] = media.jobs, file = job.tracks[0].file;
+  ok(job.error === 'outils absents' && await IOUtils.exists(file), 'assemblage impossible : capture effacée (' + job.error + ')');
+  await removeParts(job); await sleep(200);
+  ok(!(await IOUtils.exists(file)) && !capture.ids.size, 'fichiers de la capture oubliés sur le disque');
+} finally { mediaReady = ready; media.jobs = jobs; if (t.isConnected && !t.closing) g.removeTab(t, { animate: false }); g.selectedTab = keep; }
+""", {'http': ctx['http']})
+
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
     errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e]
     assert not errs, 'erreurs pendant la suite :\n  ' + '\n  '.join(errs[:10])
 
+def t31_bienvenue(k, ctx):
+    from marionette_driver.keys import Keys
+    url, home = ctx['base'] + 'firstrun.html', ctx['base'] + 'newtab.html'
+    keep = k.chrome("return Services.prefs.getStringPref('kaon.theme', '');")
+    def ouvrir():
+        k.chrome("window.focus(); gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", url); wait_loaded(k, url); time.sleep(1)
+        k.m.switch_to_window(k.chrome("return ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager.getIdForBrowser(gBrowser.selectedBrowser);"), focus=False)
+        k.m.set_context('content')
+    def js(code): return k.m.execute_script(code)
+    def touche(*keys):
+        for x in keys: k.m.execute_script("return document.activeElement;").send_keys(x); time.sleep(0.15)
+    def jusqua(sel): # Tab jusqu'à l'élément voulu : il doit être atteignable et montrer son focus
+        for _ in range(12):
+            touche(Keys.TAB)
+            if js("return document.activeElement.matches('%s') && document.activeElement.matches(':focus-visible');" % sel): return
+        raise AssertionError('inaccessible au clavier : ' + sel)
+    etape = lambda n: js("return document.body.dataset.step === '%d' && document.activeElement === document.querySelector('section[data-step=\"%d\"] h1') && document.getElementById('skip').checkVisibility();" % (n, n))
+    try:
+        ouvrir()
+        jusqua('.next'); touche(Keys.ENTER); assert etape(2), 'étape 2 absente'
+        jusqua('[name=theme]'); touche(Keys.ARROW_RIGHT); time.sleep(1)
+        r = js("return [document.querySelector('[name=theme]:checked').value, getComputedStyle(document.body).getPropertyValue('--bg').trim()];")
+        k.m.set_context('chrome'); assert r == ['ocean', '#0b1a26'] and k.chrome("return Services.prefs.getStringPref('kaon.theme');") == 'ocean', 'thème non appliqué : %s' % r
+        k.m.set_context('content')
+        jusqua('.next'); touche(Keys.ENTER); assert etape(3), 'étape 3 absente'
+        jusqua('.back'); touche(Keys.ENTER); assert etape(2), 'retour impossible'
+        jusqua('.next'); touche(Keys.ENTER); jusqua('.next'); touche(Keys.ENTER); assert etape(4), 'étape 4 absente'
+        jusqua('[aria-controls=tip2]'); touche(Keys.ENTER); assert js("return document.getElementById('tip2').checkVisibility() && document.getElementById('tip1').hidden;"), 'geste non déplié'
+        jusqua('#done'); touche(Keys.ENTER); k.m.set_context('chrome'); wait_loaded(k, home)
+        k.chrome("gBrowser.removeTab(gBrowser.selectedTab);")
+        ouvrir(); jusqua('#skip'); touche(Keys.ENTER); k.m.set_context('chrome'); wait_loaded(k, home)
+    finally:
+        k.m.set_context('chrome')
+        k.chrome("gBrowser.removeTab(gBrowser.selectedTab); if (arguments[0]) Services.prefs.setStringPref('kaon.theme', arguments[0]); else Services.prefs.clearUserPref('kaon.theme');", keep)
+        k.m.switch_to_window(k.m.window_handles[0], focus=False)
+
 TESTS = [
     ('01 démarrage sans erreur Kaon', t01_demarrage),
+    ('40 barre latérale : choix gardé au démarrage', t40_barre_laterale), # avant le 15, qui change ce réglage
     ("02 API de schema.json présente", t02_api),
     ('03 espaces', t03_espaces),
     ('04 raccourcis', t04_raccourcis),
@@ -764,6 +948,11 @@ TESTS = [
     ('19 fenêtre privée (sans Tor)', t19_fenetre_privee),
     ('20 restauration de session', t20_restauration_session),
     ('21 réglages : liste blanche', t21_reglages_liste_blanche),
+    ('23 page Réglages', t23_page_reglages),
+    ('30 Tor : fenêtre naissante', t30_tor_fenetre_naissante),
+    ('41 veille : texte tapé jamais perdu', t41_veille_saisie),
+    ('42 capture jamais jetée', t42_capture_gardee),
+    ('31 écran de bienvenue', t31_bienvenue),
     ('22 aucune erreur Kaon pendant la suite', t22_aucune_erreur),
 ]
 
@@ -781,10 +970,14 @@ def main():
     www = tempfile.mkdtemp(prefix='kaon-tests-www-')
     tmp = tempfile.mkdtemp(prefix='kaon-tests-tmp-')
     open(os.path.join(www, 'glance.html'), 'w', encoding='utf-8').write('<!doctype html><title>Glance Kaon</title><p>ok</p>')
+    champs = '<input id=s type=search><input id=v value=Paris><textarea id=t></textarea><div id=d contenteditable></div>'
+    open(os.path.join(www, 'champs.html'), 'w', encoding='utf-8').write('<!doctype html><title>Champs</title>' + champs)
+    open(os.path.join(www, 'saisie.html'), 'w', encoding='utf-8').write('<!doctype html><title>Saisie</title>' + champs + '<iframe src=champs.html></iframe>')
     port = free_port()
     with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
         for n, v in [('marionette.port', port), ('media.volume_scale', '"0.0"'), ('media.autoplay.default', 5),
-                     ('kaon.update.lastAuto', 2000000000), ('kaon.tor.updateChecked', 2000000000), ('browser.shell.checkDefaultBrowser', 'false')]:
+                     ('kaon.update.lastAuto', 2000000000), ('kaon.firstrun.done', 'true'), ('kaon.tor.updateChecked', 2000000000), ('browser.shell.checkDefaultBrowser', 'false'),
+                     ('sidebar.verticalTabs', 'true'), ('sidebar.visibility', '"always-show"')]: # test 40, qui les retire
             f.write('user_pref("%s", %s);\n' % (n, v))
     srv = start_server(www)
     proc = subprocess.Popen([KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof])

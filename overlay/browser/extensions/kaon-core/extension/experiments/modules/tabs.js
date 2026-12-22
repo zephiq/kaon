@@ -4,21 +4,36 @@
 // Chargé par parent.js dans sa portée globale : voir docs/architecture.md.
 // ---------- Mise en veille des onglets inactifs (comme l'ancien Kaon) ----------
 // Toutes les minutes : un onglet non affiché depuis kaon.sleep.minutes est déchargé (sa page est rechargée au retour).
-// Jamais l'onglet affiché, un onglet épinglé, qui joue du son, en incrustation vidéo ou en écran partagé.
-function sleepTabs() {
+// Jamais l'onglet affiché, un onglet épinglé, qui joue du son, en incrustation vidéo ou en écran partagé,
+// ni un onglet utilisé par Kaon (capture, zone détachée) ou où un texte tapé serait perdu.
+const isPlayer = (t) => t.linkedBrowser.currentURI.spec.startsWith(kaonPage('player.html')); // lecteur Kaon : rouvert, il perdrait sa provenance (Referer)
+const inUse = (t) => t.linkedBrowser.currentURI.spec === LIBRARY || capture.ids.has(t.linkedBrowser.browserId) || [...zones.values()].includes(t.linkedBrowser);
+// Texte tapé dans la page ou un de ses cadres (capture-child.mjs) ; page figée : on ne sait pas, donc oui
+async function hasDraft(t) {
+  const asked = (t.linkedBrowser.browsingContext?.getAllBrowsingContextsInSubtree() || []).map(async (bc) => {
+    try {
+      return await bc.currentWindowGlobal.getActor('KaonCapture').sendQuery('draft');
+    } catch {
+      return false; // cadre fermé ou sans acteur : rien à perdre
+    }
+  });
+  return Promise.race([Promise.all(asked).then((l) => l.includes(true)), new Promise((r) => setTimeout(r, 3000, true))]);
+}
+async function sleepTabs() {
   const span = Math.max(1, Services.prefs.getIntPref('kaon.sleep.minutes', 30)) * 60000, limit = Date.now() - span;
   let next = Date.now() + span; // aucun onglet candidat : nouvelle vérification dans une durée de veille
   for (const w of Services.wm.getEnumerator('navigator:browser')) {
     const g = Cu.waiveXrays(w).gBrowser;
     if (!g) continue;
-    for (const t of g.tabs) {
-      if (t.selected || t.pinned || !t.linkedPanel || t.linkedBrowser.currentURI.spec === LIBRARY || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy') || t.hasAttribute('sharing')) // sharing : caméra, micro ou écran partagé (appel en cours)
-        continue;
+    const awake = (t) => t.closing || t.selected || t.pinned || !t.linkedPanel || inUse(t) || isPlayer(t) || t.soundPlaying || t.pictureinpicture || t.splitview || t.hasAttribute('busy') || t.hasAttribute('sharing'); // sharing : caméra, micro ou écran partagé (appel en cours)
+    for (const t of [...g.tabs]) {
+      if (awake(t)) continue;
       if ((t.lastAccessed || Date.now()) > limit) {
         next = Math.min(next, (t.lastAccessed || Date.now()) + span);
         continue;
       }
       try {
+        if (await hasDraft(t) || awake(t)) continue; // l'onglet a pu changer pendant la question
         g.discardBrowser(t);
       } catch (e) {
         Cu.reportError(e);
@@ -32,13 +47,18 @@ function scheduleSleep() {
   clearTimeout(sleepTimer);
   sleepTimer = 0;
   if (!Services.prefs.getBoolPref('kaon.sleep.enabled', true)) return; // réglage coupé : aucun minuteur
-  sleepTimer = setTimeout(scheduleSleep, Math.max(60000, sleepTabs() - Date.now()));
+  const id = sleepTimer = setTimeout(scheduleSleep, 10 * 60000); // filet si la passe échoue
+  sleepTabs().then((next) => {
+    if (sleepTimer !== id) return; // réglage changé entre-temps
+    clearTimeout(id);
+    sleepTimer = setTimeout(scheduleSleep, Math.max(60000, next - Date.now()));
+  }).catch((e) => Cu.reportError(e));
 }
 
 // ---------- Archivage des onglets inutilisés ----------
 // kaon.archive.hours (0 = jamais) : toutes les 30 min, les onglets non affichés depuis ce délai sont fermés.
 // Fermés normalement : récupérables par Ctrl+Maj+T et la recherche d'onglets (Ctrl+Maj+A).
-function archiveTabs() {
+async function archiveTabs() {
   const ms = Services.prefs.getIntPref('kaon.archive.hours', 0) * 3600e3;
   for (const w of Services.wm.getEnumerator('navigator:browser')) {
     const g = Cu.waiveXrays(w).gBrowser;
@@ -50,8 +70,8 @@ function archiveTabs() {
         soundPlaying: t.soundPlaying,
         lastAccessed: t.lastAccessed,
         busy: t.hasAttribute('busy'),
-      // incrustation, écran partagé, Bibliothèque, ou page qui retiendrait sa fermeture (beforeunload : brouillon, formulaire)
-      keep: t.hasAttribute('sharing') || t.pictureinpicture || t.splitview || t.linkedBrowser.currentURI.spec === LIBRARY || t.linkedBrowser.hasBeforeUnload,
+      // incrustation, écran partagé, Bibliothèque, capture, zone détachée, ou page qui retiendrait sa fermeture (beforeunload : brouillon, formulaire)
+      keep: t.hasAttribute('sharing') || t.pictureinpicture || t.splitview || inUse(t) || (!!t.linkedPanel && t.linkedBrowser.hasBeforeUnload), // en veille : plus de page, la lecture échouerait et arrêterait tout l'archivage
     }));
     for (const c of logic().tabsToArchive(cands, Date.now(), ms)) {
       // formulaire modifié : la restauration de session garde son contenu (formdata) ; on n'y touche pas
@@ -61,6 +81,7 @@ function archiveTabs() {
         // état de l'onglet illisible : onglet traité normalement
       }
       try {
+        if (await hasDraft(c.tab) || c.tab.selected || c.tab.closing) continue;
         g.removeTab(c.tab, { animate: false });
       } catch (e) {
         Cu.reportError(e);
@@ -74,11 +95,8 @@ function scheduleArchive() {
   archiveTimer = 0;
   if (Services.prefs.getIntPref('kaon.archive.hours', 0) <= 0) return; // « jamais » : aucun minuteur
   archiveTimer = setTimeout(() => {
-    try {
-      archiveTabs();
-    } catch (e) {
-      Cu.reportError(e);
-    } scheduleArchive();
+    archiveTabs().catch((e) => Cu.reportError(e));
+    scheduleArchive();
   }, 30 * 60000);
 }
 

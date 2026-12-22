@@ -37,10 +37,8 @@ var KaonTheme = (() => {
   };
   // fenêtres privées : fonds violets sombres (chrome.css) ; l'accent d'un thème clair y serait illisible
   const PRIVATE = ['#120c1c', '#1a1226', '#2f2142'];
-  function privateAccent(k) {
-    const accent = legible(k.accent, PRIVATE, 3); // contours, boutons
-    return { accent, accent2: legible(k.accent2, PRIVATE, 4.5), ink: ink(accent) }; // accent2 : texte des liens
-  }
+  // fenêtre privée : violet fixe, le même que la page d'accueil privée (newtab.css) ; elle se reconnaît quel que soit le thème
+  function privateAccent() { return { accent: '#a78bfa', accent2: '#c4b5fd', ink: '#16101f' }; }
   const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
   // réglages lus : kaon.theme, kaon.accent (vide = accent du thème), kaon.theme.tb, kaon.theme.nt, kaon.theme.radius
   function tokens(p) {
@@ -87,7 +85,7 @@ if (typeof module !== 'undefined' && require.main === module) {
   const K = KaonTheme, low = (a, b, min, ...why) => { if (K.ratio(a, b) < min) { bad++; console.log('contraste faible', ...why, a, b, K.ratio(a, b).toFixed(2)); } };
   for (const t of KAON_THEMES) {
     for (const s of ['bg', 's1', 's2', 's3']) { low(t.text, t[s], 4.5, t.id, 'texte', s); low(t.muted, t[s], 4.5, t.id, 'atténué', s); }
-    const k = K.tokens({ 'kaon.theme': t.id, 'kaon.theme.tb': 'gradient' }), pa = K.privateAccent(k);
+    const k = K.tokens({ 'kaon.theme': t.id, 'kaon.theme.tb': 'gradient' }), pa = K.privateAccent();
     for (const g of [t.tb1, t.tb2]) { low(t.text, g, 4.5, t.id, 'texte/dégradé'); low(k.tbMuted, g, 4.5, t.id, 'atténué/dégradé'); low(k.tbMuted, t.s1, 4.5, t.id, 'atténué dégradé/s1'); }
     for (const b of K.PRIVATE) { low(pa.accent, b, 3, t.id, 'accent privé'); low(pa.accent2, b, 4.5, t.id, 'lien privé'); }
     low(pa.ink, pa.accent, 4.5, t.id, 'texte sur accent privé');

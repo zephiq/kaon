@@ -126,8 +126,8 @@ this.kaon = class extends ExtensionAPI {
     // aperçus et analyses de la navigation privée : effacés avec elle ; tout vidé si la mémoire manque
     Services.obs.addObserver(() => {
       for (const m of [analyses, thumbs]) for (const k of [...m.keys()]) if (k.startsWith('p|')) m.delete(k);
-      // échecs privés : leur dossier temporaire (titre, début de vidéo) ne reste pas sur le disque
-      for (const j of media.jobs) if (j.priv && j.state === 'error' && j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
+      // échecs privés : leurs fichiers temporaires (titre, début de vidéo, capture) ne restent pas sur le disque
+      for (const j of media.jobs) if (j.priv && j.state === 'error') removeParts(j);
       media.jobs = media.jobs.filter((j) => !j.priv || ['queued', 'preparing', 'running'].includes(j.state));
     }, 'last-pb-context-exited');
     Services.obs.addObserver(() => {
@@ -143,10 +143,24 @@ this.kaon = class extends ExtensionAPI {
     }, 'browser:purge-session-history');
     if (Services.prefs.prefHasUserValue('kaon.player.forget')) setTimeout(forget, 2000);
     setTimeout(() => checkUblock().catch((e) => Cu.reportError(e)), 60000);
+    // premier lancement (kaon.firstrun.done à false dans prefs/canary.js) : écran de bienvenue, une seule fois, à la place du nouvel onglet
+    const welcome = (tries = 0) => {
+      if (Services.prefs.getBoolPref('kaon.firstrun.done', true)) return;
+      const w = Cu.waiveXrays(Services.wm.getMostRecentWindow('navigator:browser'));
+      if (!w?.gBrowserInit?.delayedStartupFinished || PrivateBrowsingUtils.isWindowPrivate(w)) {
+        if (tries < 20) setTimeout(() => welcome(tries + 1), 1000);
+        return;
+      }
+      Services.prefs.setBoolPref('kaon.firstrun.done', true);
+      const blank = /^about:(blank|home|newtab)|\/newtab\.html$/.test(w.gBrowser.currentURI.spec);
+      w.openTrustedLinkIn(kaonPage('firstrun.html'), blank ? 'current' : 'tab');
+    };
+    setTimeout(welcome, 1500);
     setTimeout(() => scheduleUpdateCheck(true), 10000); // chaque lancement de Kaon : recherche de mise à jour
     // fichiers de cookies laissés par un arrêt brutal (ils contiennent des cookies, parfois de navigation privée)
     // fichiers de cookies laissés par un plantage
     IOUtils.remove(PathUtils.join(PathUtils.profileDir, 'kaon-tmp'), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
+    IOUtils.profileBeforeChange.addBlocker('Kaon : fichiers temporaires', () => clearTmp().catch((e) => Cu.reportError(e))); // et à la fermeture
     IOUtils.getChildren(PathUtils.tempDir).then((l) => {
       for (const f of l)
         if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin|kaon-dl-\d+-\d+)$/.test(PathUtils.filename(f)))
@@ -174,7 +188,8 @@ this.kaon = class extends ExtensionAPI {
       torStop();
       torGlobals(false);
       // arbre entier : yt-dlp et le ffmpeg qu'il a lancé
-      for (const j of media.jobs) if (j.proc) killTree(j.proc).catch(() => { /* processus déjà terminé */ }); Services.prefs.setIntPref('kaon.shield.total', shield.total);
+      for (const j of media.jobs) if (j.proc) killTree(j.proc).catch(() => { /* processus déjà terminé */ }); else if (j.state === 'error') removeParts(j); // partiels gardés pour « Réessayer »
+      Services.prefs.setIntPref('kaon.shield.total', shield.total);
     }, 'quit-application');
     const onWin = (win) => {
       setupWindow(win, css);
@@ -206,7 +221,7 @@ this.kaon = class extends ExtensionAPI {
       'sidebar.visibility',
       Services.prefs.getBoolPref('sidebar.verticalTabs', false) ? 'expand-on-hover' : 'hide-sidebar'
     );
-    sideMode();
+    // jamais au démarrage : le choix fait ensuite dans Firefox (barre toujours affichée) serait effacé à chaque lancement
     Services.prefs.addObserver('sidebar.verticalTabs', () => {
       sideMode();
       for (const w of Services.wm.getEnumerator('navigator:browser')) {
@@ -362,7 +377,8 @@ this.kaon = class extends ExtensionAPI {
           if (action === 'cancel') {
             await cancelJob(j);
           }
-          if (action === 'retry' && j.state === 'error' && j.url) {
+          if (action === 'retry' && j.state === 'error' && j.tracks) captureJoin(j); // capture : ses morceaux sont toujours là
+          else if (action === 'retry' && j.state === 'error' && j.url) {
             j.state = 'queued';
             j.error = '';
             mediaPump();
@@ -432,6 +448,12 @@ this.kaon = class extends ExtensionAPI {
         // ---- capture en direct ----
         async mediaCapture(tabId, action) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);
+          // outils installés pendant la capture ; sans eux dans une fenêtre Tor, l'assemblage échouerait : refusé avant de commencer
+          if (action === 'start') {
+            const ready = mediaReady(win);
+            if (win.__kaonTor) await ready.catch((e) => { throw new ExtensionUtils.ExtensionError(e.message); });
+            else ready.catch((e) => console.warn('[kaon] outils vidéo', e)); // nouvel essai à l'assemblage
+          }
           if (action === 'start') captureStart(win, b, (await pageInfo(b)).name || tab.label);
           if (action === 'stop') await captureStop(b);
           const st = capture.byBrowser.get(b);
@@ -515,11 +537,15 @@ this.kaon = class extends ExtensionAPI {
               Cu.reportError(e);
             } // une entrée refusée n'arrête pas l'import
           }
-          const hist = arr('history').filter((h) => web(h.url)).map((h) => ({ url: h.url, title: String(h.title || '').slice(0, 500), visits: [{ date: new Date(Number.isFinite(h.time) && h.time > 0 ? Math.min(h.time, Date.now()) : Date.now()) }] }));
+          const hist = arr('history').filter((h) => web(h.url) && h.url.length <= 65536 && URL.canParse(h.url)).map((h) => ({ url: h.url, title: String(h.title || '').slice(0, 500), visits: [{ date: new Date(Number.isFinite(h.time) && h.time > 0 ? Math.min(h.time, Date.now()) : Date.now()) }] }));
           // historique importé une seule fois (sinon chaque import doublerait les visites)
           if (hist.length && !Services.prefs.getBoolPref('kaon.import.historyDone', false)) {
             let n = 0;
-            await PlacesUtils.history.insertMany(hist, () => n++, (e) => Cu.reportError(e)).catch((e) => Cu.reportError(e));
+            try {
+              await PlacesUtils.history.insertMany(hist, () => n++, (e) => Cu.reportError(e));
+            } catch (e) {
+              Cu.reportError(e); // refus immédiat compris : les réglages et raccourcis sont importés quand même
+            }
             r.history = n;
             if (n) Services.prefs.setBoolPref('kaon.import.historyDone', true);
           }
