@@ -381,4 +381,4 @@ menupopup > menuitem[_moz-menuactive]:not([disabled]), menupopup > menu[_moz-men
   [id^="kaon-"]:focus-visible, .kaon-pill:focus-visible, .kaon-cb:focus-visible, .ksh button:focus-visible, .ksh input:focus-visible, .kcmd-row:focus-visible { outline-color: Highlight !important; }
 }
 /* pages de Kaon (adresse vide) : pas de pastille « extension » à côté d'un champ vide */
-#urlbar[pageproxystate="invalid"] #identity-box.extensionPage { display: none !important; }
+#urlbar:has(.urlbar-input:placeholder-shown) #identity-box.extensionPage { display: none !important; }
