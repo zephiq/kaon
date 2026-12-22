@@ -1,6 +1,6 @@
 ﻿# Batterie de tests automatiques de Kaon (Marionette). Voir tests/README.md.
 # Lance kaon.exe sur un profil jetable, exécute les tests dans la fenêtre Kaon, affiche OK / ÉCHEC, code de sortie non nul en cas d'échec.
-import sys, os, time, json, shutil, socket, subprocess, tempfile, threading, traceback, http.server
+import sys, os, time, json, base64, shutil, socket, subprocess, tempfile, threading, traceback, http.server
 
 KAON = os.environ.get('KAON_EXE', r'C:\kaon-build\obj\dist\bin\kaon.exe')
 SRC = os.environ.get('KAON_SRC', r'C:\kaon-build\src\firefox-153.9.0')
@@ -774,7 +774,7 @@ def t23_page_reglages(k, ctx):
         k.chrome("Services.prefs.setBoolPref('kaon.forceDark', false);"); page("D.dispatchEvent(new Event('visibilitychange')); await wait();")
         assert page("return it('darkSites').querySelector('input').checked") is False, 'page non remise à jour'
         # réinitialiser : la boîte s'ouvre et Annuler ne fait rien
-        r = page("[...D.querySelectorAll('.btn.danger')][0].click(); await wait(); const o = D.getElementById('dlg').open; D.querySelector('#dlg [value=no]').click(); await wait(); return [o, D.getElementById('dlg').open];")
+        r = page("D.querySelector('#s-systeme .btn.danger').click(); await wait(); const o = D.getElementById('dlg').open; D.querySelector('#dlg [value=no]').click(); await wait(); return [o, D.getElementById('dlg').open];")
         assert r == [True, False], 'confirmation : %s' % r
     finally:
         k.chrome("for (const n of arguments[0]) Services.prefs.clearUserPref(n); gBrowser.removeTab(gBrowser.selectedTab);", names)
@@ -884,6 +884,196 @@ try {
 } finally { mediaReady = ready; media.jobs = jobs; if (t.isConnected && !t.closing) g.removeTab(t, { animate: false }); g.selectedTab = keep; }
 """, {'http': ctx['http']})
 
+# ---------- modèles 3D (60 à 63), calcul, lien, veille (64 et 65) ----------
+def cube_glb():
+    import struct
+    pts = [(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+    idx = [0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3]
+    b = b''.join(struct.pack('<3f', *p) for p in pts) + struct.pack('<36H', *idx)
+    j = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0}], 'meshes': [{'primitives': [{'attributes': {'POSITION': 0}, 'indices': 1}]}],
+         'buffers': [{'byteLength': len(b)}], 'bufferViews': [{'buffer': 0, 'byteLength': 96}, {'buffer': 0, 'byteOffset': 96, 'byteLength': 72}],
+         'accessors': [{'bufferView': 0, 'componentType': 5126, 'count': 8, 'type': 'VEC3', 'min': [0,0,0], 'max': [1,1,1]}, {'bufferView': 1, 'componentType': 5123, 'count': 36, 'type': 'SCALAR'}]}
+    t = json.dumps(j).encode(); t += b' ' * (-len(t) % 4)
+    return struct.pack('<5I', 0x46546C67, 2, 28 + len(t) + len(b), len(t), 0x4E4F534A) + t + struct.pack('<2I', len(b), 0x004E4942) + b, j, b
+
+def models_site(root):
+    glb, j, bin_ = cube_glb()
+    png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpvCwAAAABJRU5ErkJggg==')
+    def w(name, data):
+        p = os.path.join(root, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'wb') as f: f.write(data if isinstance(data, bytes) else data.encode())
+    g = dict(j, buffers=[{'uri': 'scene.bin', 'byteLength': len(bin_)}], images=[{'uri': 'tex/t.png'}], textures=[{'source': 0}])
+    w('cube.glb', glb); w('faux.glb', os.urandom(3000)); w('secret.binz', os.urandom(3000)); w('donnees', glb + b'\0' * 2000)
+    w('scene.gltf', json.dumps(g)); w('scene.bin', bin_); w('tex/t.png', png)
+    w('obj/cube.obj', 'mtllib cube.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'); w('obj/cube.mtl', 'newmtl a\nmap_Kd ../tex/t.png\n')
+    w('piece.stl', 'solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n')
+    w('page.html', '<!doctype html><meta charset=utf-8><title>Modèles</title><a href="scene.gltf">scène</a> <a href="obj/cube.obj">obj</a> <a href="piece.stl" download>stl</a>'
+      '<model-viewer alt="Cube en mémoire"></model-viewer><button>Télécharger le modèle 3D</button><script>'
+      'const b = Uint8Array.from(atob("%s"), (c) => c.charCodeAt(0)); document.querySelector("model-viewer").setAttribute("src", URL.createObjectURL(new Blob([b])));'
+      'for (const u of ["cube.glb", "faux.glb", "secret.binz", "donnees"]) fetch(u);</script>' % base64.b64encode(glb).decode())
+
+M3D_WAIT = UNTIL_M3D = """
+const until = async (f, ms, m) => { for (let t = 0; t < ms; t += 100) { if (await f()) return; await sleep(100); } throw new Error(m); };
+const st = () => model3d.found.get(win.gBrowser.selectedBrowser), items = () => [...(st()?.items.values() || [])];
+const load = async (url) => { win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(url); await until(() => win.gBrowser.selectedBrowser.currentURI.spec === url && !win.gBrowser.selectedBrowser.webProgress.isLoadingDocument, 8000, 'page non chargée'); };
+"""
+
+def t60_modeles_coupes(k, ctx):
+    root = os.path.join(ctx['tmp'], 'm3d'); models_site(root)
+    ctx['m3d'] = start_server(root); ctx['m3dUrl'] = 'http://127.0.0.1:%d/page.html' % ctx['m3d'].server_address[1]
+    k.kx(M3D_WAIT + """
+ok(!Services.prefs.getBoolPref('kaon.model3d.enabled', false) && !model3d.on, 'le téléchargeur 3D doit être coupé d\\'origine');
+await load(A.url);
+await sleep(1500);
+ok(!model3d.found.get(win.gBrowser.selectedBrowser) && !win.document.getElementById('kaon-model3d'), 'coupé : rien ne doit être repéré');
+let actor = true;
+try { win.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.getActor('KaonModel'); } catch { actor = false; }
+ok(!actor && !win.__kaon3d, 'coupé : ni acteur ni écouteur');
+win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false });
+""", {'url': ctx['m3dUrl']})
+
+def t61_modeles_reperage(k, ctx):
+    k.kx(M3D_WAIT + """
+Services.prefs.setBoolPref('kaon.model3d.enabled', true);
+await load(A.url);
+await until(() => items().length >= 8, 10000, 'modèles repérés : ' + items().map((i) => i.url.slice(-24)).join(' '));
+ok(items().length === 8, 'liste : ' + items().map((i) => i.url.slice(-24)).join(' '));
+await openModels(win);
+const locked = items().filter((i) => i.locked).map((i) => i.url.split('/').pop()).sort();
+ok(JSON.stringify(locked) === '["faux.glb","secret.binz"]', 'protégés : ' + locked);
+const panel = win.document.getElementById('kaon-model3d-panel');
+ok(panel.querySelectorAll('.k3d-item').length === 6, 'lignes du panneau : ' + panel.querySelectorAll('.k3d-item').length);
+ok(panel.textContent.includes('Ce site protège son modèle') && panel.textContent.includes('Voir le bouton de téléchargement du site') && panel.textContent.includes('licence'), 'panneau : ' + panel.textContent);
+await until(() => win.document.getElementById('kaon-model3d')?.querySelector('label').getAttribute('value') === '6', 3000, 'nombre sur le bouton');
+panel.hidePopup();
+""", {'url': ctx['m3dUrl']})
+
+def t62_modeles_telechargement(k, ctx):
+    dl = os.path.join(ctx['tmp'], 'dl'); os.makedirs(dl, exist_ok=True)
+    files = k.kx(M3D_WAIT + """
+const P = Services.prefs;
+P.setIntPref('browser.download.folderList', 2); P.setStringPref('browser.download.dir', A.dl);
+const out = {};
+try {
+  for (const it of items().filter((i) => !i.locked)) out[it.url.startsWith('blob:') ? 'blob' : it.url.split('/').pop()] = (await modelDownload(win, win.gBrowser.selectedBrowser, it)).file;
+  const glb = items().find((i) => i.url.endsWith('cube.glb'));
+  const tris = modelTriangles('glb', await modelBytes(win.gBrowser.selectedBrowser, glb));
+  ok(tris.length === 12, 'aperçu : ' + tris.length + ' triangles');
+  let refused = false;
+  try { await modelDownload(win, win.gBrowser.selectedBrowser, items().find((i) => i.url.endsWith('.binz'))); } catch { refused = true; }
+  ok(refused, 'un fichier protégé ne doit pas être téléchargé');
+  const zr = Cc['@mozilla.org/libjar/zip-reader;1'].createInstance(Ci.nsIZipReader);
+  zr.open(new FileUtils.File(out['cube.obj']));
+  out.zip = [...zr.findEntries(null)].filter((n) => !n.endsWith('/')).sort();
+  zr.close();
+} finally { P.clearUserPref('browser.download.folderList'); P.clearUserPref('browser.download.dir'); }
+win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false });
+return out;
+""", {'dl': dl})
+    assert files['zip'] == ['obj/cube.mtl', 'obj/cube.obj', 'tex/t.png'], files['zip']
+    root = os.path.join(ctx['tmp'], 'm3d')
+    for name, src in [('cube.glb', 'cube.glb'), ('piece.stl', 'piece.stl'), ('donnees', 'donnees')]:
+        assert open(files[name], 'rb').read() == open(os.path.join(root, src), 'rb').read(), name + ' différent'
+    assert open(files['blob'], 'rb').read() == cube_glb()[0], 'blob différent'
+    import struct
+    b = open(files['scene.gltf'], 'rb').read()
+    assert files['scene.gltf'].endswith('.glb') and b[:4] == b'glTF' and struct.unpack('<I', b[8:12])[0] == len(b), 'GLB réuni invalide'
+    n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); binary = b[28 + n:]
+    v = j['bufferViews'][j['images'][0]['bufferView']]
+    assert len(j['buffers']) == 1 and 'uri' not in j['buffers'][0] and 'uri' not in j['images'][0], j
+    assert binary[v['byteOffset']:v['byteOffset'] + v['byteLength']] == open(os.path.join(root, 'tex', 't.png'), 'rb').read(), 'texture abîmée'
+    assert not [f for f in os.listdir(dl) if f.endswith('.part')], 'fichier partiel laissé'
+
+def t63_modeles_securite(k, ctx):
+    # fenêtre privée : la requête de Kaon reste privée (donc aiguillée par Tor comme la page), et rien ne part sans Tor prêt
+    dl = os.path.join(ctx['tmp'], 'dlp'); os.makedirs(dl, exist_ok=True)
+    k.kx(M3D_WAIT + """
+const P = Services.prefs, w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true })), seen = [];
+const spy = { observe(s) { const ch = s.QueryInterface(Ci.nsIHttpChannel); if (ch.URI.spec.endsWith('/cube.glb') && !ch.loadInfo.browsingContext) seen.push(ch.loadInfo.originAttributes.privateBrowsingId); } };
+try {
+  await until(() => w.__kaon3d && w.gBrowserInit?.delayedStartupFinished, 10000, 'fenêtre privée non prête');
+  w.gBrowser.selectedBrowser.loadURI(Services.io.newURI(A.url), { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ privateBrowsingId: 1 }) });
+  const found = () => [...(model3d.found.get(w.gBrowser.selectedBrowser)?.items.values() || [])].find((i) => i.url.endsWith('/cube.glb'));
+  await until(found, 8000, 'modèle non repéré en privé');
+  P.setIntPref('browser.download.folderList', 2); P.setStringPref('browser.download.dir', A.dl);
+  Services.obs.addObserver(spy, 'http-on-modify-request');
+  await modelDownload(w, w.gBrowser.selectedBrowser, found());
+  Services.obs.removeObserver(spy, 'http-on-modify-request');
+  ok(seen.length === 1 && seen[0] === 1, 'requête privée : ' + JSON.stringify(seen));
+  w.__kaonTor = true;
+  let refused = false;
+  try { await modelDownload(w, w.gBrowser.selectedBrowser, found()); } catch { refused = true; }
+  w.__kaonTor = false;
+  ok(refused, 'fenêtre Tor sans Tor prêt : le téléchargement devait être refusé');
+} finally { P.clearUserPref('browser.download.folderList'); P.clearUserPref('browser.download.dir'); w.close(); }
+""", {'url': ctx['m3dUrl'], 'dl': dl})
+    k.kx(M3D_WAIT + """
+const site = 'https://exemple.fr/m/a.gltf';
+for (const u of ['http://127.0.0.1/x.glb', 'http://localhost/x.glb', 'http://192.168.1.1/x.glb', 'http://[::1]/x.glb', 'http://10.1.2.3/x', 'http://routeur/x.glb', 'http://2130706433/x.glb', 'file:///c:/x.glb', 'data:text/plain,x'])
+  ok(!modelAllowed(u, site), 'adresse acceptée à tort : ' + u);
+ok(modelAllowed('https://cdn.exemple.com/x.glb', site) && modelAllowed('http://127.0.0.1:80/b.bin', 'http://127.0.0.1/a.gltf'), 'adresse saine refusée');
+ok(modelRef('tex/a%20b.png', site) === 'https://exemple.fr/m/tex/a%20b.png' && modelRef('../../../a.bin', site) === 'https://exemple.fr/a.bin', 'chemin relatif');
+for (const bad of ['https://autre.fr/a.bin', '//127.0.0.1/a.bin', 'file:///c:/a.bin', 'http://exemple.fr/a.bin']) {
+  let refused = false;
+  try { await packGltf({ asset: {}, buffers: [{ uri: bad, byteLength: 1 }] }, (u) => { modelRef(u, site); return new Uint8Array(1); }); } catch { refused = true; }
+  ok(refused, 'glTF : référence acceptée à tort : ' + bad);
+}
+let big = '';
+try { await packGltf({ asset: {}, buffers: [{ byteLength: 2147483647, extensions: { x: { fallback: true } } }] }, () => null); } catch (e) { big = e.message; }
+ok(/trop gros/.test(big), 'tampon géant annoncé : ' + big);
+const n = modelName('https://exemple.fr/..%2F..%2Fcon.glb');
+ok(!/[\\\\/]/.test(n) && n !== '..', 'nom : ' + n);
+ok(!modelLooksRight('glb', new TextEncoder().encode('<!DOCTYPE html>')), 'page d\\'erreur prise pour un modèle');
+Services.prefs.setBoolPref('kaon.model3d.enabled', false);
+ok(!model3d.on && !win.__kaon3d && !win.document.getElementById('kaon-model3d') && !win.document.getElementById('kaon-model3d-panel'), 'coupure incomplète');
+Services.prefs.clearUserPref('kaon.model3d.enabled');
+""")
+    ctx['m3d'].shutdown()
+
+def t64_calcul_lien(k, ctx):
+    k.kx(M3D_WAIT + """
+const eq = (s, v, u = '') => { const r = calculate(s); ok(r && r.value === v && r.unit === u, s + ' : ' + JSON.stringify(r)); };
+eq('12*(3+4)', '84'); eq('2 + 2,5', '4,5'); eq('15% de 80', '12'); eq('3 x 4', '12'); eq('2^10', '1024'); eq('1 000 / 8', '125');
+eq('10 km en miles', '6,21371', 'miles'); eq('100 f en c', '37,78', '°C'); eq('2 go en mo', '2000', 'mo');
+for (const s of ['bonjour', '2026', '12/05/2026', '06-12-34-56', '1.1.1.1', '10 km en kg', 'alert(1)', '1/0', '2+', 'windows 11']) ok(calculate(s) === null, 'pris pour un calcul : ' + s);
+openPalette(win);
+const d = win.document, input = d.getElementById('kaon-cmdk-in');
+input.value = '6*7'; input.dispatchEvent(new win.Event('input'));
+await until(() => d.querySelector('#kaon-cmdk .kcmd-row b')?.textContent === '42', 4000, 'résultat absent de la palette');
+d.querySelector('#kaon-cmdk .kcmd-row').click();
+const trans = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable);
+trans.init(null); trans.addDataFlavor('text/plain');
+Services.clipboard.getData(trans, Services.clipboard.kGlobalClipboard);
+const v = {}; trans.getTransferData('text/plain', v);
+ok(v.value.QueryInterface(Ci.nsISupportsString).data === '42', 'résultat non copié');
+const clean = cleanAddress(Services.io.newURI('https://exemple.fr/a?id=3&utm_source=x&fbclid=abc'));
+ok(clean === 'https://exemple.fr/a?id=3', 'lien nettoyé : ' + clean);
+const key = effectiveShortcuts().find((s) => s.id === 'copylink');
+const clash = [...d.querySelectorAll('key')].filter((e) => !e.closest('#kaon-keyset') && (e.getAttribute('key') || '').toUpperCase() === 'C' && normMods(e.getAttribute('modifiers')) === normMods(key.mods));
+ok(!clash.length, 'Ctrl+Alt+C déjà pris par Firefox');
+""")
+
+def t65_site_eveille(k, ctx):
+    url = ctx['http'] + 'glance.html'
+    k.kx(M3D_WAIT + """
+const P = Services.prefs, g = win.gBrowser, keep = g.selectedTab;
+await load(A.url);
+const t = g.selectedTab;
+g.selectedTab = keep;
+try {
+  ok(siteOf(t) === '127.0.0.1' && !neverSleep(t), 'site : ' + siteOf(t));
+  const menu = win.document.getElementById('kaon-tab-awake');
+  ok(menu, 'entrée du menu absente');
+  win.TabContextMenu.contextTab = t;
+  menu.dispatchEvent(new win.Event('command'));
+  ok(neverSleep(t) && inUse(t), 'site non retenu : ' + P.getStringPref('kaon.sleep.never'));
+  menu.dispatchEvent(new win.Event('command'));
+  ok(!neverSleep(t), 'second clic : site non retiré');
+  P.setStringPref('kaon.sleep.never', '{illisible');
+  ok(!neverSleep(t), 'liste illisible');
+} finally { P.clearUserPref('kaon.sleep.never'); g.removeTab(t, { animate: false }); }
+""", {'url': url})
+
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
     errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e]
@@ -925,6 +1115,169 @@ def t31_bienvenue(k, ctx):
         k.chrome("gBrowser.removeTab(gBrowser.selectedTab); if (arguments[0]) Services.prefs.setStringPref('kaon.theme', arguments[0]); else Services.prefs.clearUserPref('kaon.theme');", keep)
         k.m.switch_to_window(k.m.window_handles[0], focus=False)
 
+def t54_mouvement(k, ctx):
+    k.kx("""
+const P = Services.prefs, d = win.document, g = win.gBrowser, keep = P.getStringPref('kaon.spaces', '');
+const wait = async (f, ms) => { for (const t = Date.now(); !f() && Date.now() - t < ms;) await sleep(10); return f(); };
+try {
+  // les pastilles survivent au changement d'espace ; au clavier, le focus reste dessus
+  P.setStringPref('kaon.spaces', JSON.stringify([{ id: 1, name: 'Un' }, { id: 2, name: 'Deux' }])); switchSpace(win, 1); paintSpaces(win);
+  const [a, b] = d.querySelectorAll('.kaon-space');
+  win.ToolbarKeyboardNavigator._focusButton(b); b.doCommand(); await sleep(100);
+  ok(b.isConnected && b.getAttribute('aria-pressed') === 'true' && a.getAttribute('aria-pressed') === 'false', 'pastilles redessinées');
+  ok(d.activeElement === b, 'focus perdu en changeant de pastille');
+  switchSpace(win, 1);
+  for (const m of ['normal', 'less', 'none']) {
+    P.setStringPref('kaon.ui.motion', m); await sleep(100);
+    // onglet fermé : Firefox attend une fin de transition, jamais son délai de secours de 3 s
+    const t = g.addTrustedTab('about:blank', { skipAnimation: true }); await sleep(200);
+    g.removeTab(t, { animate: true }); ok(await wait(() => !t.isConnected, 1000), 'onglet fermé resté là, animations : ' + m);
+    // voile fermé : introuvable tout de suite, retiré ensuite
+    openPalette(win); const v = d.getElementById('kaon-cmdk'); closeLayer(win, v);
+    ok(!d.getElementById('kaon-cmdk') && await wait(() => !v.isConnected, 500), 'voile resté, animations : ' + m);
+  }
+} finally {
+  P.clearUserPref('kaon.ui.motion'); switchSpace(win, 1);
+  if (keep) P.setStringPref('kaon.spaces', keep); else P.clearUserPref('kaon.spaces');
+  paintSpaces(win);
+}""")
+
+def t50_personnalisation(k, ctx):
+    k.kx("""
+const P = Services.prefs, root = win.document.documentElement, v = (n) => root.style.getPropertyValue(n).trim();
+const names = ['kaon.theme', 'kaon.theme.auto', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.themes.custom', 'kaon.theme.draft', 'kaon.accent', 'kaon.ui.motion', 'kaon.ui.tabShape', 'ui.systemUsesDarkTheme'];
+const c = { id: 'cabc', name: 'Essai', bg: '#777777', accent: '#ff0000', contrast: 1 };
+themeTokens(); const T = kaonThemeLib.KaonTheme;
+try {
+  // thème créé : appliqué à la fenêtre, fond trop gris ramené, texte lisible
+  P.setStringPref('kaon.themes.custom', JSON.stringify([c])); P.setStringPref('kaon.theme', 'cabc');
+  const b = T.build(c);
+  ok(v('--k-bg') === b.bg && b.bg !== '#777777' && T.ratio(b.text, b.bg) >= 4.5, 'thème créé non appliqué : ' + v('--k-bg'));
+  // aperçu : prend la place du thème, puis la rend
+  P.setStringPref('kaon.theme.draft', JSON.stringify({ name: '', bg: '#000000', accent: '#00ff00', contrast: 0 }));
+  ok(v('--k-bg') === '#000000' && v('--k-accent') === '#00ff00', 'aperçu non appliqué');
+  P.clearUserPref('kaon.theme.draft'); ok(v('--k-bg') === b.bg, 'aperçu non retiré');
+  // accent libre illisible sur ce fond : corrigé
+  P.setStringPref('kaon.theme', 'aube'); P.setStringPref('kaon.accent', '#ffff00');
+  ok(T.ratio(v('--k-accent'), '#f4f5f8') >= 3, 'accent libre illisible : ' + v('--k-accent'));
+  P.clearUserPref('kaon.accent');
+  // jour et nuit suivent Windows
+  P.setStringPref('kaon.theme.light', 'sable'); P.setStringPref('kaon.theme.dark', 'ocean'); P.setBoolPref('kaon.theme.auto', true);
+  for (const [dark, bg] of [[0, '#f6efe2'], [1, '#0b1a26'], [0, '#f6efe2']]) {
+    P.setIntPref('ui.systemUsesDarkTheme', dark); await sleep(400);
+    ok(v('--k-bg') === bg, 'mode Windows ' + dark + ' : fond ' + v('--k-bg'));
+  }
+  // onglets et animations
+  P.setStringPref('kaon.ui.tabShape', 'pill'); P.setStringPref('kaon.ui.motion', 'none');
+  const tab = win.gBrowser.selectedTab.querySelector('.tab-background');
+  ok(root.getAttribute('kaon-tabs') === 'pill' && win.getComputedStyle(tab).borderTopLeftRadius === '999px', 'onglets en pilule');
+  ok(root.getAttribute('kaon-motion') === 'none' && win.getComputedStyle(tab).transitionDuration === '0s', 'animations non coupées');
+  // import : une liste piégée est refusée en entier
+  const got = (x) => readSettings({ prefs: { 'kaon.themes.custom': JSON.stringify(x) } }).prefs.length;
+  ok(got([c]) === 1, 'thème sain refusé');
+  ok(got([c, { ...c, bg: 'url(x)' }]) === 0 && got([{ ...c, name: '<b>' }]) === 0 && got({}) === 0, 'thème piégé accepté');
+  ok(readSettings({ prefs: { 'kaon.theme.draft': '{}', 'kaon.ui.motion': 'x' } }).prefs.length === 0, 'aperçu ou valeur inconnue importés');
+} finally { for (const n of names) P.clearUserPref(n); }
+""")
+
+def t51_createur_theme(k, ctx):
+    url = ctx['base'] + 'reglages.html#apparence'
+    k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", url); wait_loaded(k, url); time.sleep(1)
+    k.m.switch_to_window(k.chrome("return ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager.getIdForBrowser(gBrowser.selectedBrowser);"), focus=False)
+    def page(js):
+        k.m.set_context('content')
+        try: return k.m.execute_async_script("const done = arguments[arguments.length - 1], D = document, wait = (ms = 400) => new Promise((r) => setTimeout(r, ms)), $ = (s) => D.querySelector(s), btn = (t) => [...D.querySelectorAll('#s-apparence .btn')].find((b) => b.textContent === t && b.checkVisibility());\n(async () => {" + js + "})().then((v) => done(v ?? null), (e) => done('ERR ' + e));")
+        finally: k.m.set_context('chrome')
+    bar = "return document.documentElement.style.getPropertyValue('--k-bg').trim();"
+    pref = lambda n: k.chrome("return Services.prefs.getStringPref(arguments[0], '');", n)
+    try:
+        page("btn('Créer').click(); await wait(); const set = (s, v) => { $(s).value = v; $(s).dispatchEvent(new Event('input', { bubbles: true })); }; set('#thBg', '#101828'); set('#thAccent', '#ff8800'); $('#thName').value = 'Mon essai'; await wait(700);")
+        assert k.chrome(bar) == '#101828', 'aperçu absent de la fenêtre : ' + k.chrome(bar)
+        page("btn('Annuler').click(); await wait();")
+        assert k.chrome(bar) == '#161d24' and not pref('kaon.theme.draft'), 'annulation : ' + k.chrome(bar)
+        page("btn('Créer').click(); await wait(); $('#thBg').value = '#101828'; $('#thName').value = 'Mon essai'; $('#thBg').dispatchEvent(new Event('input')); await wait(500); btn('Enregistrer').click(); await wait(900);")
+        l = json.loads(pref('kaon.themes.custom'))
+        assert len(l) == 1 and l[0]['name'] == 'Mon essai' and pref('kaon.theme') == l[0]['id'] and k.chrome(bar) == '#101828', 'enregistrement : %s' % l
+        r = page("btn('Modifier').click(); await wait(); btn('Copier le code').click(); await wait(); const t = $('.editor .msg').textContent; btn('Supprimer').click(); await wait(); D.getElementById('dlgOk').click(); await wait(900); return t;")
+        code = 'kaon1:101828:' + l[0]['accent'][1:] + ':1:Mon essai'
+        assert code in r and json.loads(pref('kaon.themes.custom')) == [] and k.chrome(bar) == '#161d24', 'code ou suppression : %s' % r
+        r = page("const c = $('#thCode'); c.value = 'kaon1:zzz'; btn('Ajouter').click(); await wait(); const bad = c.closest('.item').querySelector('.msg').textContent; c.value = " + json.dumps(code) + "; btn('Ajouter').click(); await wait(900); return bad;")
+        assert 'non reconnu' in r and json.loads(pref('kaon.themes.custom'))[0]['name'] == 'Mon essai', 'import de code : %s' % r
+        r = page("const q = D.getElementById('q'), out = []; for (const w of ['creer theme', 'importer theme', 'jour nuit', 'couleur libre', 'animations', 'forme onglets']) { q.value = w; q.dispatchEvent(new Event('input')); out.push([w, [...D.querySelectorAll('.item')].filter((e) => e.checkVisibility()).length]); } q.value = ''; q.dispatchEvent(new Event('input')); return out;")
+        assert all(n for _, n in r), 'recherche : %s' % r
+        # suivre Windows : l'activer garde le thème affiché
+        page("$('[data-key=themeAuto] input').click(); await wait(700);")
+        assert k.chrome(bar) == '#101828' and k.chrome("return Services.prefs.getBoolPref('kaon.theme.auto');"), 'activation : ' + k.chrome(bar)
+    finally:
+        k.chrome("for (const n of ['kaon.theme', 'kaon.theme.auto', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.themes.custom', 'kaon.theme.draft', 'kaon.accent']) Services.prefs.clearUserPref(n); gBrowser.removeTab(gBrowser.selectedTab);")
+        k.m.switch_to_window(k.m.window_handles[0])
+
+def t52_espaces_texte_accueil(k, ctx):
+    k.kx("""
+const P = Services.prefs, root = win.document.documentElement, v = (n) => root.style.getPropertyValue(n).trim();
+const names = ['kaon.spaces', 'kaon.spaces.current', 'kaon.ui.textSize'];
+const keep = P.prefHasUserValue('kaon.spaces') ? P.getStringPref('kaon.spaces') : null, first = spacesList()[0].id;
+const tabs0 = new Set(win.gBrowser.tabs);
+themeTokens(); const T = kaonThemeLib.KaonTheme, bgOf = (id) => T.tokens({ 'kaon.theme': id }).bg;
+try {
+  addSpace(win); const id = spacesList().at(-1).id; await sleep(200);
+  setSpaceLook(id, 'theme', 'ocean'); setSpaceLook(id, 'icon', '🎓'); setSpaceLook(id, 'color', '#112233');
+  ok(v('--k-bg') === bgOf('ocean'), "thème de l'espace non appliqué : " + v('--k-bg'));
+  const pill = win.document.querySelector('#kaon-spaces .kaon-space.active');
+  ok(pill.querySelector('.kaon-space-icon')?.getAttribute('value') === '🎓' && pill.style.getPropertyValue('--dot') === '#112233', 'pastille : icône ou couleur');
+  switchSpace(win, first); ok(v('--k-bg') === bgOf('kaon'), 'retour : thème global attendu, ' + v('--k-bg'));
+  switchSpace(win, id); ok(v('--k-bg') === bgOf('ocean'), 'second passage : thème non appliqué');
+  setSpaceLook(id, 'theme', ''); setSpaceLook(id, 'accent', '#f472b6');
+  ok(v('--k-bg') === bgOf('kaon') && v('--k-accent') === '#f472b6', 'accent seul');
+  // liste refusée : champ inconnu, couleur, icône ou thème douteux
+  const good = { id: 1, name: 'A' };
+  ok(validSpaces(JSON.stringify([{ ...good, icon: '✈️', accent: '#000000' }])), 'liste saine refusée');
+  for (const x of [{ color: 'red' }, { icon: '<b>' }, { icon: 'x'.repeat(9) }, { theme: 'url(a)' }, { autre: 1 }]) ok(!validSpaces(JSON.stringify([{ ...good, ...x }])), 'accepté : ' + JSON.stringify(x));
+  // taille du texte : fenêtre et onglets, puis retour aux valeurs d'origine
+  const tab = () => win.getComputedStyle(win.gBrowser.selectedTab.querySelector('.tab-label')).fontSize;
+  const before = tab();
+  P.setStringPref('kaon.ui.textSize', 'large'); ok(tab() === '14px' && v('--k-fs-md') === '14.6px', 'grand texte : ' + tab() + ' ' + v('--k-fs-md'));
+  P.clearUserPref('kaon.ui.textSize'); ok(tab() === before && !v('--k-fs-md'), 'retour à la taille normale : ' + tab());
+} finally {
+  for (const n of names) P.clearUserPref(n);
+  if (keep !== null) P.setStringPref('kaon.spaces', keep);
+  switchSpace(win, spacesList()[0].id);
+  win.gBrowser.removeTabs(win.gBrowser.tabs.filter((t) => !tabs0.has(t)));
+}
+""")
+
+def t53_accueil_et_espaces_reglages(k, ctx):
+    handle = lambda: k.m.switch_to_window(k.chrome("return ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager.getIdForBrowser(gBrowser.selectedBrowser);"), focus=False)
+    def page(js):
+        k.m.set_context('content')
+        try: return k.m.execute_async_script("const done = arguments[arguments.length - 1], D = document, wait = (ms = 500) => new Promise((r) => setTimeout(r, ms)), $ = (s) => D.querySelector(s);\n(async () => {" + js + "})().then((v) => done(v ?? null), (e) => done('ERR ' + e));")
+        finally: k.m.set_context('chrome')
+    def tab(url):
+        k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", url); wait_loaded(k, url); time.sleep(1.5); handle()
+    names = ['kaon.spaces', 'kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.clock', 'kaon.ntp.message']
+    n = 0
+    try:
+        tab(ctx['base'] + 'newtab.html'); n += 1
+        assert page("return [D.body.dataset.tiles, $('#top a').hidden, $('#greet').classList.contains('hidden')];") == ['normal', False, True], 'page par défaut changée'
+        r = page("""$('#themeBtn').click(); await wait(); const panel = $('#themePanel'), box = (t) => [...panel.querySelectorAll('.tp-check')].find((l) => l.textContent === t).querySelector('input');
+          box('Horloge').click(); await wait(); box('Liens du haut').click(); await wait();
+          const m = panel.querySelector('.field'); m.value = '<b>Sam</b>'; m.dispatchEvent(new Event('change')); await wait();
+          [...panel.querySelectorAll('[aria-label="Taille des raccourcis"] button')][2].click(); await wait();
+          return [D.body.dataset.tiles, $('#top a').hidden, $('#clock').textContent, $('#hello').textContent, $('#hello').children.length];""")
+        assert r[0] == 'large' and r[1] is True and len(r[2]) == 5 and r[3] == '<b>Sam</b>' and r[4] == 0, 'panneau Personnaliser : %s' % r
+        tab(ctx['base'] + 'reglages.html#barre'); n += 1
+        r = page("""await wait(); const set = async (id, v) => { const c = D.getElementById(id); c.value = v; c.dispatchEvent(new Event('change')); await wait(); };
+          await set('sp1-icon', '🏠'); await set('sp1-theme', 'sable'); const bad = $('.spaces').previousElementSibling.textContent;
+          await set('sp1-icon', 'a b'); return [bad, $('.spaces').previousElementSibling.textContent, D.documentElement.style.getPropertyValue('--bg')];""")
+        v = json.loads(k.chrome("return Services.prefs.getStringPref('kaon.spaces');"))
+        assert v == [{'id': 1, 'name': 'Perso', 'icon': '🏠', 'theme': 'sable'}], 'espace enregistré : %s' % v
+        assert 'Échec' in r[1] and r[2] == '#f6efe2', 'refus affiché et page aux couleurs de son espace : %s' % r
+        r = page("const q = D.getElementById('q'), out = []; for (const w of ['espaces theme', 'taille du texte', 'horloge', 'taille des raccourcis']) { q.value = w; q.dispatchEvent(new Event('input')); out.push([w, [...D.querySelectorAll('.item')].filter((e) => e.checkVisibility()).length]); } return out;")
+        assert all(x for _, x in r), 'recherche : %s' % r
+    finally:
+        k.chrome("for (const p of arguments[0]) Services.prefs.clearUserPref(p); for (let i = 0; i < arguments[1]; i++) gBrowser.removeTab(gBrowser.selectedTab);", names, n)
+        k.m.switch_to_window(k.m.window_handles[0])
+
 TESTS = [
     ('01 démarrage sans erreur Kaon', t01_demarrage),
     ('40 barre latérale : choix gardé au démarrage', t40_barre_laterale), # avant le 15, qui change ce réglage
@@ -953,6 +1306,17 @@ TESTS = [
     ('41 veille : texte tapé jamais perdu', t41_veille_saisie),
     ('42 capture jamais jetée', t42_capture_gardee),
     ('31 écran de bienvenue', t31_bienvenue),
+    ('50 personnalisation : thèmes créés, jour et nuit, onglets', t50_personnalisation),
+    ('51 créateur de thème dans les Réglages', t51_createur_theme),
+    ('52 espaces, taille du texte', t52_espaces_texte_accueil),
+    ('53 page d\'accueil et espaces dans les Réglages', t53_accueil_et_espaces_reglages),
+    ('54 mouvement : pastilles gardées, onglets et voiles fermés à temps', t54_mouvement),
+    ('60 modèles 3D : coupé d\'origine, ne coûte rien', t60_modeles_coupes),
+    ('61 modèles 3D : repérage et panneau', t61_modeles_reperage),
+    ('62 modèles 3D : téléchargements', t62_modeles_telechargement),
+    ('63 modèles 3D : sécurité et coupure', t63_modeles_securite),
+    ('64 calcul et lien sans pistage', t64_calcul_lien),
+    ('65 site toujours éveillé', t65_site_eveille),
     ('22 aucune erreur Kaon pendant la suite', t22_aucune_erreur),
 ]
 

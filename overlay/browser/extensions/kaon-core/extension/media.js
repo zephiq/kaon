@@ -112,13 +112,29 @@ async function renderJobs() {
   const n = (renderJobs.n = (renderJobs.n || 0) + 1), jobs = await K.mediaJobs(); // léger : pas d'analyse de la page
   if (n !== renderJobs.n) return; // une réponse plus récente est déjà passée
   const key = JSON.stringify(jobs); if (key === renderJobs.key) return; renderJobs.key = key; // redessiner seulement si ça change : un clic n'est plus perdu
-  $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
-    const live = ['running', 'preparing', 'queued'].includes(j.state);
+  // une ligne ne change de forme qu'avec l'état ; entre deux, seuls le texte et la barre bougent (bouton survolé et barre gardés)
+  const shape = JSON.stringify(jobs.map((j) => [j.id, j.state, j.title, j.thumb, j.kind, j.error, j.tor]));
+  const place = (bar, j) => { bar.firstChild.style.transform = `translateX(${Math.max(0, Math.min(100, +j.pct || 0)) - 100}%)`; };
+  const describe = (j) => {
     // étape en cours quand plusieurs fichiers sont téléchargés puis réunis (image, chaque langue…) : « 2/4 »
     const step = j.total > 1 && j.state === 'running' ? `Étape ${Math.min(j.step || 1, j.total)}/${j.total}` : '';
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
-    const detail = j.state === 'error' ? j.error || STATE.error : j.state === 'cancelled' && j.error ? 'Annulé. ' + j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
+    return j.state === 'error' ? j.error || STATE.error : j.state === 'cancelled' && j.error ? 'Annulé. ' + j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state] || '';
+  };
+  if (jobs.length && shape === renderJobs.shape) {
+    jobs.forEach((j, i) => {
+      const row = $('jobs').children[i], small = row.querySelector('small'), bar = row.querySelector('.bar');
+      small.title = describe(j); small.textContent = (j.tor ? 'Tor · ' : '') + small.title;
+      if (bar) place(bar, j);
+    });
+    return;
+  }
+  renderJobs.shape = shape;
+  $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
+    const live = ['running', 'preparing', 'queued'].includes(j.state);
+    const detail = describe(j), bar = live && j.state !== 'queued' ? el('div', { className: 'bar' }, el('i')) : ''; // en attente : le texte suffit
+    if (bar) place(bar, j);
     const icon = (svg, title, action) => { const b = el('button', { className: 'btn icon jb', type: 'button', title }); b.setAttribute('aria-label', title + ' : ' + j.title); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(j.id, action).then(renderJobs, () => { b.disabled = false; }); }; return b; };
     const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5v13l11-6.5z"/></svg>';
     const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
@@ -131,7 +147,7 @@ async function renderJobs() {
         el('div', { className: 'job-info' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
           el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail })),
         el('span', { className: 'job-act' }, ...actions)),
-      live ? el('div', { className: 'bar' }, Object.assign(el('i'), { style: `width:${Math.max(0, Math.min(100, +j.pct || 0))}%` })) : '');
+      bar);
   }) : [el('div', { className: 'mp-note', textContent: 'Aucun téléchargement.' })]));
 }
 

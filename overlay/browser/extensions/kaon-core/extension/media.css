@@ -49,8 +49,7 @@ body:has(#page .mp-row) .mp-thumb { display: none; } /* l'image est déjà dans 
 .job-info small.err { color: var(--red); }
 .job-info small.ok { color: var(--ok); }
 .job-act { display: flex; flex: none; gap: 4px; }
-.bar { height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--s3); }
-.bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.bar { height: 4px; }
 .mp-cap { padding: 12px; }
 .mp-cap .mp-note { padding: 0 0 12px; }
 .rec { width: 100%; }
@@ -67,7 +66,6 @@ details#othersBox summary { padding: 4px; color: var(--muted); font-size: var(--
 .empty { padding-block: 40px 24px; }
 body.novideo :is(#pageHead, #page, #streamsTitle, #streams) { display: none; }
 @media (forced-colors: active) {
-  .badge, .bar { border: 1px solid ButtonText; }
-  .bar i { forced-color-adjust: none; background: Highlight; }
+  .badge { border: 1px solid ButtonText; }
   .rec.on { background: Highlight; color: HighlightText; }
 }

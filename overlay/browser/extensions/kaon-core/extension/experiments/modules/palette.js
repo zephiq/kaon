@@ -35,6 +35,9 @@ const PALETTE_ICONS = {
   settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   camera: 'M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM12 9.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7L12 17',
+  cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  calc: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
 };
 function paletteIcon(d, name) {
@@ -68,6 +71,8 @@ function paletteActions(win) {
     // outil de Firefox : absent tant que distribution/policies.json le coupe (DisableFirefoxScreenshots)
     ...(Services.prefs.getBoolPref('screenshots.browser.component.enabled', false) ? [['Capture d\'écran', '', () => Services.obs.notifyObservers(win, 'menuitem-screenshot'), 'camera']] : []),
     ['Bouclier', '', () => openShield(win), 'shield'],
+    ['Copier le lien sans pistage', shortcutText('copylink'), () => copyCleanLink(win), 'link'],
+    ...(model3d.on && model3d.found.get(win.gBrowser.selectedBrowser) ? [['Modèles 3D de la page', '', () => openModels(win), 'cube']] : []),
     ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win), 'brush']] : []),
     ['Personnaliser ce site (CSS)', '', () => openBoost(win), 'code'],
     [Services.prefs.getBoolPref('kaon.forceDark', false) ? 'Ne plus forcer le thème sombre sur les sites' : 'Forcer le thème sombre sur les sites', '', () => Services.prefs.setBoolPref('kaon.forceDark', !Services.prefs.getBoolPref('kaon.forceDark', false)), 'moon'],
@@ -118,6 +123,7 @@ function openPalette(win, mode) {
   };
   const back = H('div');
   back.id = 'kaon-cmdk';
+  back.className = 'k-veil kaon-cmdk';
   const box = H('div', 'kcmd-box');
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', tabsOnly ? 'Recherche d\'onglets' : 'Palette de commandes');
@@ -145,7 +151,7 @@ function openPalette(win, mode) {
   d.documentElement.append(back);
   let items = [], sel = 0, gen = 0;
   const close = () => {
-    back.remove();
+    closeLayer(win, back);
     win.gBrowser.selectedBrowser.focus();
   };
   const host = (u) => {
@@ -211,7 +217,7 @@ function openPalette(win, mode) {
   };
   const run = (i, newTab) => {
     const it = items[i];
-    if (!it || !back.isConnected) return; // déjà lancée (Entrée tapée deux fois pendant la recherche)
+    if (!it || !back.id) return; // déjà lancée (Entrée tapée deux fois pendant la recherche)
     close();
     it.run(newTab);
   };
@@ -251,6 +257,8 @@ function openPalette(win, mode) {
       sel = 0;
       return paint();
     }
+    const calc = calculate(raw); // en tête : Entrée copie le résultat
+    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [calc.value, calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(calc.value) });
     for (const [label, kbd, fn, ico] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Actions', ico, title: label, kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));

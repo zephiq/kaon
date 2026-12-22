@@ -27,6 +27,44 @@ function spacesList() {
   return [{ id: 1, name: 'Perso' }];
 }
 const saveSpaces = (l) => Services.prefs.setStringPref('kaon.spaces', JSON.stringify(l));
+// apparence propre à un espace : couleur et icône de la pastille, thème et accent de la fenêtre ; absent = comme le reste de Kaon
+const SPACE_ICONS = ['🏠', '💼', '🎓', '🎮', '🎵', '🛒', '📚', '✈️'];
+const SPACE_RULES = {
+  id: (v) => Number.isInteger(v) && v >= 1, name: (v) => typeof v === 'string' && v.length <= 30,
+  color: (v) => /^#[0-9a-f]{6}$/i.test(v), accent: (v) => /^#[0-9a-f]{6}$/i.test(v), theme: (v) => /^[a-z0-9]{1,20}$/.test(v), icon: (v) => /^[^\s<>]{1,8}$/.test(v),
+};
+// liste écrite par les Réglages ou un fichier importé : champs connus et exacts seulement
+function validSpaces(json) {
+  try {
+    const l = JSON.parse(json);
+    return Array.isArray(l) && l.length <= 20 && new Set(l.map((x) => x?.id)).size === l.length &&
+      l.every((s) => SPACE_RULES.id(s?.id) && typeof s.name === 'string' && Object.entries(s).every(([k, v]) => SPACE_RULES[k]?.(v)));
+  } catch {
+    return false;
+  }
+}
+function setSpaceLook(id, key, value) {
+  const l = spacesList(), s = l.find((x) => x.id === id);
+  if (!s) return;
+  if (value) s[key] = value; else delete s[key];
+  saveSpaces(l); // l'observateur (theme.js) repeint toutes les fenêtres
+}
+function spaceLook(win) {
+  if (!win || PrivateBrowsingUtils.isWindowPrivate(win)) return null;
+  const s = spacesList().find((x) => x.id === win.__kaonSpace);
+  return s && (s.theme || s.accent) ? { theme: s.theme, accent: s.accent } : null;
+}
+// thème de l'espace appliqué quand on y passe, en fondu (chrome.css : kaon-fade)
+function applyLook(win) {
+  const look = JSON.stringify(spaceLook(win));
+  if (look === (win.__kaonLook ?? 'null')) return;
+  win.__kaonLook = look;
+  const root = win.document.documentElement;
+  root.setAttribute('kaon-fade', '');
+  win.clearTimeout(win.__kaonFade);
+  win.__kaonFade = win.setTimeout(() => root.removeAttribute('kaon-fade'), 400);
+  applyAccent(win);
+}
 const tabSpace = (tab, def) => +SessionStore.getCustomTabValue(tab, 'kaonSpace') || def;
 const setTabSpace = (tab, id) => SessionStore.setCustomTabValue(tab, 'kaonSpace', String(id));
 const allBrowserWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaon && !w.closed);
@@ -76,7 +114,15 @@ function applySpace(win, skip = new Set()) { // skip : onglets sur le point d'ê
   for (const t of g.tabs) (t.__kaonSpace === cur ? g.showTab(t) : g.hideTab(t));
   paintSpaces(win);
 }
+// les onglets du nouvel espace arrivent du côté où il se trouve ; déjà cliquables, et un autre changement repart aussitôt
+function spaceArrival(win, dir) {
+  const m = motion(win), strip = win.gBrowser.tabContainer.arrowScrollbox;
+  if (!dir || m === 'none') return;
+  strip.__kaonArrival?.cancel();
+  strip.__kaonArrival = strip.animate([{ opacity: 0, transform: m === 'normal' ? `translateX(${dir * 8}px)` : 'none' }, { opacity: 1, transform: 'none' }], { duration: m === 'normal' ? 160 : 80, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
 function switchSpace(win, id) {
+  const order = spacesList().map((s) => s.id), dir = Math.sign(order.indexOf(id) - order.indexOf(curSpace(win)));
   win.__kaonSpace = id;
   Services.prefs.setIntPref('kaon.spaces.current', id);
   try {
@@ -85,6 +131,7 @@ function switchSpace(win, id) {
     // fenêtre pas encore suivie par la session : la préférence suffit
   }
   applySpace(win);
+  spaceArrival(win, dir);
 }
 function addSpace(win) {
   // numéro jamais réutilisé : un onglet d'un espace supprimé (session, autre fenêtre) n'atterrit pas dans le nouveau
@@ -127,19 +174,35 @@ function paintSpaces(win) {
   const box = win.document.getElementById('kaon-spaces');
   if (!box) return;
   const d = win.document, cur = curSpace(win);
-  box.replaceChildren();
   if (PrivateBrowsingUtils.isWindowPrivate(win)) {
     const p = d.createElementNS(XHTML, 'span');
     p.className = 'kaon-pill kaon-private';
-    p.textContent = 'Navigation privée';
+    p.textContent = 'Privé';
+    p.setAttribute('role', 'img'); // nom complet pour les lecteurs d'écran ; à l'œil, l'onglet le dit déjà
+    p.setAttribute('aria-label', 'Navigation privée');
     p.title = 'Navigation privée : ni historique, ni cookies, ni mots de passe conservés';
-    return box.append(p);
+    return box.replaceChildren(p);
   }
+  applyLook(win);
+  // même liste : les pastilles restent (focus gardé), seul le fond de l'espace actif glisse vers la nouvelle
+  const pills = [...box.querySelectorAll('.kaon-space')], list = JSON.stringify(spacesList());
+  if (pills.length && box.__kaonList === list) {
+    const old = pills.find((b) => b.classList.contains('active')), next = pills[spacesList().findIndex((s) => s.id === cur)];
+    if (old === next) return;
+    const from = old?.getBoundingClientRect();
+    for (const b of pills) {
+      b.classList.toggle('active', b === next);
+      b.setAttribute('aria-pressed', String(b === next));
+    }
+    return themeLib().KaonTheme.slide(from, next, '::after');
+  }
+  box.__kaonList = list;
+  box.replaceChildren();
   spacesList().forEach((s, i) => {
     const b = pillButton(d, 'kaon-pill kaon-space' + (s.id === cur ? ' active' : ''), s.name);
     b.setAttribute('aria-pressed', String(s.id === cur));
     b.setAttribute('toolbartabstop', 'true'); // atteignable par Tab, puis Entrée ou Espace
-    b.style.setProperty('--dot', SPACE_COLORS[i % SPACE_COLORS.length]);
+    b.style.setProperty('--dot', s.color || SPACE_COLORS[i % SPACE_COLORS.length]);
     // contenu propre : point de couleur, nom, croix de fermeture (visible au survol)
     const name = d.createXULElement('label');
     name.className = 'kaon-space-name';
@@ -148,6 +211,13 @@ function paintSpaces(win) {
     x.className = 'kaon-space-x';
     x.setAttribute('tooltiptext', 'Supprimer l\'espace et ses onglets');
     x.hidden = spacesList().length < 2;
+    if (s.icon) { // l'icône remplace le point
+      const ic = d.createXULElement('label');
+      ic.className = 'kaon-space-icon';
+      ic.setAttribute('value', s.icon);
+      b.classList.add('has-icon');
+      b.append(ic);
+    }
     b.append(name, x);
     x.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -157,7 +227,10 @@ function paintSpaces(win) {
     b.title = s.name + ' · Double-clic : renommer · Clic droit : menu · Déposez un onglet ici pour l\'y déplacer';
     // « command » : clic, Entrée et Espace
     b.addEventListener('command', (e) => {
-      if (!e.sourceEvent?.target?.classList?.contains('kaon-space-x')) switchSpace(win, s.id);
+      if (e.sourceEvent?.target?.classList?.contains('kaon-space-x')) return;
+      const kept = d.activeElement === b;
+      switchSpace(win, s.id);
+      if (kept) win.ToolbarKeyboardNavigator._focusButton(b); // au clavier : Firefox vient de donner le focus à la page
     });
     b.ondblclick = () => renameSpace(win, s.id);
     // clic droit : menu de l'espace (et pas celui de la barre d'outils)
@@ -202,6 +275,35 @@ function spaceMenu(win, id) {
     pop.append(m);
   };
   item('Renommer', () => renameSpace(win, id));
+  const space = spacesList().find((s) => s.id === id);
+  const sub = (label, key, choices) => {
+    const menu = d.createXULElement('menu'), inner = d.createXULElement('menupopup');
+    menu.setAttribute('label', label);
+    for (const [value, text] of choices) {
+      const m = d.createXULElement('menuitem');
+      m.setAttribute('label', text);
+      m.setAttribute('type', 'radio');
+      if ((space[key] || '') === value) m.setAttribute('checked', 'true');
+      m.addEventListener('command', () => setSpaceLook(id, key, value));
+      inner.append(m);
+    }
+    menu.append(inner);
+    pop.append(menu);
+    return inner;
+  };
+  sub('Icône', 'icon', [['', 'Aucune (point de couleur)'], ...SPACE_ICONS.map((e) => [e, e])]).append((() => {
+    const m = d.createXULElement('menuitem');
+    m.setAttribute('label', 'Un autre emoji…');
+    m.addEventListener('command', () => {
+      const v = { value: space.icon || '' };
+      if (!Services.prompt.prompt(win, 'Icône de l\'espace', 'Un emoji ou un signe (vide pour aucun) :', v, null, {})) return;
+      const icon = v.value.trim();
+      if (!icon || SPACE_RULES.icon(icon)) setSpaceLook(id, 'icon', icon);
+    });
+    return m;
+  })());
+  sub('Couleur de la pastille', 'color', [['', 'Comme d\'habitude'], ['#f6c33c', 'Canari'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#a78bfa', 'Violet'], ['#fb7185', 'Corail']]);
+  item('Thème et couleurs de l\'espace…', () => openReglages(win, 'barre'));
   item('Supprimer l\'espace et ses onglets', () => deleteSpace(win, id), spacesList().length < 2);
   d.getElementById('mainPopupSet').append(pop);
   return pop;

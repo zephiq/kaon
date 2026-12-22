@@ -76,7 +76,7 @@ function moveBarAnimated(win, pref, def) {
 function moveBar(win, pref, def) {
   const d = win.document, root = d.documentElement;
   const flip = () => Services.prefs.setBoolPref(pref, !Services.prefs.getBoolPref(pref, def));
-  if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return flip();
+  if (win.matchMedia('(prefers-reduced-motion: reduce)').matches || Services.prefs.getStringPref('kaon.ui.motion', 'normal') !== 'normal') return flip();
   if (win.__kaonAnim) win.__kaonAnimStop?.();
   const side = pref === 'sidebar.position_start';
   const hostEl = d.getElementById(side ? 'sidebar-container' : 'navigator-toolbox'), page = d.getElementById('tabbrowser-tabbox');

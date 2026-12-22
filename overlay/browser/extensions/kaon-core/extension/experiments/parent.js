@@ -1,6 +1,6 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc, L10nRegistry, L10nFileSource */
 'use strict';
-Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa', 'AbortController', 'TextDecoder']); // pour lire la page d'accueil d'un site (icônes)
+Cu.importGlobalProperties(['fetch', 'URL', 'crypto', 'btoa', 'atob', 'AbortController', 'TextDecoder', 'TextEncoder']); // pour lire la page d'accueil d'un site (icônes)
 // Partie privilégiée de Kaon : point d'entrée de l'API « kaon ». Le code de chaque domaine vit dans modules/ ;
 // les modules partagent cette portée globale et sont chargés dans cet ordre (un module utilise ceux d'avant).
 const KAON_MODULES = [
@@ -13,6 +13,8 @@ const KAON_MODULES = [
   'media',
   'capture',
   'media-pages',
+  'model3d',
+  'daily',
   'shield',
   'palette',
   'pages',
@@ -102,6 +104,11 @@ this.kaon = class extends ExtensionAPI {
       for (const w of Services.wm.getEnumerator('navigator:browser')) applyAccent(Cu.waiveXrays(w));
     };
     for (const n of THEME_PREFS) Services.prefs.addObserver(n, repaint);
+    try {
+      model3dInit(this.extension.rootURI.spec);
+    } catch (e) {
+      Cu.reportError(e);
+    }
     scheduleSleep();
     Services.prefs.addObserver('kaon.sleep.', scheduleSleep);
     scheduleArchive();
@@ -478,6 +485,11 @@ this.kaon = class extends ExtensionAPI {
         },        async getPrefs(names) {
           const out = {};
           for (const n of names) {
+            if (n === 'kaon.theme.space') { // apparence de l'espace de la fenêtre qui demande : la page suit ses voisines
+              const w = context.xulBrowser?.ownerDocument.defaultView;
+              out[n] = JSON.stringify(w ? spaceLook(Cu.waiveXrays(w)) : null);
+              continue;
+            }
             if (!PREFS.has(n)) continue;
             const t = Services.prefs.getPrefType(n);
             out[n] = t === Services.prefs.PREF_BOOL ? Services.prefs.getBoolPref(n) : t === Services.prefs.PREF_INT ? Services.prefs.getIntPref(n) : t === Services.prefs.PREF_STRING ? Services.prefs.getStringPref(n) : null;
@@ -487,6 +499,7 @@ this.kaon = class extends ExtensionAPI {
         async setPref(name, value) {
           if (!PREFS.has(name)) throw new ExtensionUtils.ExtensionError('Réglage non autorisé : ' + name + '.');
           if (name === 'network.trr.uri' && value !== null && !DOH_OK.includes(value)) throw new ExtensionUtils.ExtensionError('Fournisseur DNS non proposé : ' + value + '.');
+          if (name === 'kaon.spaces' && value !== null && !validSpaces(value)) throw new ExtensionUtils.ExtensionError('Liste des espaces refusée.');
           if (name === 'privacy.trackingprotection.enabled') throw new ExtensionUtils.ExtensionError('Réglage en lecture seule : ' + name + '.'); // lu seulement, pour l'état d'Anti-pistage
           // fenêtres privées : même valeur que les fenêtres normales (comme le panneau Bouclier), sinon l'interrupteur mentirait
           const twins = ['privacy.fingerprintingProtection', 'privacy.query_stripping.enabled'].includes(name) ? [name, name + '.pbmode'] : [name];

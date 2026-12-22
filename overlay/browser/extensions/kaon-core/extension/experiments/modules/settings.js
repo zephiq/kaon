@@ -34,7 +34,7 @@ async function checkUblock() {
 // avec le bon type, sont acceptées ; le reste du fichier est ignoré.
 const EXPORT_EXTRA = ['kaon.spaces'];
 const STORE_KEYS = ['ntpPins', 'apps', 'appsSuite'];
-const exportable = (n) => (PREFS.has(n) || EXPORT_EXTRA.includes(n)) && n !== 'kaon.version';
+const exportable = (n) => (PREFS.has(n) || EXPORT_EXTRA.includes(n)) && !['kaon.version', 'kaon.theme.draft', 'kaon.theme.systemDark'].includes(n); // état du moment, pas un réglage
 async function pickFile(save) {
   const win = Services.wm.getMostRecentWindow('navigator:browser');
   const fp = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker);
@@ -66,7 +66,8 @@ const STRONGER = { 'kaon.tor.safest': true, 'kaon.tor.nowebrtc': true, 'kaon.tor
   'privacy.trackingprotection.enabled': true, 'media.peerconnection.ice.no_host': true, 'media.peerconnection.ice.default_address_only': true };
 const nowValue = (n) => { const P = Services.prefs, t = P.getPrefType(n); return t === P.PREF_BOOL ? P.getBoolPref(n) : t === P.PREF_INT ? P.getIntPref(n) : t === P.PREF_STRING ? P.getStringPref(n) : undefined; };
 // valeurs que les réglages proposent : un fichier ne peut pas en poser d'autres (listes déroulantes vides, onglets fermés après 1 h…)
-const ALLOWED = { 'kaon.archive.hours': [0, 12, 24, 168], 'kaon.sleep.minutes': [10, 30, 60, 120], 'browser.uidensity': [0, 1, 2], 'kaon.theme.radius': [3, 8, 12, 18], 'browser.startup.page': [1, 3] };
+const ALLOWED = { 'kaon.archive.hours': [0, 12, 24, 168], 'kaon.sleep.minutes': [10, 30, 60, 120], 'browser.uidensity': [0, 1, 2], 'kaon.theme.radius': [3, 8, 12, 18], 'browser.startup.page': [1, 3], 'kaon.ui.motion': ['normal', 'less', 'none'], 'kaon.ui.tabShape': ['normal', 'pill', 'square'],
+  'kaon.ui.textSize': ['small', 'normal', 'large'], 'kaon.ntp.tiles': ['small', 'normal', 'large'] };
 // préférences que l'import remet à leur valeur par défaut : exportables, importables, et absentes du fichier
 function absentPrefs(data) {
   const sent = data?.prefs && typeof data.prefs === 'object' ? data.prefs : {};
@@ -90,14 +91,16 @@ function readSettings(data) {
         continue;
       }
     }
-    if (n === 'kaon.spaces') {
+    if (n === 'kaon.themes.custom') { // un seul thème douteux : toute la liste est refusée
       try {
         const l = JSON.parse(v);
-        if (!Array.isArray(l) || l.length > 20 || new Set(l.map((x) => x?.id)).size !== l.length || !l.every((x) => Number.isInteger(x?.id) && x.id >= 1 && typeof x.name === 'string' && x.name.length <= 30)) continue;
+        if (!Array.isArray(l) || themeLib().KaonTheme.customList(v).length !== l.length) continue;
       } catch {
         continue;
       }
     }
+    if (n === 'kaon.spaces' && !validSpaces(v)) continue;
+    if (n === 'kaon.ntp.message' && v.length > 60) continue;
     prefs.push([n, v]);
   }
   const st = data?.storage && typeof data.storage === 'object' ? data.storage : {};

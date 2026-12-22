@@ -25,16 +25,14 @@
     --button-background-color-primary: var(--k-accent) !important; --button-background-color-primary-hover: color-mix(in srgb, var(--k-accent) 88%, var(--k-text)) !important; --button-background-color-primary-active: color-mix(in srgb, var(--k-accent) 76%, var(--k-text)) !important;
     --button-text-color-primary: var(--k-accent-ink) !important; --button-text-color-primary-hover: var(--k-accent-ink) !important; --button-text-color-primary-active: var(--k-accent-ink) !important;
     --color-accent-primary: var(--k-accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--k-accent) 88%, var(--k-text)) !important; --color-accent-primary-active: color-mix(in srgb, var(--k-accent) 76%, var(--k-text)) !important;
-    --color-accent-primary-selected: var(--k-accent2) !important;
-    --link-color: var(--k-accent2) !important; --link-color-hover: var(--k-accent2) !important; --link-color-active: var(--k-accent2) !important; --link-color-visited: var(--k-accent2) !important;
+    --color-accent-primary-selected: var(--k-accent-text) !important;
+    --link-color: var(--k-accent-text) !important; --link-color-hover: var(--k-accent-text) !important; --link-color-active: var(--k-accent-text) !important; --link-color-visited: var(--k-accent-text) !important;
     --focus-outline-color: var(--k-accent) !important;
     --input-text-background-color: var(--k-s1) !important; --input-background-color: var(--k-s1) !important;
     --in-content-page-background: var(--k-bg) !important; --in-content-page-color: var(--k-text) !important; --in-content-box-background: var(--k-s1) !important;
     --in-content-item-hover: var(--k-s2) !important; --in-content-item-selected: var(--k-s3) !important; --in-content-item-selected-text: var(--k-text) !important;
     --border-radius-small: var(--k-r-xs, 6px) !important; --border-radius-medium: var(--k-r-sm) !important;
   }
-  /* clair : « --k-accent2 » est trop pâle pour du texte */
-  :root[kaon-themed][kaon-light] { --link-color: var(--k-accent) !important; --link-color-hover: var(--k-accent) !important; --link-color-active: var(--k-accent) !important; --link-color-visited: var(--k-accent) !important; --color-accent-primary-selected: var(--k-accent) !important; }
   :root[kaon-themed] body { background-color: var(--k-bg) !important; color: var(--k-text) !important; }
 } }
 /* Page des téléchargements (ouverte dans un onglet) : mesures Kaon */

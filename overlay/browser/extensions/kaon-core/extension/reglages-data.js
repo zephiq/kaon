@@ -1,14 +1,12 @@
 'use strict';
 // Description de tous les réglages de Kaon et fabrication de leurs lignes : partagé par la page Réglages (reglages.js) et le panneau rapide (qs.js).
 // Chaque ligne lit et écrit directement la préférence du navigateur ; sync(p) la remet à jour quand une préférence change ailleurs.
-/* global KAON_THEMES */
+/* global KAON_THEMES, KAON_ACCENTS, KaonTheme */
 /* exported K, REGLAGES, buildRow, buildAccents, readPrefs, el, icon */
 const K = browser.kaon;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== undefined && k !== null)); return n; };
 // dessins 24×24 au trait ; contenu fixe, jamais une donnée
 const icon = (d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
-
-const ACCENTS = [['#f6c33c', 'Canari'], ['#8b7bff', 'Violet'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#fb7185', 'Corail'], ['#a3a3a3', 'Gris']];
 
 // type : toggle (on/off = valeurs si ce n'est pas un booléen), addon, select, seg, dns
 const REGLAGES = {
@@ -17,11 +15,22 @@ const REGLAGES = {
   dlDir: { type: 'toggle', pref: 'browser.download.useDownloadDir', name: 'Enregistrer sans demander', desc: "Sinon, Kaon demande l'emplacement à chaque fichier." },
   pipBtn: { type: 'toggle', pref: 'media.videocontrols.picture-in-picture.video-toggle.enabled', name: "Bouton d'incrustation sur les vidéos", desc: 'Sort une vidéo dans une petite fenêtre toujours visible.' },
 
+  model3d: { type: 'toggle', pref: 'kaon.model3d.enabled', name: 'Télécharger les modèles 3D', desc: "Un bouton apparaît dans la barre d'adresse sur les pages qui en affichent. Les modèles protégés ne sont pas pris." },
+
   toolbar: { type: 'seg', pref: 'kaon.theme.tb', def: 'plain', theme: true, name: "Barre d'outils", options: [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradée']] },
   newtab: { type: 'select', pref: 'kaon.theme.nt', def: 'theme', theme: true, name: "Fond de l'accueil", options: [['theme', 'Selon le thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Mon image']], desc: "Votre image se choisit avec Personnaliser, sur la page d'accueil." },
   radius: { type: 'seg', pref: 'kaon.theme.radius', def: 8, theme: true, name: 'Arrondis', options: [[3, 'Nets'], [8, 'Doux'], [12, 'Ronds'], [18, 'Bulle']] },
   density: { type: 'seg', pref: 'browser.uidensity', def: 0, name: 'Densité', options: [[1, 'Compacte'], [0, 'Normale'], [2, 'Aérée']] },
   darkSites: { type: 'toggle', pref: 'kaon.forceDark', name: 'Sites en sombre', desc: "Affiche la version sombre des sites qui en ont une. Les autres ne changent pas." },
+
+  themeAuto: { type: 'toggle', pref: 'kaon.theme.auto', theme: true, name: 'Clair et sombre automatiques', desc: 'Suit le mode de Windows : un thème pour le jour, un autre pour la nuit.' },
+  motion: { type: 'seg', pref: 'kaon.ui.motion', def: 'normal', theme: true, name: 'Animations', options: [['normal', 'Normales'], ['less', 'Discrètes'], ['none', 'Aucune']] },
+  tabShape: { type: 'seg', pref: 'kaon.ui.tabShape', def: 'normal', name: 'Forme des onglets', options: [['normal', 'Arrondis'], ['pill', 'Pilule'], ['square', 'Droits']] },
+
+  textSize: { type: 'seg', pref: 'kaon.ui.textSize', def: 'normal', theme: true, name: 'Taille du texte', options: [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']] },
+  ntpTiles: { type: 'seg', pref: 'kaon.ntp.tiles', def: 'normal', theme: true, name: 'Taille des raccourcis', options: [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']] },
+  ntpToplinks: { type: 'toggle', pref: 'kaon.ntp.toplinks', theme: true, name: 'Liens du haut', desc: 'Proton Mail et Images, en haut à droite.' },
+  ntpClock: { type: 'toggle', pref: 'kaon.ntp.clock', theme: true, name: 'Horloge', desc: "L'heure, discrète, en haut à gauche." },
 
   bookmarks: { type: 'toggle', pref: 'browser.toolbars.bookmarks.visibility', on: 'always', off: 'never', name: 'Barre de favoris' },
   barBottom: { type: 'toggle', pref: 'kaon.ui.toolbarBottom', name: "Barre d'outils en bas" },
@@ -51,7 +60,7 @@ const REGLAGES = {
   gpu: { type: 'toggle', pref: 'layers.acceleration.disabled', on: false, off: true, name: 'Accélération graphique', desc: "Utilise la carte graphique. À couper seulement si l'affichage a des défauts." },
   overlay: { type: 'toggle', pref: 'gfx.webrender.dcomp-video-hw-overlay-win', name: 'Affichage direct des vidéos', desc: 'Plus économe, mais peut figer les vidéos avec certaines cartes NVIDIA.' },
 };
-const ALL_PREFS = [...new Set([...Object.values(REGLAGES).map((r) => r.pref).filter(Boolean), 'network.trr.mode', 'privacy.trackingprotection.enabled', 'kaon.accent', 'kaon.theme', 'kaon.version'])];
+const ALL_PREFS = [...new Set([...Object.values(REGLAGES).map((r) => r.pref).filter(Boolean), 'network.trr.mode', 'privacy.trackingprotection.enabled', 'kaon.accent', 'kaon.theme', 'kaon.version', 'kaon.themes.custom', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.theme.systemDark', 'kaon.theme.draft', 'kaon.spaces'])];
 const readPrefs = () => K.getPrefs(ALL_PREFS);
 
 let rowId = 0;
@@ -98,7 +107,11 @@ function buildRow(key, changed) {
   } else {
     ctl = el('div', { className: 'seg' }, ...r.options.map(([v, l]) => { const b = el('button', { type: 'button', textContent: l, onclick: () => write(v) }); b.dataset.v = v; return b; }));
     ctl.setAttribute('role', 'group'); ctl.setAttribute('aria-label', r.name);
-    row.sync = (p) => { for (const b of ctl.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(p[r.pref] || r.def))); };
+    row.sync = (p) => {
+      const on = () => ctl.querySelector('[aria-pressed="true"]'), from = on()?.getBoundingClientRect();
+      for (const b of ctl.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(p[r.pref] || r.def)));
+      KaonTheme.slide(from, on());
+    };
   }
   if (desc) ctl.setAttribute('aria-describedby', desc.id);
   row.append(ctl);
@@ -110,11 +123,15 @@ function buildAccents(changed) {
   const set = async (c) => { await K.setPref('kaon.accent', c); changed('kaon.accent', c, true); };
   const add = (c, label) => { const b = el('button', { type: 'button', className: 'swatch', title: label, onclick: () => set(c) }); b.dataset.c = c || ''; b.setAttribute('aria-label', label); box.append(b); return b; };
   const own = add(null, 'Accent du thème');
-  for (const [c, n] of ACCENTS) add(c, n).style.setProperty('--c', c);
+  for (const [c, n] of KAON_ACCENTS) add(c, n).style.setProperty('--c', c);
   box.sync = (p) => {
-    const t = KAON_THEMES.find((x) => x.id === p['kaon.theme']) || KAON_THEMES[0], cur = p['kaon.accent'] || '';
+    const draft = !!p['kaon.theme.draft'], t = draft ? KaonTheme.tokens(p) : KaonTheme.all(p).find((x) => x.id === p[KaonTheme.themeSlot(p)]) || KAON_THEMES[0];
+    const theme = t.accent.toLowerCase(), cur = draft ? '' : (p['kaon.accent'] || '').toLowerCase();
     own.style.setProperty('--c', t.accent);
-    for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.c === cur));
+    for (const b of box.querySelectorAll('.swatch')) {
+      b.hidden = b !== own && b.dataset.c === theme;
+      b.setAttribute('aria-pressed', String(b.dataset.c === cur || (b === own && cur === theme)));
+    }
   };
   return box;
 }

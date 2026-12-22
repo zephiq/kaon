@@ -42,6 +42,7 @@ function openBoost(win) {
   const cur = boostsList()[dom] || { css: '', on: true };
   const back = H('div');
   back.id = 'kaon-boost';
+  back.className = 'k-veil kaon-boost';
   const box = H('div', 'kbo-box');
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-labelledby', 'kaon-boost-t');
@@ -63,7 +64,7 @@ function openBoost(win) {
   back.append(box);
   d.documentElement.append(back);
   const done = () => {
-    back.remove();
+    closeLayer(win, back);
     win.gBrowser.selectedBrowser.focus();
   };
   const write = (fn) => {

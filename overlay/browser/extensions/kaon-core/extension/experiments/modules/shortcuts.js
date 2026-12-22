@@ -20,6 +20,7 @@ const SHORTCUTS = [
   // (Firefox : extensions)
   { id: 'tabsearch', label: 'Rechercher un onglet', key: 'A', mods: 'accel,shift', run: (w) => openPalette(w, 'tabs') },
   { id: 'pip', label: 'Incrustation vidéo', key: 'P', mods: 'alt', run: (w) => w.document.getElementById('View:PictureInPicture')?.doCommand() },
+  { id: 'copylink', label: 'Copier le lien sans pistage', key: 'C', mods: 'accel,alt', soft: true, run: (w) => copyCleanLink(w) },
   { id: 'reader', label: 'Mode lecture', keycode: 'VK_F9', mods: '', run: (w) => w.document.getElementById('View:ReaderView')?.doCommand() },
   { id: 'spacenext', label: 'Espace suivant', keycode: 'VK_F8', mods: '', soft: true, run: (w) => stepSpace(w, 1) },
   { id: 'spaceprev', label: 'Espace précédent', keycode: 'VK_F8', mods: 'shift', soft: true, run: (w) => stepSpace(w, -1) },

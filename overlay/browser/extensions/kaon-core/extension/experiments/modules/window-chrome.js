@@ -146,14 +146,14 @@ function windowCorners(win, radius, line) {
     const again = (delay = 60) => {
       win.clearTimeout(t);
       t = win.setTimeout(() => {
-        const k = themeTokens();
+        const k = themeTokens(win);
         windowCorners(win, k.radius, edge(k));
       }, delay);
     };
     for (const ev of ['sizemodechange', 'activate']) win.addEventListener(ev, () => again());
     // pendant un redimensionnement la découpe doit suivre tout de suite (sinon l'ancienne taille rogne la fenêtre)
     win.addEventListener('resize', () => {
-      const k = themeTokens();
+      const k = themeTokens(win);
       windowCorners(win, k.radius, edge(k));
       again(120);
     });
@@ -203,7 +203,6 @@ const themeOpenDocs = { observe: () => Services.tm.dispatchToMainThread(() => {
   for (const win of Services.wm.getEnumerator('navigator:browser'))
     for (const b of [...Cu.waiveXrays(win).gBrowser.browsers, win.document.getElementById('sidebar')]) themeDocObserver.observe(b?.contentDocument);
 }) };
-for (const n of ['kaon.theme', 'kaon.accent', 'kaon.theme.radius', 'kaon.forceDark']) Services.prefs.addObserver(n, themeOpenDocs);
 
 // ---------- Barre d'adresse vide sur les pages de Kaon (pas d'identifiant interne « moz-extension://… » à l'écran) ----------
 // Seulement ces pages, de cette extension. Firefox vérifie en plus que le contenu vient bien de cette adresse

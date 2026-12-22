@@ -227,6 +227,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('s
   const tab = await browser.tabs.getCurrent();
   if (tab?.incognito) {
     document.body.classList.add('private'); $('private').classList.remove('hidden'); document.title = 'Navigation privée';
+    loadNtp();
     const t = await browser.kaon.getTor();
     document.body.classList.toggle('tor', t.on);
     if (t.on) {
@@ -245,8 +246,6 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('s
 })();
 
 // ---------- Pinceau : thèmes, couleurs et fond de la page d'accueil (mêmes réglages que les réglages rapides) ----------
-const ACCENTS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185', '#a3a3a3'];
-const ACCENT_NAMES = ['Violet', 'Vert', 'Rose', 'Bleu', 'Jaune', 'Corail', 'Gris'];
 let tp = null, ntImage = '';
 const tpEl = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 // image de fond choisie (gardée sur cet ordinateur, jamais envoyée) : affichée seulement avec le fond « Image »
@@ -258,7 +257,7 @@ function applyImage() {
 async function themeChanged(name, value) {
   await browser.kaon.setPref(name, value);
   if (value === null) delete tp[name]; else tp[name] = value;
-  KaonTheme.applyPage(tp); applyImage(); renderThemePanel();
+  KaonTheme.applyPage(tp); applyImage(); applyNtp(tp); renderThemePanel();
   browser.runtime.sendMessage({ theme: 1 }).catch(() => {}); // autres pages et fenêtres
 }
 // réduit l'image (1920 px au plus) pour garder une page d'accueil rapide
@@ -280,19 +279,36 @@ function loadImage(file) {
     r.readAsDataURL(file);
   });
 }
+// réglages de la page : taille des raccourcis, liens du haut, horloge et message (jamais envoyés)
+const NTP = ['kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.clock', 'kaon.ntp.message'];
+let clockTimer = 0;
+function applyNtp(p) {
+  document.body.dataset.tiles = p['kaon.ntp.tiles'] || 'normal';
+  for (const a of document.querySelectorAll('#top a')) a.hidden = p['kaon.ntp.toplinks'] === false;
+  const clock = !!p['kaon.ntp.clock'], hello = document.body.classList.contains('private') ? '' : p['kaon.ntp.message'] || '';
+  $('hello').textContent = hello;
+  $('clock').hidden = !clock;
+  $('greet').classList.toggle('hidden', !clock && !hello);
+  clearInterval(clockTimer);
+  if (!clock) return;
+  const tick = () => { $('clock').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  tick(); clockTimer = setInterval(tick, 5000);
+}
+const loadNtp = () => browser.kaon.getPrefs(NTP).then(applyNtp);
 function renderThemePanel() {
   const k = KaonTheme.tokens(tp), box = $('themePanel');
+  const chosen = () => [...box.querySelectorAll('.seg')].map((s) => s.querySelector('[aria-pressed="true"]')), was = chosen().map((b) => b?.getBoundingClientRect());
   const head = (t) => tpEl('div', { className: 'tp-h', textContent: t });
   const chips = tpEl('div', { className: 'tp-themes', role: 'group', ariaLabel: 'Thème' });
-  for (const t of KAON_THEMES) {
+  for (const t of KaonTheme.all(tp)) {
     const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), type: 'button', title: t.desc }, tpEl('i'), t.name);
     b.setAttribute('aria-pressed', String(t.id === k.id));
     b.firstChild.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
-    b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged('kaon.theme', t.id); };
+    b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged(KaonTheme.themeSlot(tp), t.id); };
     chips.append(b);
   }
   const acc = tpEl('div', { className: 'tp-acc', role: 'group', ariaLabel: 'Couleur d\'accent' });
-  ACCENTS.forEach((c, i) => { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: ACCENT_NAMES[i] }); b.setAttribute('aria-label', 'Accent ' + ACCENT_NAMES[i]); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); });
+  for (const [c, name] of KAON_ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: name }); b.setAttribute('aria-label', 'Accent ' + name); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
   const seg = (items, cur, name, conv = (v) => v, label = '') => tpEl('div', { className: 'seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => { const b = tpEl('button', { type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
   const nt = tp['kaon.theme.nt'] || 'theme';
   const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt', undefined, 'Fond de la page d\'accueil');
@@ -310,6 +326,13 @@ function renderThemePanel() {
     del.onclick = async () => { ntImage = ''; await browser.storage.local.remove('ntImage'); themeChanged('kaon.theme.nt', 'theme'); };
     imgRow.append(del);
   }
+  const check = (name, label, def) => {
+    const c = tpEl('input', { type: 'checkbox', checked: tp[name] ?? def });
+    c.onchange = () => themeChanged(name, c.checked);
+    return tpEl('label', { className: 'tp-check' }, tpEl('span', { textContent: label }), c);
+  };
+  const hello = tpEl('input', { className: 'field', maxLength: 60, value: tp['kaon.ntp.message'] || '', placeholder: 'Par exemple : Bonjour Sam', ariaLabel: 'Message ou prénom (facultatif)' });
+  hello.onchange = () => themeChanged('kaon.ntp.message', hello.value.trim());
   box.replaceChildren(
     head('Thème'), chips,
     head('Couleur d\'accent'), acc,
@@ -317,16 +340,20 @@ function renderThemePanel() {
     head('Barre d\'outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb', undefined, 'Barre d\'outils'),
     head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number, 'Arrondis'),
     head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number, 'Densité'),
+    head('Raccourcis'), seg([['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']], tp['kaon.ntp.tiles'] || 'normal', 'kaon.ntp.tiles', undefined, 'Taille des raccourcis'),
+    head('Sur la page'), check('kaon.ntp.toplinks', 'Liens du haut', true), check('kaon.ntp.clock', 'Horloge', false), hello,
   );
+  chosen().forEach((b, i) => KaonTheme.slide(was[i], b)); // panneau redessiné : le fond du choix repart de l'ancienne place
 }
 $('themeBtn').onclick = async () => {
   const p = $('themePanel');
   if (p.classList.toggle('hidden')) return;
   $('apps').classList.add('hidden');
-  tp = await browser.kaon.getPrefs([...KaonTheme.PREFS, 'browser.uidensity']);
+  tp = await browser.kaon.getPrefs([...KaonTheme.PREFS, ...NTP, 'browser.uidensity']);
   renderThemePanel();
 };
 addEventListener('mousedown', (e) => { if (!$('themePanel').contains(e.target) && !$('themeBtn').contains(e.target)) $('themePanel').classList.add('hidden'); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') $('themePanel').classList.add('hidden'); });
 browser.storage.local.get('ntImage').then((s) => { ntImage = s.ntImage || ''; applyImage(); });
-browser.runtime.onMessage.addListener((m) => { if (m?.theme) setTimeout(applyImage, 50); }); // après le nouveau thème
+browser.runtime.onMessage.addListener((m) => { if (m?.theme) { setTimeout(applyImage, 50); loadNtp(); } });
+loadNtp(); // après le nouveau thème

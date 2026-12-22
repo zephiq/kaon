@@ -4,7 +4,7 @@
 /* global KaonTheme, KAON_THEMES, KaonLogic */
 const K = browser.kaon, $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = () => KaonTheme.motion(document.documentElement) !== 'normal'; // Windows ou réglage Animations
 const PICK = ['kaon', 'ocean', 'aurore', 'bordeaux', 'aube', 'papier', 'dragee', 'sable'];
 let step = 1, spot = 0, leaving = false; // spot : colonne où se pose le canari (thème choisi, geste ouvert)
 
@@ -30,7 +30,7 @@ function layout() {
     for (let j = 0; j < rows; j++) for (const odd of [0, 1]) for (let i = odd; i < n; i += 2) { const g = prism(document.createElementNS(NS, 'g')); g.style.setProperty('--back', rows - 1 - j); cols.push({ i, j, odd, g }); }
     $('ground').replaceChildren(...cols.map((c) => c.g));
   }
-  const box = document.querySelector('section:not([hidden])').getBoundingClientRect(), floor = box.bottom + scrollY + 28;
+  const box = document.querySelector(`section[data-step="${step}"]`).getBoundingClientRect(), floor = box.bottom + scrollY + 28;
   const over = (x) => x < box.right + 24 && x + w > box.left - 24; // colonne sous le texte : elle ne monte jamais jusqu'à lui
   const stands = (STAND[step] || []).map(([u, h]) => ({ i: Math.round((u * W - w / 2) / dx), h }));
   const wide = W - box.right > 360;
@@ -49,16 +49,19 @@ function layout() {
     if (s < 0 && near && c.j >= 1) y = Math.max(y, snap(H * (1 - near.h)) + top * (c.j === 1 ? .5 : 1.5));
     if (over(x)) y = Math.max(y, Math.min(floor, H - top));
     if (!wide) y = Math.max(y, Math.min(floor + 200, H - top * 2) + (s < 0 ? c.j * top : -s * top / 2)); // fenêtre étroite : le canari tient sous le texte
+    c.g.style.setProperty('--x', x + w / 2);
     c.g.style.transform = `translate(${x}px, ${y}px) scale(${w / 100})`;
     c.g.classList.toggle('on', s >= 0 && s === Math.min(spot, stands.length - 1));
     if (c.g.classList.contains('on')) perch = { x: x + w / 2, y: y + top * .5, roof: over(x) || !wide ? floor - 16 : 76 };
   }
   if (step === 2) {
-    const tw = W / 6.25, y = Math.round(Math.max(floor + 104, Math.min(H * .64, H - 200)));
+    const tw = W / 6.25, y = Math.round(Math.max(floor + 104, Math.min(H * .64, H - 240)));
     $('themes').style.setProperty('--pick', y + 'px');
     perch = { x: (spot * .75 + .5) * tw, y: y + tw * ((spot % 2) * .16 - .2 + .16), roof: over(spot * .75 * tw) ? floor - 20 : 76 };
   }
   const size = Math.min(step === 2 ? W / 6.25 : 1e4, { 1: H * .52, 2: H * .3, 3: H * .42, 4: H * .3 }[step], W * .4, perch.y - perch.roof);
+  // la vague part du canari : chaque colonne attend un peu, selon sa distance
+  for (const c of cols) c.g.style.setProperty('--wave', Math.min(120, 12 * Math.round(Math.abs(c.g.style.getPropertyValue('--x') - perch.x) / dx)) + 'ms');
   // les pattes de la mascotte sont à 53 % de sa largeur (47 % quand elle regarde à gauche) et 95 % de sa hauteur
   const left = step !== 2 || spot > 3, foot = left ? .47 : .53;
   $('bird').classList.toggle('left', left);
@@ -69,7 +72,7 @@ function layout() {
 }
 const pose = (name) => { $('bird').firstElementChild.src = `mascotte${name}.svg`; };
 function hop(px = 48) {
-  if (!calm.matches) $('bird').firstElementChild.animate([{ transform: 'none' }, { transform: `translateY(-${px}px)`, easing: 'ease-in' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.4,1)' });
+  if (!calm()) $('bird').firstElementChild.animate([{ transform: 'none' }, { transform: `translateY(-${px}px)`, easing: 'ease-in' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.4,1)' });
 }
 let frame = 0;
 const relayout = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(layout); };
@@ -78,8 +81,15 @@ addEventListener('resize', relayout);
 // ---------- Étapes ----------
 const POSES = { 1: '-salut', 2: '', 3: '-colis', 4: '' };
 function show(n) {
+  const old = document.querySelector('main > section:not([hidden], .out)');
+  document.body.style.setProperty('--dir', n < step ? -1 : 1); // « Retour » : le contenu arrive de l'autre côté
   step = n; document.body.dataset.step = n;
-  for (const s of document.querySelectorAll('main > section')) s.hidden = Number(s.dataset.step) !== n;
+  for (const s of document.querySelectorAll('main > section')) { s.classList.remove('out'); s.inert = false; s.hidden = Number(s.dataset.step) !== n; }
+  // l'étape quittée s'efface dessous, déjà hors d'atteinte ; la nouvelle répond tout de suite
+  if (old && Number(old.dataset.step) !== n && KaonTheme.motion(document.documentElement) !== 'none') {
+    old.hidden = false; old.inert = true; old.classList.add('out');
+    old.onanimationend = (e) => { if (e.target === old && old.classList.contains('out')) { old.classList.remove('out'); old.inert = false; old.hidden = true; } };
+  }
   [...$('progress').children].forEach((c, i) => c.classList.toggle('on', i < n));
   $('progress').setAttribute('aria-label', `Étape ${n} sur 4`);
   spot = n === 2 ? Math.max(0, [...$('themes').querySelectorAll('input')].findIndex((r) => r.checked)) : n === 4 ? openTip() : 0;
@@ -92,7 +102,7 @@ const leave = () => { location.href = browser.runtime.getURL('newtab.html'); };
 $('skip').onclick = leave;
 $('done').onclick = () => {
   if (leaving) return;
-  if (calm.matches || $('bird').style.visibility === 'hidden') return leave();
+  if (calm() || $('bird').style.visibility === 'hidden') return leave();
   leaving = true; pose('-envol'); $('bird').classList.remove('left');
   $('bird').firstElementChild.animate([{ transform: 'none' }, { transform: 'translate(12vw, -110vh)' }], { duration: 620, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' });
   setTimeout(leave, 560);
@@ -115,7 +125,7 @@ function choose(t, i) {
   spot = i; layout(); hop(40);
   // un thème vient avec son propre accent ; file d'attente : les flèches du clavier peuvent aller vite
   queue = queue.then(async () => {
-    await K.setPref('kaon.accent', null); await K.setPref('kaon.theme', t.id);
+    await K.setPref('kaon.theme.auto', null); await K.setPref('kaon.accent', null); await K.setPref('kaon.theme', t.id);
     KaonTheme.applyPage(await K.getPrefs(KaonTheme.PREFS)); browser.runtime.sendMessage({ theme: 1 }).catch(() => {});
     $('themeMsg').textContent = `${t.name}. Il y a ${KAON_THEMES.length} thèmes dans les réglages.`;
   }).catch((e) => { $('themeMsg').textContent = 'Échec : ' + e.message; });
@@ -161,6 +171,7 @@ tips.forEach((b, i) => { b.onclick = () => {
   tips.forEach((x) => { x.setAttribute('aria-expanded', String(x === b)); $(x.getAttribute('aria-controls')).hidden = x !== b; });
   spot = i; layout(); hop();
 }; });
+$('tips').ontransitionend = (e) => { if (e.propertyName === 'grid-template-rows') relayout(); }; // la réponse a fini de s'ouvrir : le décor suit la nouvelle hauteur
 let combo = 'accel+K';
 async function shortcut() {
   combo = (await K.getShortcuts()).find((s) => s.id === 'palette')?.cur || combo; // raccourci peut-être changé dans les réglages

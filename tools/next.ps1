@@ -26,6 +26,7 @@ foreach ($f in 'chrome\browser\builtin-addons\kaon-core\l10n\fr\branding\brand.f
   [IO.File]::WriteAllText("$app\browser\$f", ($t -replace '(?m)^((?:-brand-(?:short|shortcut|full)-name|brand(?:Short|Full)Name) ?= ?Kaon)(?: Canary)?(\r?)$', '$1 Canary$2'), $utf8)
 }
 # cache de démarrage : il garderait les anciens scripts (l'identifiant de compilation ne change pas)
-Remove-Item 'C:\kaon-build\next\profil\startupCache', "$env:LOCALAPPDATA\Mozilla\Kaon\Profiles\next\startupCache" -Recurse -Force -ErrorAction SilentlyContinue
+# (seulement pour l'application de l'utilisateur : une copie de travail ne touche pas à son profil)
+if ($app -eq 'C:\kaon-build\next\app') { Remove-Item 'C:\kaon-build\next\profil\startupCache', "$env:LOCALAPPDATA\Mozilla\Kaon\Profiles\next\startupCache" -Recurse -Force -ErrorAction SilentlyContinue }
 'Kaon Next à jour.'
 if ($Lancer) { Start-Process "$app\kaon.exe" -ArgumentList '-no-remote', '-profile', 'C:\kaon-build\next\profil' }

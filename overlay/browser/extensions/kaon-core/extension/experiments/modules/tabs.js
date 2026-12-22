@@ -7,7 +7,7 @@
 // Jamais l'onglet affiché, un onglet épinglé, qui joue du son, en incrustation vidéo ou en écran partagé,
 // ni un onglet utilisé par Kaon (capture, zone détachée) ou où un texte tapé serait perdu.
 const isPlayer = (t) => t.linkedBrowser.currentURI.spec.startsWith(kaonPage('player.html')); // lecteur Kaon : rouvert, il perdrait sa provenance (Referer)
-const inUse = (t) => t.linkedBrowser.currentURI.spec === LIBRARY || capture.ids.has(t.linkedBrowser.browserId) || [...zones.values()].includes(t.linkedBrowser);
+const inUse = (t) => t.linkedBrowser.currentURI.spec === LIBRARY || neverSleep(t) || capture.ids.has(t.linkedBrowser.browserId) || [...zones.values()].includes(t.linkedBrowser);
 // Texte tapé dans la page ou un de ses cadres (capture-child.mjs) ; page figée : on ne sait pas, donc oui
 async function hasDraft(t) {
   const asked = (t.linkedBrowser.browsingContext?.getAllBrowsingContextsInSubtree() || []).map(async (bc) => {

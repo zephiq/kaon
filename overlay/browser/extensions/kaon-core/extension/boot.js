@@ -7,5 +7,6 @@ try {
     for (const [n, v] of t.vars) s.setProperty('--' + n, v);
     s.colorScheme = t.cs;
     document.documentElement.dataset.nt = t.nt;
+    if (t.motion) document.documentElement.dataset.motion = t.motion;
   }
 } catch {}

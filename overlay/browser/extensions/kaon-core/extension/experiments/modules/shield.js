@@ -66,7 +66,7 @@ function paintShield(win) {
   if (!btn) return;
   const b = win.gBrowser.selectedBrowser, web = isWeb(b), off = !web || siteAllowed(win, b);
   const n = off ? 0 : shieldCount(b).n;
-  btn.setAttribute('kaon-count', n > 999 ? '999+' : n ? String(n) : '');
+  btn.setAttribute('kaon-count', n > 99 ? '99+' : n ? String(n) : '');
   btn.toggleAttribute('kaon-off', off);
   btn.setAttribute('tooltiptext', !web ? 'Bouclier' : off ? 'Bouclier désactivé sur ce site' : `Bouclier : ${n} élément${n > 1 ? 's' : ''} bloqué${n > 1 ? 's' : ''} sur cette page`);
 }
@@ -146,7 +146,7 @@ async function openShield(win) {
   }
   // éléments masqués à la main sur ce site
   if (canZap(b)) {
-    const zaps = H('div', 'ksh-count'), hidden = H('div', 'ksh-list'), label = H('span'), see = H('button', 'ksh-link', 'Voir'), go = H('button', 'ksh-btn', 'Nettoyer la page');
+    const zaps = H('div', 'ksh-count'), hidden = H('div', 'ksh-list'), label = H('span'), see = H('button', 'ksh-link', 'Voir'), go = H('button', 'kgl-btn', 'Nettoyer la page');
     hidden.hidden = true;
     const draw = () => {
       const l = siteZaps(b);

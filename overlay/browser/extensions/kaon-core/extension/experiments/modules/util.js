@@ -40,7 +40,9 @@ const PREFS = new Set([
     'kaon.tor.lang',
     'kaon.tor.letterbox',
   'browser.download.useDownloadDir', 'media.videocontrols.picture-in-picture.video-toggle.enabled', 'kaon.tor.safest', 'kaon.tor.nowebrtc',
-  'kaon.shortcuts', 'kaon.archive.hours', 'kaon.forceDark',
+  'kaon.shortcuts', 'kaon.archive.hours', 'kaon.forceDark', 'kaon.model3d.enabled', 'kaon.sleep.never',
+  'kaon.theme.auto', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.theme.systemDark', 'kaon.theme.draft', 'kaon.themes.custom', 'kaon.ui.motion', 'kaon.ui.tabShape',
+  'kaon.ui.textSize', 'kaon.spaces', 'kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.clock', 'kaon.ntp.message',
 ]);
 const ADDONS = new Set(['uBlock0@raymondhill.net']);
 const WIDGETS = ['kaon-split', 'kaon-vtabs', 'kaon-ontop', 'kaon-compact', 'kaon-zone', 'kaon-shield'];
@@ -77,3 +79,15 @@ const getText = async (u) => {
   if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
   return r.text();
 };
+// Mouvement permis dans cette fenêtre : 'normal', 'less' (fondus) ou 'none' (Windows ou réglage Animations)
+const motion = (win) => themeLib().KaonTheme.motion(win.document.documentElement);
+// Ferme un voile (palette, aperçu, personnalisation) : il perd son nom tout de suite (rien ne le retrouve, un autre peut s'ouvrir),
+// puis s'efface le temps de chrome.css (.k-out, --k-t-out) sans gêner ni la souris ni le clavier.
+function closeLayer(win, el) {
+  if (!el.id) return;
+  el.removeAttribute('id');
+  if (motion(win) === 'none') return el.remove();
+  el.inert = true;
+  el.classList.add('k-out');
+  win.setTimeout(() => el.remove(), 120);
+}

@@ -4,7 +4,7 @@ h2 { margin: 16px 4px 8px; color: var(--muted); font-size: var(--fs-sm); font-we
 .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
 .quick button { display: grid; justify-items: center; gap: 6px; padding: 12px 4px 10px; border: 0; border-radius: var(--r-md); background: var(--s2); font-size: var(--fs-sm); font-weight: 500; transition: background var(--t-fast); }
 .quick button:hover { background: var(--s3); } .quick button:active { background: var(--s4); }
-.quick svg { width: 20px; height: 20px; fill: none; stroke: var(--accent2); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.quick svg { width: 20px; height: 20px; fill: none; stroke: var(--accent-text); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .group { border: 0; background: var(--s2); }
 .group > .item + .item { border-top-color: var(--line); }
 .item { min-height: 44px; padding: 8px 12px; gap: 12px; } .item.click { cursor: pointer; } .item label { cursor: pointer; }

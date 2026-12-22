@@ -2,7 +2,7 @@
    Les couleurs --bg … --ok et les rayons --r-sm/md/lg sont remplacés par le thème (themes.js, boot.js). Règles d'usage : docs/design.md */
 :root {
   --bg: #161d24; --s1: #1d262f; --s2: #26313c; --s3: #32404d; --s4: #414e5a; --line: #394855; --line-soft: #2b3741;
-  --text: #eef2f1; --muted: #a8b6c1; --accent: #f6c33c; --accent2: #ffdf8a; --accent-rgb: 246 195 60; --accent-ink: #111; --accent-bg: var(--accent);
+  --text: #eef2f1; --muted: #a8b6c1; --accent: #f6c33c; --accent2: #ffdf8a; --accent-text: #f6c33c; --accent-rgb: 246 195 60; --accent-ink: #111; --accent-bg: var(--accent);
   --red: #f87171; --ok: #4ade80;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent); --red-soft: color-mix(in srgb, var(--red) 14%, transparent);
   /* bord des champs et interrupteurs à l'arrêt : 3:1 au moins sur les surfaces */
@@ -10,7 +10,8 @@
   --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 15px; --fs-xl: 20px; --fs-2xl: 28px;
   --sh-pop: 0 1px 2px rgb(0 0 0 / .2), 0 12px 32px rgb(0 0 0 / .32); --sh-modal: 0 24px 64px rgb(0 0 0 / .5);
-  --ease: cubic-bezier(.2,.8,.2,1); --t-fast: .12s; --t-med: .2s;
+  /* mouvement (mêmes valeurs dans chrome.css) : survol, déplacement ou entrée, sortie */
+  --ease: cubic-bezier(.2,.8,.2,1); --ease-leave: cubic-bezier(.4,0,1,1); --t-fast: .1s; --t-med: .18s; --t-out: .12s;
 }
 * { box-sizing: border-box; }
 html { color-scheme: dark; }
@@ -52,10 +53,23 @@ input[type=checkbox]:checked::after { transform: translateX(16px); background: v
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 
 /* choix groupés : <div class="seg"><button aria-pressed="true">… */
-.seg { display: inline-flex; padding: 2px; border-radius: var(--r-sm); background: var(--s3); }
-.seg button { min-height: 28px; padding: 0 12px; border: 0; border-radius: max(2px, calc(var(--r-sm) - 2px)); background: none; color: var(--muted); }
+/* le fond du choix est derrière les textes et glisse vers le suivant (KaonTheme.slide) ; même graisse partout : rien ne bouge autour */
+.seg { display: inline-flex; isolation: isolate; padding: 2px; border-radius: var(--r-sm); background: var(--s3); }
+.seg button { position: relative; min-height: 28px; padding: 0 12px; border: 0; border-radius: max(2px, calc(var(--r-sm) - 2px)); background: none; color: var(--muted); font-weight: 500; transition: color var(--t-fast); }
 .seg button:hover { color: var(--text); }
-.seg button[aria-pressed="true"] { background: var(--s1); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.seg button[aria-pressed="true"] { color: var(--text); }
+.seg button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--s1); box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+
+/* progression : <div class="bar"><i style="transform: translateX(-60%)"></i></div> ; une mise à jour par seconde, un trait qui avance sans s'arrêter */
+.bar { height: 6px; overflow: hidden; border-radius: var(--r-pill); background: var(--s3); }
+.bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: transform 1s linear; }
+.bar.busy i { width: 35%; animation: k-slide 1.2s ease-in-out infinite; }
+
+/* entrées et sorties communes */
+@keyframes k-fade { from { opacity: 0; } }
+@keyframes k-pop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes k-leave { to { opacity: 0; } }
+@keyframes k-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 
 /* liste groupée : une seule surface, des lignes séparées par un trait ; jamais de carte dans une carte */
 .group { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
@@ -77,5 +91,13 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
   input[type=checkbox]::after { background: ButtonText; }
   input[type=checkbox]:checked { background: Highlight; }
   input[type=checkbox]:checked::after { background: HighlightText; }
+  .seg button[aria-pressed="true"]::before { content: none; }
+  .bar { border: 1px solid ButtonText; } .bar i { forced-color-adjust: none; background: Highlight; }
   .seg button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+/* ---- réglage « Animations » (kaon.ui.motion) ---- */
+:root[data-motion="less"] *, :root[data-motion="less"] *::before, :root[data-motion="less"] *::after { animation-duration: .12s !important; animation-delay: 0s !important; transition-duration: .08s !important; }
+/* rotations et barres sans fin : à .12 s, elles clignoteraient */
+:root[data-motion="less"] :is(.bar.busy i, .spin, .spin svg), :root[data-motion="less"] .mp-wait::before { animation-duration: 1.6s !important; }
+:root[data-motion="none"] *, :root[data-motion="none"] *::before, :root[data-motion="none"] *::after { animation: none !important; transition: none !important; }

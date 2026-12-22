@@ -1,9 +1,15 @@
 /* Page de bienvenue : jetons et composants dans ui.css. Le décor (colonnes de basalte hexagonales) est calculé par firstrun.js. */
-body { min-height: 100vh; overflow-x: hidden; transition: background .3s; }
+body { min-height: 100vh; overflow-x: hidden; transition: background .3s; --move: .52s; } /* --move : une seule durée pour tout le décor */
 .scene { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 72px; padding: 0 clamp(20px, 5vw, 88px); }
-main { position: relative; z-index: 1; padding: clamp(8px, 7vh - 24px, 72px) clamp(20px, 5vw, 88px) 24px; }
-section { width: min(440px, 100%); }
+main { position: relative; z-index: 1; display: grid; align-items: start; padding: clamp(8px, 7vh - 24px, 72px) clamp(20px, 5vw, 88px) 24px; }
+section { grid-area: 1 / 1; width: min(440px, 100%); }
+/* changement d'étape : l'ancienne s'efface, la nouvelle arrive titre, texte, puis liste, dans le sens de la marche ; opacité et déplacement seuls, les boutons répondent dès le début */
+section > * { animation: k-step .26s var(--ease) backwards; }
+section > :nth-child(2) { animation-delay: 40ms; } section > :nth-child(3) { animation-delay: 80ms; } section > :nth-child(n + 4) { animation-delay: 120ms; }
+section.out { animation: k-leave .1s var(--ease-leave) forwards; } section.out > * { animation: none; }
+@keyframes k-step { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 12px)); } }
+:root[data-motion="less"] body { --dir: 0 !important; }
 h1 { font-size: clamp(32px, 3.4vw, 48px); letter-spacing: -.025em; line-height: 1.1; text-wrap: balance; }
 h1:focus-visible { outline: 0; } /* reçoit le focus à chaque étape pour être lu ; rien à y faire */
 [data-step="1"] h1 { font-size: clamp(56px, 7.4vw, 112px); letter-spacing: -.04em; line-height: 1; padding-bottom: .1em; }
@@ -25,7 +31,7 @@ h1:focus-visible { outline: 0; } /* reçoit le focus à chaque étape pour être
 
 /* 2 : chaque thème est une colonne, posée au premier plan */
 #themes { position: fixed; z-index: 1; left: 0; top: var(--pick, 60vh); height: 0; --w: calc(100vw / 6.25); }
-#themes label { position: absolute; top: 0; left: calc(var(--i) * var(--w) * .75); width: var(--w); cursor: pointer; transform: translateY(calc(var(--w) * var(--odd) * .16)); transition: transform .35s var(--ease); pointer-events: none; }
+#themes label { position: absolute; top: 0; left: calc(var(--i) * var(--w) * .75); width: var(--w); cursor: pointer; transform: translateY(calc(var(--w) * var(--odd) * .16)); transition: transform var(--move) var(--ease); pointer-events: none; }
 #themes label > * { pointer-events: auto; }
 #themes label:hover { transform: translateY(calc(var(--w) * var(--odd) * .16 - 8px)); }
 #themes label:has(:checked) { transform: translateY(calc(var(--w) * var(--odd) * .16 - var(--w) * .2)); }
@@ -34,6 +40,8 @@ h1:focus-visible { outline: 0; } /* reçoit le focus à chaque étape pour être
 #themes :focus-visible + svg .ring { stroke: var(--text); stroke-width: 2.5; }
 #themes span { position: absolute; top: calc(var(--w) * .32 + 14px); left: 25%; width: 50%; text-align: center; font-size: clamp(11px, 1.1vw, 15px); font-weight: 600; pointer-events: none; }
 section[data-step="2"] .lead { min-height: 26px; }
+/* la suite est sous le choix, sur sa propre surface : lisible devant n'importe quelle colonne */
+section[data-step="2"] .go { position: fixed; z-index: 2; right: clamp(20px, 5vw, 88px); bottom: 24px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: calc(var(--r-sm) + 6px); background: var(--s1); box-shadow: var(--sh-pop); }
 
 /* 3 et 4 : listes, posées sur le décor */
 section .group { box-shadow: var(--sh-pop); }
@@ -44,7 +52,11 @@ section .group { box-shadow: var(--sh-pop); }
 .tip h2 button[aria-expanded="true"]::after { transform: rotate(-135deg); }
 .tip h2 button:hover { background: var(--s2); }
 .tip h2 button:focus-visible { outline-offset: -2px; }
-.tip > div { padding: 0 16px 16px; }
+/* réponse : la hauteur s'ouvre en douceur ; fermée, elle est hors d'atteinte (visibility) */
+.tip > div { display: grid !important; grid-template-rows: 1fr; padding: 0 16px; transition: grid-template-rows .2s var(--ease), visibility .2s; }
+.tip > div[hidden] { grid-template-rows: 0fr; visibility: hidden; }
+.tip > div > div { min-height: 0; overflow: clip; overflow-clip-margin: 4px; }
+.tip > div > div > :last-child { margin-bottom: 16px; }
 .tip p { margin-bottom: 14px; color: var(--muted); }
 .keys { display: flex; gap: 8px; }
 kbd { display: grid; place-items: center; min-width: 48px; height: 44px; padding: 0 14px; border: 1px solid var(--edge); border-bottom-width: 4px; border-radius: var(--r-sm); background: var(--s2); font: 600 var(--fs-lg)/1 inherit; font-family: inherit; }
@@ -61,7 +73,7 @@ kbd { display: grid; place-items: center; min-width: 48px; height: 44px; padding
 
 /* décor */
 #ground { position: absolute; inset: 0; width: 100%; height: 100%; }
-#ground g { transition: transform .7s var(--ease); }
+#ground g { transition: transform var(--move) var(--ease) var(--wave, 0s); }
 #ground { --top: light-dark(var(--s1), color-mix(in srgb, var(--s3), var(--text) 12%)); --f1: light-dark(var(--s2), var(--s3)); --f2: light-dark(var(--s3), var(--s2)); --f3: light-dark(var(--line), var(--s1)); }
 /* les rangées du fond se fondent dans la page */
 #ground g { --fog: calc(var(--back) * 24%); }
@@ -70,9 +82,9 @@ kbd { display: grid; place-items: center; min-width: 48px; height: 44px; padding
 #ground .b { fill: color-mix(in srgb, var(--f2), var(--bg) var(--fog)); }
 #ground .c { fill: color-mix(in srgb, var(--f3), var(--bg) var(--fog)); }
 #ground g.on .t { fill: var(--accent); }
-#sun { position: absolute; left: 0; top: 0; width: 100px; height: 100px; background: color-mix(in srgb, var(--n1, #1f434b) 80%, var(--s3)); clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); transform-origin: 0 0; transition: transform .8s var(--ease), background .3s; }
+#sun { position: absolute; left: 0; top: 0; width: 100px; height: 100px; background: color-mix(in srgb, var(--n1, #1f434b) 80%, var(--s3)); clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); transform-origin: 0 0; transition: transform var(--move) var(--ease), background .3s; }
 html[data-nt="glow"] #sun { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); } /* halo : --n1 est l'accent pur, le texte posé dessus serait illisible */
-#bird { position: fixed; z-index: 2; pointer-events: none; left: 0; top: 0; transform-origin: 0 0; transition: transform .6s var(--ease); }
+#bird { position: fixed; z-index: 2; pointer-events: none; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--move) var(--ease); }
 #bird img { display: block; width: 100%; }
 #bird.left img { scale: -1 1; } /* tourné vers le texte */
 .still * { transition: none !important; }

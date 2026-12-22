@@ -44,7 +44,7 @@ function general() {
   return [
     block('Démarrage', group(def, ...rows('session'))),
     block('Recherche', group(engRow, ...rows('suggest'))),
-    block('Téléchargements et vidéos', group(...rows('dlDir', 'pipBtn'))),
+    block('Téléchargements et vidéos', group(...rows('dlDir', 'pipBtn', 'model3d'))),
     block('Importer', group(
       action("Depuis un autre navigateur", 'Favoris, historique et mots de passe de Chrome, Edge ou Firefox.', 'Importer', run('migrate')),
       action("Depuis l'ancien Kaon", 'Historique, favoris, raccourcis et réglages.', 'Importer', importOld))),
@@ -62,23 +62,163 @@ async function importOld(msg) {
 }
 
 // ---------- Apparence ----------
+const themePrefs = () => K.getPrefs(KaonTheme.PREFS);
+// carte d'un thème ; un thème vient avec son propre accent : le choix d'accent précédent est oublié
+function themeCard(t) {
+  const mini = el('span', { className: 'mini' }, ...[1, 2, 3, 4, 5].map(() => el('i')));
+  for (const [n, v] of [['bg', t.bg], ['s1', t.s1], ['s3', t.s3], ['line', t.line], ['text', t.text], ['muted', t.muted], ['accent', t.accent], ['tb', `linear-gradient(100deg, ${t.tb1}, ${t.tb2})`]]) mini.style.setProperty('--t-' + n, v);
+  const b = el('button', { type: 'button', className: 'theme', title: t.desc }, mini, el('b', { textContent: t.name }));
+  b.dataset.id = t.id;
+  b.onclick = async () => {
+    const p = await themePrefs(), slot = KaonTheme.themeSlot(p);
+    await K.setPref('kaon.accent', null); await K.setPref(slot, t.id); await changed(slot, t.id, true);
+    say(`Thème ${t.name} appliqué${slot === 'kaon.theme' ? '' : slot === 'kaon.theme.dark' ? ' pour la nuit' : ' pour le jour'}.`);
+  };
+  return b;
+}
+const pressed = (g, p) => { const id = KaonTheme.tokens({ ...p, 'kaon.theme.draft': '', 'kaon.theme.space': '' }).id; for (const b of g.children) b.setAttribute('aria-pressed', String(b.dataset.id === id)); };
+const themeGrid = (label) => { const g = el('div', { className: 'themes' }); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); return g; };
+
+// Créateur de thème : l'aperçu passe par kaon.theme.draft, donc toute la fenêtre suit pendant le réglage
+function myThemes() {
+  const grid = themeGrid('Mes thèmes');
+  let list = [], editing = null, contrast = 1, drawn = '';
+  const color = (id, label) => {
+    const i = el('input', { type: 'color', id, className: 'color' });
+    return [i, el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: id, textContent: label })), i)];
+  };
+  const name = el('input', { id: 'thName', className: 'field', maxLength: 30, spellcheck: false, placeholder: 'Par exemple : Soirée' });
+  const [bg, bgRow] = color('thBg', 'Couleur de fond'), [accent, accRow] = color('thAccent', 'Couleur des boutons et repères');
+  const seg = el('div', { className: 'seg' }, ...['Doux', 'Normal', 'Fort'].map((l, i) => el('button', { type: 'button', textContent: l, onclick: () => { contrast = i; preview(); } })));
+  seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Contraste');
+  const paintSeg = () => [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === contrast)));
+  const msg = el('span', { className: 'desc msg' }); msg.setAttribute('role', 'status');
+  const tell = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
+  const btn = (text, cls, onclick) => el('button', { type: 'button', className: 'btn ' + cls, textContent: text, onclick });
+  const spec = () => ({ name: name.value.trim(), bg: bg.value, accent: accent.value, contrast });
+  const draft = async (v) => { await K.setPref('kaon.theme.draft', v); await changed('kaon.theme.draft', v, true); };
+  let busy = false, again = false; // le sélecteur de couleur envoie des dizaines de valeurs : une écriture à la fois, la dernière gagne
+  const preview = async () => {
+    paintSeg();
+    if (busy) { again = true; return; }
+    busy = true;
+    do { again = false; if (!editor.hidden) await draft(JSON.stringify(spec())); } while (again);
+    busy = false;
+  };
+  bg.oninput = accent.oninput = preview;
+  const close = async (e) => { editor.hidden = true; await draft(null); create.focus({ focusVisible: !e?.detail }); };
+  const open = async (c) => {
+    editing = c.id ? c : null;
+    name.value = c.name; bg.value = c.bg; accent.value = c.accent; contrast = c.contrast;
+    del.hidden = copy.hidden = !editing; tell('Toute la fenêtre montre l\'aperçu.');
+    editor.hidden = false; await preview(); name.focus();
+  };
+  const store = async (l) => { await K.setPref('kaon.themes.custom', JSON.stringify(l)); };
+  const add = async (c) => {
+    const id = c.id || 'c' + Date.now().toString(36), l = KaonTheme.customList((await themePrefs())['kaon.themes.custom']);
+    const i = l.findIndex((x) => x.id === id);
+    if (i < 0 && l.length >= 30) throw new Error('30 thèmes au plus : supprimez-en un.');
+    l.splice(i < 0 ? l.length : i, 1, { ...c, id });
+    await store(l); await K.setPref('kaon.theme.draft', null); await K.setPref('kaon.accent', null);
+    const slot = KaonTheme.themeSlot(await themePrefs());
+    await K.setPref(slot, id); await changed(slot, id, true);
+  };
+  const save = btn('Enregistrer', 'primary', async (e) => {
+    const c = { ...spec(), id: editing?.id };
+    if (!KaonTheme.parseCode(KaonTheme.themeCode(c))) { tell(c.name ? 'Nom : lettres, chiffres, espaces et tirets.' : 'Donnez un nom au thème.', true); return name.focus(); }
+    try { await add(c); editor.hidden = true; say(`Thème ${c.name} enregistré.`); grid.querySelector('[aria-pressed="true"]')?.focus({ focusVisible: !e.detail }); } catch (err) { tell(err.message, true); }
+  });
+  const del = btn('Supprimer', 'danger', async () => {
+    if (!editing || !await ask(`Supprimer « ${editing.name} » ?`, 'Ce thème sera effacé de Kaon.', 'Supprimer')) return;
+    await store(list.filter((x) => x.id !== editing.id));
+    const p = await themePrefs();
+    for (const n of ['kaon.theme', 'kaon.theme.light', 'kaon.theme.dark']) if (p[n] === editing.id) await K.setPref(n, null);
+    say('Thème supprimé.'); await close();
+  });
+  const copy = btn('Copier le code', '', async () => {
+    const t = KaonTheme.themeCode({ ...editing });
+    try { await navigator.clipboard.writeText(t); tell('Code copié : ' + t); } catch { tell('Code à copier : ' + t); }
+  });
+  const editor = el('div', { className: 'group editor', hidden: true },
+    el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: 'thName', textContent: 'Nom du thème' })), name),
+    bgRow, accRow,
+    el('div', { className: 'item' }, el('div', { className: 'txt' }, el('span', { className: 'name', textContent: 'Contraste' })), seg),
+    el('div', { className: 'item foot' }, el('div', { className: 'txt' }, msg), del, copy, btn('Annuler', 'ghost', close), save));
+  editor.setAttribute('role', 'group'); editor.setAttribute('aria-label', 'Créateur de thème');
+  editor.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target === name) save.click(); };
+
+  const create = btn('Créer', '', async () => {
+    const p = await themePrefs(), t = KaonTheme.tokens({ ...p, 'kaon.theme.draft': '' }); // on part du thème affiché
+    open({ name: '', bg: t.bg, accent: t.accent, contrast: 1 });
+  });
+  create.setAttribute('aria-label', 'Créer un thème');
+  const edit = btn('Modifier', '', () => { const c = list.find((x) => x.id === grid.querySelector('[aria-pressed="true"]')?.dataset.id); if (c) open(c); });
+  edit.setAttribute('aria-label', 'Modifier le thème actif');
+  const code = el('input', { id: 'thCode', className: 'field', placeholder: 'kaon1:…', spellcheck: false });
+  const codeMsg = el('span', { className: 'desc msg', textContent: 'Collez le code reçu d\'une autre personne.' }); codeMsg.setAttribute('role', 'status');
+  const imp = btn('Ajouter', '', async () => {
+    const c = KaonTheme.parseCode(code.value);
+    codeMsg.classList.toggle('bad', !c);
+    if (!c) { codeMsg.textContent = 'Code non reconnu.'; return code.focus(); }
+    try { await add(c); code.value = ''; codeMsg.textContent = `Thème ${c.name} ajouté.`; } catch (e) { codeMsg.textContent = e.message; codeMsg.classList.add('bad'); }
+  });
+  imp.setAttribute('aria-label', 'Ajouter le thème du code');
+  code.onkeydown = (e) => { if (e.key === 'Enter') imp.click(); };
+
+  syncs.push((p) => {
+    list = KaonTheme.customList(p['kaon.themes.custom']);
+    if (drawn !== p['kaon.themes.custom']) { drawn = p['kaon.themes.custom']; grid.replaceChildren(...list.map((c) => themeCard(KaonTheme.build(c)))); }
+    grid.hidden = !list.length;
+    pressed(grid, p);
+    edit.hidden = !list.some((c) => c.id === grid.querySelector('[aria-pressed="true"]')?.dataset.id);
+  });
+  K.setPref('kaon.theme.draft', null);
+  addEventListener('pagehide', () => { K.setPref('kaon.theme.draft', null); });
+  const rowsBox = group(
+    el('div', { className: 'item' }, el('div', { className: 'txt' }, el('span', { className: 'name', textContent: 'Créer un thème' }), el('span', { className: 'desc', textContent: 'Fond, accent et contraste, avec aperçu en direct.' })), edit, create),
+    el('div', { className: 'item code' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: 'thCode', textContent: 'Importer un thème' }), codeMsg), code, imp));
+  return block('Mes thèmes', grid, editor, rowsBox);
+}
+
+// clair et sombre automatiques : activer ou couper ne change pas le thème affiché pour le mode en cours
+function autoRows() {
+  const auto = row('themeAuto'), box = auto.querySelector('input'), write = box.onchange;
+  box.onchange = async () => {
+    const t = KaonTheme.tokens(await themePrefs());
+    await K.setPref(!box.checked ? 'kaon.theme' : t.dark ? 'kaon.theme.dark' : 'kaon.theme.light', t.id);
+    await write();
+  };
+  const pick = (key, label) => {
+    const s = el('select', { id: 'th' + key }), pref = 'kaon.theme.' + key;
+    s.onchange = async () => { await K.setPref('kaon.accent', null); await K.setPref(pref, s.value); await changed(pref, s.value, true); };
+    const r = el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: 'th' + key, textContent: label })), s);
+    syncs.push((p) => {
+      s.replaceChildren(...KaonTheme.all(p).map((t) => new Option(t.name, t.id, false, t.id === p[pref])));
+      s.disabled = !p['kaon.theme.auto'];
+    });
+    return r;
+  };
+  return [auto, pick('light', 'Thème de jour'), pick('dark', 'Thème de nuit')];
+}
+
 function apparence() {
   const grid = (dark) => {
-    const g = el('div', { className: 'themes' }); g.setAttribute('role', 'group'); g.setAttribute('aria-label', dark ? 'Thèmes sombres' : 'Thèmes clairs');
-    for (const t of KAON_THEMES.filter((x) => !!x.dark === dark)) {
-      const mini = el('span', { className: 'mini' }, ...[1, 2, 3, 4, 5].map(() => el('i')));
-      for (const [n, v] of [['bg', t.bg], ['s1', t.s1], ['s3', t.s3], ['line', t.line], ['text', t.text], ['muted', t.muted], ['accent', t.accent], ['tb', `linear-gradient(100deg, ${t.tb1}, ${t.tb2})`]]) mini.style.setProperty('--t-' + n, v);
-      const b = el('button', { type: 'button', className: 'theme', title: t.desc }, mini, el('b', { textContent: t.name }));
-      // un thème vient avec son propre accent : le choix d'accent précédent est oublié
-      b.onclick = async () => { await K.setPref('kaon.accent', null); await K.setPref('kaon.theme', t.id); await changed('kaon.theme', t.id, true); say(`Thème ${t.name} appliqué.`); };
-      syncs.push((p) => b.setAttribute('aria-pressed', String((KAON_THEMES.find((x) => x.id === p['kaon.theme']) || KAON_THEMES[0]) === t)));
-      g.append(b);
-    }
+    const g = themeGrid(dark ? 'Thèmes sombres' : 'Thèmes clairs');
+    g.append(...KAON_THEMES.filter((x) => !!x.dark === dark).map(themeCard));
+    syncs.push((p) => pressed(g, p));
     return g;
   };
-  const acc = buildAccents(changed); syncs.push(acc.sync);
-  const accRow = el('div', { className: 'item' }, el('div', { className: 'txt' }, el('span', { className: 'name', textContent: "Couleur d'accent" })), acc);
-  return [block('Thèmes sombres', grid(true)), block('Thèmes clairs', grid(false)), block('Détails', group(accRow, ...rows('toolbar', 'newtab', 'radius', 'density'))), block('Sites', group(...rows('darkSites')))];
+  const acc = buildAccents(changed), free = el('input', { type: 'color', className: 'color', title: 'Choisir une couleur libre' });
+  free.setAttribute('aria-label', 'Choisir une couleur libre');
+  free.onchange = async () => { await K.setPref('kaon.accent', free.value); await changed('kaon.accent', free.value, true); };
+  syncs.push(acc.sync, (p) => {
+    free.value = KaonTheme.tokens(p).accent;
+    free.classList.toggle('on', !acc.querySelector('.swatch[aria-pressed="true"]')); // sinon : un contour et un « + », pas une pastille de plus
+  });
+  acc.append(free);
+  const accRow = el('div', { className: 'item' }, el('div', { className: 'txt' }, el('span', { className: 'name', textContent: "Couleur d'accent" }), el('span', { className: 'desc', textContent: 'Les pastilles, ou une couleur libre.' })), acc);
+  return [block('Thèmes sombres', grid(true)), block('Thèmes clairs', grid(false)), myThemes(), block('Jour et nuit', group(...autoRows())),
+    block('Détails', group(accRow, ...rows('toolbar', 'newtab', 'radius', 'density', 'textSize', 'motion'))), block("Page d'accueil", group(...rows('ntpTiles', 'ntpToplinks', 'ntpClock'))), block('Sites', group(...rows('darkSites')))];
 }
 
 // ---------- Barre et onglets ----------
@@ -95,6 +235,46 @@ const TOOLS = {
   'bookmarks-menu-button': '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   'print-button': '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/>',
 };
+// apparence de chaque espace (kaon.spaces) ; la couleur et l'icône existent aussi au clic droit sur la pastille
+function spacesBlock() {
+  const DOTS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185']; // mêmes couleurs que spaces.js
+  const box = el('div', { className: 'spaces' }), msg = el('p', { className: 'hint' }); msg.setAttribute('role', 'status');
+  const HINT = 'Un espace avec son propre thème le garde tant que vous y êtes.';
+  const read = (v) => { try { const l = JSON.parse(v); if (Array.isArray(l) && l.length) return l; } catch {} return [{ id: 1, name: 'Perso' }]; };
+  let drawn = null;
+  const write = async (id, key, value) => {
+    const l = read((await K.getPrefs(['kaon.spaces']))['kaon.spaces']), s = l.find((x) => x.id === id);
+    if (!s) return;
+    if (value) s[key] = value; else delete s[key];
+    try { await K.setPref('kaon.spaces', JSON.stringify(l)); msg.textContent = HINT; msg.classList.remove('bad'); } catch (e) { msg.textContent = fail(e); msg.classList.add('bad'); }
+    drawn = null; await changed('kaon.spaces', null, true);
+  };
+  syncs.push((p) => {
+    const state = p['kaon.spaces'] + p['kaon.themes.custom'];
+    if (state === drawn) return;
+    drawn = state;
+    const focus = box.contains(document.activeElement) && document.activeElement.id;
+    box.replaceChildren(...read(p['kaon.spaces']).map((s, i) => {
+      const line = (key, label, ctl, ...more) => {
+        ctl.id = `sp${s.id}-${key}`; ctl.onchange = () => write(s.id, key, ctl.value.trim());
+        return el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: ctl.id, textContent: `${s.name} : ${label}` })), ...more, ctl);
+      };
+      const color = (key, label, shown) => {
+        const reset = el('button', { type: 'button', className: 'btn ghost', textContent: 'Par défaut', hidden: !s[key], onclick: () => write(s.id, key, '') });
+        reset.setAttribute('aria-label', `${s.name} : ${label} par défaut`);
+        return line(key, label, el('input', { type: 'color', className: 'color', value: s[key] || shown }), reset);
+      };
+      const icon = el('input', { className: 'field', maxLength: 8, value: s.icon || '', placeholder: 'Emoji', spellcheck: false });
+      const theme = el('select', {}, new Option('Comme le reste de Kaon', ''), ...KaonTheme.all(p).map((t) => new Option(t.name, t.id)));
+      theme.value = s.theme || '';
+      const own = KaonTheme.all(p).find((t) => t.id === s.theme) || KaonTheme.tokens(p);
+      return group(line('icon', 'icône', icon), color('color', 'couleur de la pastille', DOTS[i % DOTS.length]), line('theme', 'thème', theme), color('accent', "couleur d'accent", own.accent));
+    }));
+    if (focus) document.getElementById(focus)?.focus();
+  });
+  msg.textContent = HINT;
+  return block('Espaces', msg, box);
+}
 function barre() {
   const box = el('div', { className: 'group tools' }); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Icônes de la barre');
   let n = 0; // deux clics rapprochés : seule la dernière réponse est dessinée
@@ -108,7 +288,20 @@ function barre() {
     if (focus) box.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };
   syncs.push(paint);
-  return [block("Icônes affichées", box), block('Disposition', group(...rows('bookmarks', 'barBottom', 'vtabs', 'sideRight'))), block('Mémoire', group(...rows('sleep', 'sleepMin', 'archive')))];
+  return [block("Icônes affichées", box), spacesBlock(), block('Disposition', group(...rows('bookmarks', 'barBottom', 'vtabs', 'sideRight', 'tabShape'))), block('Mémoire', group(...rows('sleep', 'sleepMin', 'archive'))), neverBlock()];
+}
+
+// sites ajoutés par clic droit sur un onglet ; le bloc n'apparaît que s'il y en a
+function neverBlock() {
+  const list = group(), box = block('Sites toujours éveillés', list);
+  syncs.push(async () => {
+    let sites = [];
+    try { sites = JSON.parse((await K.getPrefs(['kaon.sleep.never']))['kaon.sleep.never'] || '[]'); } catch {}
+    if (!Array.isArray(sites)) sites = [];
+    box.hidden = !sites.length;
+    list.replaceChildren(...sites.map((s) => action(s, 'Jamais mis en veille ni fermé automatiquement.', 'Retirer', async () => { await K.setPref('kaon.sleep.never', JSON.stringify(sites.filter((x) => x !== s))); await refresh(); $('main').focus({ preventScroll: true }); })));
+  });
+  return box;
 }
 
 // ---------- Confidentialité ----------

@@ -470,7 +470,7 @@ async function addToDownloadsList(j) {
     const dl = await Downloads.createDownload({
       source: { url: /^https?:/.test(j.url || '') ? j.url : 'about:blank', isPrivate: !!j.priv },
       target: { path: j.file }, succeeded: true, hasProgress: true, totalBytes: size, currentBytes: size, startTime: new Date(),
-      contentType: j.kind === 'MP3' ? 'audio/mpeg' : 'video/mp4',
+      contentType: j.mime || (j.kind === 'MP3' ? 'audio/mpeg' : 'video/mp4'),
     });
     await (await Downloads.getList(j.priv ? Downloads.PRIVATE : Downloads.PUBLIC)).add(dl);
   } catch (e) {

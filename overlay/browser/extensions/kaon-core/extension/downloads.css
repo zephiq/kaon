@@ -1,9 +1,10 @@
 /* Page des téléchargements de vidéos : jetons et composants dans ui.css */
 header, main { width: min(760px, 100% - 48px); margin: 0 auto; }
-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 56px 0 8px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 56px 0 8px; }
 h1 { font-size: var(--fs-2xl); }
-#sum { min-height: 20px; margin-top: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.head-act { display: flex; flex-wrap: wrap; gap: 8px; }
+#sum { margin-top: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#sum:empty { display: none; }
+.head-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; } /* centrés sur la ligne du titre, avec ou sans résumé */
 main { padding-bottom: 48px; }
 h2 { margin: 24px 4px 8px; color: var(--muted); font-size: var(--fs-sm); }
 ul { margin: 0; padding: 0; overflow: hidden; list-style: none; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
@@ -21,11 +22,7 @@ ul { margin: 0; padding: 0; overflow: hidden; list-style: none; box-shadow: 0 8p
 .status.ok svg { color: var(--ok); }
 .status.err { color: var(--red); }
 .error .thumb { background: var(--red-soft); }
-.bar { height: 6px; margin-top: 10px; overflow: hidden; border-radius: var(--r-pill); background: var(--s3); }
-.bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width .3s linear; }
-.bar.busy i { width: 35% !important; animation: slide 1.2s ease-in-out infinite; }
-.queued .bar i { display: none; }
-@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.bar { margin-top: 10px; }
 .act { display: flex; flex: none; justify-content: flex-end; gap: 4px; }
 .empty { padding-top: 96px; }
 .empty span { display: block; max-width: 360px; margin: 0 auto; }
@@ -35,6 +32,5 @@ ul { margin: 0; padding: 0; overflow: hidden; list-style: none; box-shadow: 0 8p
   .act { width: 100%; }
 }
 @media (forced-colors: active) {
-  .badge, .bar { border: 1px solid ButtonText; }
-  .bar i { forced-color-adjust: none; background: Highlight; }
+  .badge { border: 1px solid ButtonText; }
 }

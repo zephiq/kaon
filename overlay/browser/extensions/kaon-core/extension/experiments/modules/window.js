@@ -72,7 +72,7 @@ function setupWindow(win, css) {
         Cu.reportError(err);
       }
     }
-    for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu, tabNoteMenu, glanceLinks]) {
+    for (const step of [downloadsInTab, addShortcuts, kaonStartPage, setupSpaces, setupTorBox, placePills, watchMedia, watchShield, privateTabMenu, tabNoteMenu, glanceLinks, sleepTabMenu, model3dWindow]) {
       try {
         step(win);
       } catch (err) {

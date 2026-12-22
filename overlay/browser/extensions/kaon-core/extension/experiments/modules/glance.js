@@ -34,6 +34,7 @@ function openGlance(win, url, params) {
   };
   const back = H('div');
   back.id = 'kaon-glance';
+  back.className = 'k-veil kaon-glance';
   const box = H('div', 'kgl-box');
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Aperçu du lien');
@@ -79,7 +80,7 @@ function openGlance(win, url, params) {
     win.gBrowser.tabContainer.removeEventListener('TabSelect', done);
     win.removeEventListener('unload', drop);
     drop();
-    back.remove();
+    closeLayer(win, back);
     win.gBrowser.selectedBrowser.focus();
   };
   back.__close = done;

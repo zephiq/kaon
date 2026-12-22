@@ -145,12 +145,28 @@ pref("kaon.theme", "kaon");         // thème (themes.js) ; kaon.accent vide = a
 pref("kaon.theme.tb", "plain");
 pref("kaon.theme.nt", "theme");
 pref("kaon.theme.radius", 8);
+pref("kaon.theme.auto", false);      // suivre le mode clair ou sombre de Windows
+pref("kaon.theme.light", "aube");    // … thème du jour
+pref("kaon.theme.dark", "kaon");     // … thème de la nuit
+pref("kaon.theme.systemDark", true); // mode de Windows, noté par theme.js
+pref("kaon.theme.draft", "");        // thème en cours de création (aperçu)
+pref("kaon.themes.custom", "[]");    // thèmes créés : [{ id, name, bg, accent, contrast }]
+pref("kaon.ui.motion", "normal");    // animations : normal, less, none
+pref("kaon.ui.tabShape", "normal");  // forme des onglets : normal, pill, square
+pref("kaon.ui.textSize", "normal");  // texte de l'interface : small, normal, large
+pref("kaon.spaces", "");             // espaces : [{ id, name, color?, icon?, theme?, accent? }] ; vide = « Perso »
+pref("kaon.ntp.tiles", "normal");    // page d'accueil : taille des raccourcis
+pref("kaon.ntp.toplinks", true);     // … liens du haut
+pref("kaon.ntp.clock", false);       // … horloge
+pref("kaon.ntp.message", "");        // … message facultatif (reste sur cet ordinateur)
 // bouton d'incrustation des vidéos : toujours la petite icône, sans le texte « Extraire cette vidéo de la page »
 pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
 // Notes d'onglet natives de Firefox (clic droit sur un onglet > Ajouter une note), rangées par adresse
 pref("browser.tabs.notes.enabled", true);
 pref("kaon.shortcuts", "{}");      // raccourcis modifiés dans les Réglages : { "id": "accel,shift+S" }
 pref("kaon.archive.hours", 0);     // fermer les onglets inutilisés après 12, 24 ou 168 h ; 0 = jamais
+pref("kaon.model3d.enabled", false); // téléchargeur de modèles 3D, coupé d'origine
+pref("kaon.sleep.never", "[]");     // sites jamais mis en veille : ["exemple.fr"]
 pref("kaon.forceDark", false);     // sites en sombre (prefers-color-scheme) même avec un thème Kaon clair
 pref("kaon.glance.enabled", true); // Maj+clic sur un lien : aperçu dans un panneau
 pref("kaon.boosts", "{}");         // CSS par site : { "domaine": { "css": "…", "on": true } }
