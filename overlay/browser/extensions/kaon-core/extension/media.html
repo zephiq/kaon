@@ -1,27 +1,27 @@
 <!doctype html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Télécharger la vidéo</title><script src="boot.js"></script><link rel="stylesheet" href="qs.css"><link rel="stylesheet" href="media.css"></head>
+<head><meta charset="utf-8"><title>Télécharger la vidéo</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="media.css"></head>
 <body>
-  <div class="mp-head"><img id="hthumb" class="mp-thumb" alt="" hidden><div><b id="htitle"></b><small id="hsub"></small></div><button id="redetect" class="redetect" title="Relancer la détection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button></div>
-  <div id="empty" class="mp-empty" hidden>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg>
-    <b>Aucune vidéo sur cette page</b>
+  <div class="mp-head"><img id="hthumb" class="mp-thumb" alt="" hidden><div><b id="htitle"></b><small id="hsub"></small></div><button type="button" id="redetect" class="btn ghost icon redetect" title="Relancer la détection" aria-label="Relancer la détection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button></div>
+  <div id="empty" class="empty" hidden>
+    <img src="mascotte-vide.svg" alt="">
+    <strong>Aucune vidéo sur cette page</strong>
     <p>Ouvrez une page avec une vidéo et lancez la lecture : elle apparaîtra ici, prête à télécharger.</p>
   </div>
-  <h4 id="pageHead">Vidéo de la page</h4>
-  <div id="page"></div>
-  <h4 id="streamsTitle">Vidéos détectées</h4>
-  <div id="streams"></div>
-  <section class="mp-cap">
-  <h4>Capture en direct</h4>
-  <div class="mp-note">Vidéo non détectée ? Démarrez la capture, puis lisez la vidéo jusqu'au bout sans sauter de passage (la lecture peut être accélérée).</div>
-  <button class="rec" id="rec">● Démarrer la capture</button>
+  <h2 id="pageHead">Vidéo de la page</h2>
+  <div id="page" class="group"></div>
+  <h2 id="streamsTitle">Vidéos détectées</h2>
+  <div id="streams" class="group"></div>
+  <h2>Capture en direct</h2>
+  <section class="group mp-cap">
+  <p class="mp-note">Vidéo non détectée ? Démarrez la capture, puis lisez la vidéo jusqu'au bout sans sauter de passage (la lecture peut être accélérée).</p>
+  <button type="button" class="btn rec" id="rec">Démarrer la capture</button>
   </section>
-  <h4>Téléchargements</h4>
-  <div id="jobs"></div>
-  <div class="job-links"><button id="allDl" class="lnk">Tous les téléchargements</button><button id="folder" class="lnk">Ouvrir le dossier</button><button id="clear" class="lnk">Effacer les terminés</button></div>
-  <div id="status" class="mp-note"></div>
-  <details id="othersBox" hidden><summary id="othersTitle">Autres éléments détectés</summary><div class="mp-note">Doublons, qualités séparées et morceaux d'une vidéo déjà proposée plus haut.</div><div id="others"></div></details>
+  <h2>Téléchargements</h2>
+  <div id="jobs" class="group"></div>
+  <div class="job-links"><button type="button" id="allDl" class="btn ghost">Tout afficher</button><button type="button" id="folder" class="btn ghost">Ouvrir le dossier</button><button type="button" id="clear" class="btn ghost">Effacer les terminés</button></div>
+  <div id="status" class="mp-note" role="status"></div>
+  <details id="othersBox" hidden><summary id="othersTitle">Autres éléments détectés</summary><div class="mp-note">Doublons, qualités séparées et morceaux d'une vidéo déjà proposée plus haut.</div><div id="others" class="group"></div></details>
   <script src="themes.js"></script>
   <script src="media.js"></script>
 </body>

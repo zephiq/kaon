@@ -1,16 +1,11 @@
-/* Page de premier lancement */
-/* défauts sombres (thème Kaon) ; boot.js et themes.js posent ensuite les valeurs du thème choisi */
-:root { --bg: #0d0d11; --s1: #15151b; --text: #ececf3; --muted: #9a9ab0; --accent: #8b7bff; --accent-ink: #fff; --accent-bg: color-mix(in srgb, var(--accent) 78%, black);
-  --r-sm: 8px; --r-md: 12px; color-scheme: dark; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }
-h1 { font-size: 28px; margin: 0 0 8px; }
-.lead { color: var(--muted); margin: 0 0 24px; }
-.step { display: flex; align-items: center; gap: 16px; background: var(--s1); border-radius: var(--r-md); padding: 12px 16px; margin-bottom: 8px; }
-.step > div { flex: 1; min-width: 0; }
-.step small { display: block; color: var(--muted); }
-button { background: var(--accent-bg); color: var(--accent-ink); border: 0; border-radius: var(--r-sm); padding: 8px 16px; min-width: 96px; font: inherit; cursor: pointer; flex: none; } /* boutons de même largeur, alignés */
-button:hover { filter: brightness(1.1); }
-button:active { filter: brightness(.9); }
-button:disabled { opacity: .4; cursor: default; filter: none; }
-.end { text-align: center; margin-top: 24px; }
+/* Page de premier lancement : jetons et composants dans ui.css */
+body { min-height: 100vh; display: grid; place-items: center; }
+main { width: min(560px, 100%); padding: 48px 24px; }
+.mark { display: block; width: 112px; height: 112px; margin: 0 auto 16px; }
+h1 { font-size: var(--fs-2xl); text-align: center; }
+.lead { margin: 8px 0 32px; text-align: center; color: var(--muted); font-size: var(--fs-lg); }
+.item { min-height: 64px; }
+.item .btn { min-width: 96px; }
+.hint { margin: 12px 16px 0; color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.end { margin-top: 32px; text-align: center; }
+.end .btn { min-width: 240px; min-height: 40px; font-size: var(--fs-lg); }

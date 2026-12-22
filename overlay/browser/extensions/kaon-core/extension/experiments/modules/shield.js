@@ -187,9 +187,10 @@ async function openShield(win) {
     b.reload();
   };
   reload.append(H('span', '', 'Rechargez la page pour appliquer.'), rb);
+  const opts = H('div', 'ksh-opts');
+  box.append(opts);
   for (const [k, title, sub, on, offv] of SHIELD_OPTS) {
     const row = H('label', 'ksh-opt');
-    row.title = sub;
     const sw = H('input', 'ksw');
     sw.type = 'checkbox';
     if (k === 'ublock') {
@@ -216,8 +217,14 @@ async function openShield(win) {
       } // refusé : l'interrupteur reprend sa position
       reload.hidden = false;
     };
-    row.append(H('b', '', title), sw);
-    box.append(row);
+    const txt = H('span');
+    const desc = H('small', '', sub);
+    desc.id = 'ksh-d-' + k.replace(/\W/g, '-');
+    sw.setAttribute('aria-label', title);
+    sw.setAttribute('aria-describedby', desc.id);
+    txt.append(H('b', '', title), desc);
+    row.append(txt, sw);
+    opts.append(row);
   }
   box.append(reload);
   const foot = H('div', 'ksh-foot');
@@ -232,7 +239,9 @@ async function openShield(win) {
     panel.hidePopup();
     openBoost(win);
   };
-  foot.append(H('small', '', `${shield.total.toLocaleString('fr-FR')} bloqué${shield.total > 1 ? 's' : ''} au total`), boost, settings);
+  const links = H('div');
+  links.append(boost, settings);
+  foot.append(H('small', '', `${shield.total.toLocaleString('fr-FR')} bloqué${shield.total > 1 ? 's' : ''} au total`), links);
   box.append(foot);
   panel.replaceChildren(box);
   panel.openPopup(

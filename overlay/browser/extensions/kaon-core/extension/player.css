@@ -1,10 +1,7 @@
-/* Lecteur Kaon. N'utilise pas qs.css : ses règles générales (.row:hover et son fond opaque, select, body) débordaient ici. */
-:root { --accent: #8b7bff; } /* remplacé par boot.js et themes.js */
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-button { font: inherit; color: inherit; }
+/* Lecteur Kaon. Jetons de ui.css ; les commandes posées sur la vidéo gardent leurs propres couleurs, toujours sombres. */
+html { color-scheme: dark !important; }
 html, body { height: 100%; width: 100%; max-width: none; margin: 0; padding: 0; overflow: hidden; }
-body { background: #000; color: #eee; font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+body { background: #000; color: #eee; user-select: none; }
 /* --hi : accent éclairci, lisible sur fond sombre même avec un thème clair */
 main { position: fixed; inset: 0; color-scheme: dark; --hi: color-mix(in srgb, var(--accent) 70%, white); }
 main.idle { cursor: none; }
@@ -92,8 +89,10 @@ h5 { margin: 6px 10px; font-size: 13px; font-weight: 600; color: rgba(255,255,25
 .mrow.back { margin-bottom: 4px; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,.1); border-radius: 8px 8px 0 0; }
 .mrow.back::before { margin-left: 4px; transform: rotate(-135deg); }
 .keys { margin: 6px 0 0; padding: 10px 10px 4px; border-top: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.6); font-size: 11.5px; line-height: 1.6; }
-.msg { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); max-width: min(70%, 520px); max-height: 40%; overflow: auto; overflow-wrap: anywhere; padding: 12px 16px; border-radius: 10px; background: rgba(22,22,28,.95); text-align: center; }
-.msg.toast { top: 16px; } /* message passager : en haut, sans cacher l'image */
+.msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content; max-width: min(440px, calc(100% - 32px)); max-height: 60%; overflow: auto; overflow-wrap: anywhere; padding: 20px 24px; border-radius: 16px; border: 1px solid rgba(255,255,255,.1); background: rgba(22,22,28,.95); text-align: center; font-size: 14px; line-height: 1.5; }
+.acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.acts button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.msg.toast { top: 16px; transform: translateX(-50%); padding: 10px 16px; font-size: 13px; } /* message passager : en haut, sans cacher l'image */
 :focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .pop :focus-visible { outline-offset: -2px; }
 .tip canvas { width: 160px; height: 90px; border-radius: 4px; background: #000; display: block; }
@@ -106,11 +105,12 @@ h5 { margin: 6px 10px; font-size: 13px; font-weight: 600; color: rgba(255,255,25
 .card p { margin: 0; text-align: center; font-size: 14px; color: rgba(255,255,255,.75); }
 .rbar { height: 4px; margin: 4px 0 8px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }
 .rbar i { display: block; height: 100%; background: var(--accent); }
-.card button { padding: 11px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .12s; }
-.card .go { background: #fff; color: #111; }
-.card .go:hover { background: #ddd; }
-.card .no { background: rgba(255,255,255,.12); color: #fff; }
-.card .no:hover { background: rgba(255,255,255,.2); }
+.card button { padding: 11px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 600; transition: background .12s; }
+.card button, .acts button { cursor: pointer; }
+:is(.card, .acts) .go { background: #fff; color: #111; }
+:is(.card, .acts) .go:hover { background: #ddd; }
+:is(.card, .acts) .no { background: rgba(255,255,255,.12); color: #fff; }
+:is(.card, .acts) .no:hover { background: rgba(255,255,255,.2); }
 
 /* petites largeurs : la durée totale disparaît, les boutons se resserrent */
 @media (max-width: 620px) {

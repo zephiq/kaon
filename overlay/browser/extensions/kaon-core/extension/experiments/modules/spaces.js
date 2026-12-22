@@ -6,7 +6,7 @@
 // Pastilles à gauche des onglets : chaque onglet appartient à un espace, seuls ceux de l'espace actif sont affichés.
 // Liste des espaces dans la préférence kaon.spaces ; espace de chaque onglet gardé par la restauration de session.
 const { SessionStore } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs');
-const SPACE_COLORS = ['#8b7bff', '#4ade80', '#f472b6', '#38bdf8', '#fbbf24', '#fb7185'];
+const SPACE_COLORS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185'];
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Boutons natifs (toolbarbutton) : Windows les exclut du déplacement de fenêtre, un seul clic suffit (comme le « + » des onglets)
 function pillButton(d, cls, label) {

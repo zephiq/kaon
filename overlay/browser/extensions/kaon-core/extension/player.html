@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Lecteur Kaon</title><script src="boot.js"></script><link rel="stylesheet" href="player.css"></head>
+<head><meta charset="utf-8"><title>Lecteur Kaon</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="player.css"></head>
 <body>
   <main id="stage">
     <video id="v" playsinline></video>
@@ -9,7 +9,10 @@
     <div id="seekL" class="seek left" aria-hidden="true"><span></span></div>
     <div id="seekR" class="seek right" aria-hidden="true"><span></span></div>
     <div id="spin" class="spin" hidden aria-hidden="true"></div>
-    <div id="msg" class="msg" role="status" hidden></div>
+    <div id="msg" class="msg" hidden>
+      <p id="msgText" role="status"></p>
+      <div id="msgActs" class="acts"><button type="button" id="msgRetry" class="go">Réessayer</button><button type="button" id="msgDl" class="no" hidden>Télécharger</button></div>
+    </div>
 
     <div id="ctl" class="ctl">
       <div id="track" class="track" role="slider" tabindex="0" aria-label="Position de lecture" aria-valuemin="0" aria-valuenow="0">

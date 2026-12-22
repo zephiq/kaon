@@ -9,28 +9,30 @@ const size = (n) => (!n ? '' : n > 1e9 ? (n / 1e9).toFixed(1) + ' Go' : n > 1e6 
 const dur = (s) => { s = Math.round(s || 0); if (!s) return ''; const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const STATE = { queued: 'En attente', preparing: 'Préparation…', running: 'Téléchargement', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
-const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
-const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+const FILM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9.5v5l4.5-2.5z"/></svg>';
 let tabId, info = null, analysis = null, seq = 0; // seq : défilement rapide ou relance, seule la réponse de la dernière analyse compte
 const analyse = () => { const n = ++seq; return K.mediaThumb(tabId).then((a) => { if (n !== seq) return; analysis = a; renderPage(); renderStreams(); }, () => { if (n === seq) { analysis = { error: 1 }; renderPage(); } }); };
 const previews = new Map(); // url du flux → { img, duration, height, hasVideo, hasAudio }
 
 // un seul clic compte : le bouton reste inactif jusqu'à la réponse (un double clic lançait deux téléchargements)
 function goButton(onclick) {
-  const b = el('button', { className: 'go', type: 'button', title: 'Télécharger' }); b.innerHTML = DL_ICON;
+  const b = el('button', { className: 'btn icon go', type: 'button', title: 'Télécharger' }); b.innerHTML = DL_ICON; b.setAttribute('aria-label', 'Télécharger');
   b.onclick = async () => { b.disabled = true; try { await onclick(); } catch (e) { $('status').textContent = e.message; } b.disabled = false; };
   return b;
 }
 // lecteur épuré de Kaon : la vidéo seule dans un onglet, sans le site autour (pubs, anti-bloqueurs)
 function watchButton(url, title, sources) {
-  const b = el('button', { className: 'go watch', type: 'button', title: 'Regarder ici, sans le site' }); b.innerHTML = PLAY_ICON;
+  const b = el('button', { className: 'btn icon watch', type: 'button', title: 'Regarder ici, sans le site' }); b.innerHTML = PLAY_ICON;
   b.setAttribute('aria-label', 'Regarder ici');
   b.onclick = async () => { b.disabled = true; try { await K.mediaWatch(tabId, { src: url, sources, title }); window.close(); } catch (e) { $('status').textContent = e.message; b.disabled = false; } };
   return b;
 }
-function row({ thumb, icon = '🎞', badge, name, sub, select, onGo, watch }) {
-  const prev = thumb ? el('img', { className: 'mp-prev', src: thumb, alt: '' }) : el('span', { className: 'mp-prev', textContent: icon });
-  return el('div', { className: 'mp-row' }, prev,
+function row({ thumb, badge, name, sub, select, onGo, watch }) {
+  const prev = thumb ? el('img', { className: 'mp-prev', src: thumb, alt: '' }) : el('span', { className: 'mp-prev' });
+  if (!thumb) prev.innerHTML = FILM_ICON;
+  return el('div', { className: 'item mp-row' }, prev,
     el('div', { className: 'mp-info' }, el('b', {}, el('span', { className: 'badge', textContent: badge, title: badge === 'HLS' || badge === 'DASH' ? `Flux en morceaux (${badge})` : '' }), name), el('small', { textContent: sub })),
     select || null, watch || null, goButton(() => onGo(select ? select.value : 'best')));
 }
@@ -43,13 +45,13 @@ function renderPage() {
   const web = /^https?:/.test(info.url || ''); // page interne (ce panneau ouvert dans un onglet…) : pas d'identifiant moz-extension affiché
   $('hsub').textContent = [a?.uploader && 'par ' + a.uploader, web && host(info.url), dur(a?.duration)].filter(Boolean).join(' · ');
   // rien à proposer : état vide au lieu de sections vides
-  document.body.classList.toggle('empty', !info.items.length && (!web || !!a && (!!a.error || !a.heights)));
-  $('empty').hidden = !document.body.classList.contains('empty');
+  document.body.classList.toggle('novideo', !info.items.length && (!web || !!a && (!!a.error || !a.heights)));
+  $('empty').hidden = !document.body.classList.contains('novideo');
   const pic = (a && !a.generic && a.thumb) || info.image || a?.thumb;
   if (pic) { $('hthumb').src = pic; $('hthumb').hidden = false; $('hthumb').onerror = () => { $('hthumb').hidden = true; }; } else $('hthumb').hidden = true; // vidéo suivante sans image : pas celle de la précédente
   $('pageHead').textContent = info.target && info.target !== info.url ? 'Vidéo en cours de lecture' : 'Vidéo de la page';
   const box = $('page');
-  if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: '⟳ Analyse de la vidéo en cours…' }));
+  if (!a) return box.replaceChildren(el('div', { className: 'mp-wait', textContent: 'Analyse de la vidéo en cours…' }));
   if (a.error || !a.heights) return box.replaceChildren(el('div', { className: 'mp-note', textContent: 'Site non reconnu. Lancez la lecture : la vidéo apparaîtra dans les flux repérés.' }));
   // qualités connues ; sinon (fichier vidéo simple) la meilleure disponible
   const sel = options([...(a.heights.length ? a.heights.map((h) => [String(h), h + 'p']) : [['best', 'Meilleure qualité']]), ['audio', 'Audio MP3']]);
@@ -117,14 +119,14 @@ async function renderJobs() {
     const eta = j.eta && !/^(NA|Unknown)$/i.test(j.eta) ? 'reste ' + j.eta : '';
     const detail = j.state === 'error' ? j.error || STATE.error : j.state === 'cancelled' && j.error ? 'Annulé. ' + j.error : j.state === 'running' && j.pct >= 100 ? 'Assemblage final…'
       : j.state === 'running' ? [step, Math.round(j.pct) + ' %', j.speed, eta].filter(Boolean).join(' · ') : STATE[j.state] || '';
-    const icon = (svg, title, action, prim) => { const b = el('button', { className: 'jb' + (prim ? ' prim' : ''), type: 'button', title }); b.setAttribute('aria-label', title + ' : ' + j.title); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(j.id, action).then(renderJobs, () => { b.disabled = false; }); }; return b; };
-    const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5z"/></svg>';
-    const FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-    const STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
-    const RETRY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
-    const actions = live ? [icon(STOP, 'Annuler', 'cancel')] : j.state === 'done' ? [icon(PLAY, 'Lire la vidéo', 'open', true), icon(FOLDER, 'Afficher dans le dossier', 'reveal')] : j.state === 'error' ? [icon(RETRY, 'Réessayer', 'retry', true)] : [];
+    const icon = (svg, title, action) => { const b = el('button', { className: 'btn icon jb', type: 'button', title }); b.setAttribute('aria-label', title + ' : ' + j.title); b.innerHTML = svg; b.onclick = () => { if (action === 'cancel' && !confirm('Annuler ce téléchargement ? Le fichier partiel sera supprimé.')) return; b.disabled = true; K.mediaAction(j.id, action).then(renderJobs, () => { b.disabled = false; }); }; return b; };
+    const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5v13l11-6.5z"/></svg>';
+    const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+    const RETRY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+    const actions = live ? [icon(STOP, 'Annuler', 'cancel')] : j.state === 'done' ? [icon(PLAY, 'Lire la vidéo', 'open'), icon(FOLDER, 'Afficher dans le dossier', 'reveal')] : j.state === 'error' ? [icon(RETRY, 'Réessayer', 'retry')] : [];
     const pic = j.thumb ? el('img', { className: 'job-thumb', src: j.thumb, alt: '' }) : el('span', { className: 'job-thumb' });
-    return el('div', { className: 'job' },
+    return el('div', { className: 'item job' },
       el('div', { className: 'job-main' }, pic,
         el('div', { className: 'job-info' }, el('b', {}, el('span', { className: 'badge', textContent: j.kind }), j.title),
           el('small', { className: j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : '', textContent: (j.tor ? 'Tor · ' : '') + detail, title: detail })),
@@ -160,7 +162,7 @@ async function renderJobs() {
   const btn = document.getElementById('rec');
   const paintRec = (st) => {
     btn.classList.toggle('on', st.on);
-    btn.textContent = st.on ? `■ Arrêter et enregistrer · ${size(st.bytes) || '0 Ko'}` : '● Démarrer la capture';
+    btn.textContent = st.on ? `Arrêter et enregistrer · ${size(st.bytes) || '0 Ko'}` : 'Démarrer la capture';
   };
   paintRec(await K.mediaCapture(tabId, 'status'));
   btn.onclick = async () => {

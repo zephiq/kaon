@@ -6,21 +6,42 @@
   #category-home, #category-ai-features, #category-experimental,
   a[href*="support.mozilla.org"], moz-support-link, .learnMore, [support-page], #category-more-from-mozilla, #helpButton,
   setting-group:has(#fxaAccountDisabled), setting-group:has(#noFxaAccountGroup) { display: none !important; }
-  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--accent) 88%, white) !important; --color-accent-primary-active: color-mix(in srgb, var(--accent) 88%, black) !important; --focus-outline-color: var(--accent) !important; --r-xs: 6px; --r-sm: 8px; --border-radius-small: var(--r-xs) !important; --border-radius-medium: var(--r-sm) !important; --background-color-canvas: #0d0d11 !important; --background-color-box: #15151b !important; }
 }
 @-moz-document url-prefix("about:addons") {
   #recommended-addons-footer, .discopane-notice, taar-notice, recommended-addon-list, #categories button[name="discover"] { display: none !important; }
-  :root { --accent: #8b7bff; --color-accent-primary: var(--accent) !important; --focus-outline-color: var(--accent) !important; --background-color-canvas: #0d0d11 !important; }
 }
 /* thème « Alpenglow » de Firefox : retiré de la liste des thèmes */
 @-moz-document url-prefix("about:addons") { addon-card[addon-id="firefox-alpenglow@mozilla.org"] { display: none !important; } }
-/* Page des téléchargements (ouverte dans un onglet) : couleurs et mesures Kaon */
+/* Couleurs du thème actif : les jetons --k-* sont posés sur ces pages par experiments/modules/window-chrome.js (themeDoc).
+   Sans l'attribut kaon-themed (script en échec), Firefox garde ses couleurs. */
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons"), url-prefix("about:downloads") { @media not (forced-colors: active) {
+  :root[kaon-themed] {
+    --background-color-canvas: var(--k-bg) !important; --background-color-box: var(--k-s1) !important;
+    --text-color: var(--k-text) !important; --text-color-deemphasized: var(--k-muted) !important; --icon-color: var(--k-muted) !important;
+    --border-color: var(--k-line) !important; --border-color-deemphasized: var(--k-line-soft) !important; --border-color-interactive: color-mix(in srgb, var(--k-muted) 70%, var(--k-s2)) !important;
+    --card-background-color: var(--k-s1) !important; --card-border-color: var(--k-line) !important;
+    --button-background-color: var(--k-s2) !important; --button-background-color-hover: var(--k-s3) !important; --button-background-color-active: var(--k-s4, var(--k-s3)) !important;
+    --button-text-color: var(--k-text) !important; --button-text-color-hover: var(--k-text) !important; --button-text-color-active: var(--k-text) !important;
+    --button-background-color-primary: var(--k-accent) !important; --button-background-color-primary-hover: color-mix(in srgb, var(--k-accent) 88%, var(--k-text)) !important; --button-background-color-primary-active: color-mix(in srgb, var(--k-accent) 76%, var(--k-text)) !important;
+    --button-text-color-primary: var(--k-accent-ink) !important; --button-text-color-primary-hover: var(--k-accent-ink) !important; --button-text-color-primary-active: var(--k-accent-ink) !important;
+    --color-accent-primary: var(--k-accent) !important; --color-accent-primary-hover: color-mix(in srgb, var(--k-accent) 88%, var(--k-text)) !important; --color-accent-primary-active: color-mix(in srgb, var(--k-accent) 76%, var(--k-text)) !important;
+    --color-accent-primary-selected: var(--k-accent2) !important;
+    --link-color: var(--k-accent2) !important; --link-color-hover: var(--k-accent2) !important; --link-color-active: var(--k-accent2) !important; --link-color-visited: var(--k-accent2) !important;
+    --focus-outline-color: var(--k-accent) !important;
+    --input-text-background-color: var(--k-s1) !important; --input-background-color: var(--k-s1) !important;
+    --in-content-page-background: var(--k-bg) !important; --in-content-page-color: var(--k-text) !important; --in-content-box-background: var(--k-s1) !important;
+    --in-content-item-hover: var(--k-s2) !important; --in-content-item-selected: var(--k-s3) !important; --in-content-item-selected-text: var(--k-text) !important;
+    --border-radius-small: var(--k-r-xs, 6px) !important; --border-radius-medium: var(--k-r-sm) !important;
+  }
+  /* clair : « --k-accent2 » est trop pâle pour du texte */
+  :root[kaon-themed][kaon-light] { --link-color: var(--k-accent) !important; --link-color-hover: var(--k-accent) !important; --link-color-active: var(--k-accent) !important; --link-color-visited: var(--k-accent) !important; --color-accent-primary-selected: var(--k-accent) !important; }
+  :root[kaon-themed] body { background-color: var(--k-bg) !important; color: var(--k-text) !important; }
+} }
+/* Page des téléchargements (ouverte dans un onglet) : mesures Kaon */
 @-moz-document url-prefix("about:downloads") {
-  :root { --r-md: 12px; --in-content-page-background: #0d0d11 !important; --in-content-box-background: #15151b !important; --in-content-item-hover: #1d1d25 !important; --in-content-item-selected: #272732 !important; --in-content-item-selected-text: #ececf3 !important; --in-content-page-color: #ececf3 !important; --focus-outline-color: #8b7bff !important; }
-  body { background: #0d0d11 !important; color: #ececf3 !important; }
   #downloadsListBox { background: transparent !important; border: 0 !important; max-width: 900px; margin: 24px auto !important; }
-  #downloadsListBox > richlistitem { border-radius: var(--r-md) !important; margin: 4px 0 !important; padding: 8px 12px !important; border: 0 !important; }
-  #downloadsListBox > richlistitem:hover { background: #1d1d25 !important; }
-  #downloadsListBox > richlistitem[selected] { background: #272732 !important; }
-  .downloadDetails { color: #9a9ab0 !important; opacity: 1 !important; }
+  #downloadsListBox > richlistitem { border-radius: var(--k-r-md, 12px) !important; margin: 4px 0 !important; padding: 8px 12px !important; border: 0 !important; }
+  #downloadsListBox > richlistitem:hover { background: var(--k-s2) !important; }
+  #downloadsListBox > richlistitem[selected] { background: var(--k-s3) !important; }
+  :root[kaon-themed] .downloadDetails { color: var(--k-muted) !important; opacity: 1 !important; }
 }

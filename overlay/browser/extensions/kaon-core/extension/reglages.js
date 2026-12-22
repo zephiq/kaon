@@ -219,6 +219,8 @@ function apropos() {
     msg(u.state === 'available' ? `La version ${u.version} est disponible.` : u.state === 'nourl' ? 'Aucune source de mises à jour configurée.' : u.state === 'portable' ? (u.next ? `La version ${u.next} est disponible : remplacez le dossier App.` : 'Version portable : remplacez le dossier App pour la mettre à jour.') : 'Kaon est à jour.');
     if (u.state === 'available') { b.textContent = 'Installer'; b.className = 'btn primary'; b.dataset.install = '1'; }
   });
+  // version d'essai : aucune source de mises à jour, donc rien à rechercher
+  K.getPrefs(['kaon.update.url']).then((p) => { if (!p['kaon.update.url']) { upd.msg("Version d'essai : elle ne se met pas à jour toute seule."); upd.btn.hidden = true; } });
   return [block('', group(el('div', { className: 'about' }, el('img', { src: 'mascotte.svg', alt: '' }), el('div', { className: 'txt' }, el('h3', { textContent: 'Kaon Canary' }), ver)), upd,
     action('Premiers pas', 'Revoir la page de bienvenue.', 'Ouvrir', () => browser.tabs.create({ url: 'firstrun.html' })))),
   block('Licence', el('p', { className: 'hint', textContent: "Kaon est un logiciel libre construit sur Firefox ESR (MPL 2.0). Ce n'est pas un produit de Mozilla." }))];
@@ -240,7 +242,7 @@ for (const [id, title, lead, make, ic] of PAGES) {
   sections.set(id, s); $('main').append(s);
   const a = el('a', { href: '#' + id }, icon(ic), title); links.set(id, a); $('nav').append(a);
 }
-const none = el('div', { className: 'empty', hidden: true }, el('strong', { textContent: 'Aucun réglage trouvé' }), 'Essayez un autre mot, comme « onglet » ou « thème ».');
+const none = el('div', { className: 'empty', hidden: true }, el('img', { src: 'mascotte-vide.svg', alt: '' }), el('strong', { textContent: 'Aucun réglage trouvé' }), 'Essayez un autre mot, comme « onglet » ou « thème ».');
 $('main').append(none);
 
 // ---------- Navigation et recherche ----------

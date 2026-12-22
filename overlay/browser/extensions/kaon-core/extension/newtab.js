@@ -34,6 +34,13 @@ const APP_SUGGEST = [
 ];
 
 let pins = [], apps = [], appsEdit = false, pinEditing = false;
+// icônes au trait ; chemins constants, jamais de donnée
+const ICONS = { x: 'M7 7l10 10M17 7 7 17', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', edit: 'M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z' };
+function svgIcon(n) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[n]); s.append(p);
+  return s;
+}
 const save = () => browser.storage.local.set({ ntpPins: pins, apps });
 // une autre page Nouvel onglet (ou un import de réglages) a changé les données : ne pas les écraser avec une copie périmée
 browser.storage.onChanged.addListener((c, area) => {
@@ -104,7 +111,8 @@ function renderTiles() {
   for (const p of pins) {
     const a = el('a', { className: 'tile', href: p.url, title: p.url }, icon(p.url, p.name), el('span', { textContent: p.name }));
     // le bouton est à côté du lien, pas dedans : un contrôle dans un <a> est mal annoncé et mal activé au clavier
-    const x = el('button', { className: 'tile-x', type: 'button', title: 'Retirer ce raccourci', textContent: '×' });
+    const x = el('button', { className: 'tile-x', type: 'button', title: 'Retirer ce raccourci' });
+    x.append(svgIcon('x'));
     x.setAttribute('aria-label', 'Retirer le raccourci : ' + p.name);
     x.onclick = () => {
       const i = pins.indexOf(p);
@@ -114,10 +122,10 @@ function renderTiles() {
     box.append(el('div', { className: 'tile-box' }, a, x));
   }
   if (pinEditing) {
-    const u = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
-    const n = el('input', { placeholder: 'Nom (facultatif)', spellcheck: false, ariaLabel: 'Nom du raccourci' });
-    const no = el('button', { className: 'btn', textContent: 'Annuler' });
-    const ok = el('button', { className: 'btn primary', textContent: 'Ajouter' });
+    const u = el('input', { className: 'field', placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
+    const n = el('input', { className: 'field', placeholder: 'Nom (facultatif)', spellcheck: false, ariaLabel: 'Nom du raccourci' });
+    const no = el('button', { className: 'btn ghost', type: 'button', textContent: 'Annuler' });
+    const ok = el('button', { className: 'btn primary', type: 'button', textContent: 'Ajouter' });
     const done = () => {
       const url = toUrl(u.value);
       if (!/^https?:/.test(url || '')) { u.setAttribute('aria-invalid', 'true'); return u.focus(); } // adresse invalide : le formulaire reste ouvert
@@ -126,11 +134,10 @@ function renderTiles() {
     const cancel = () => { pinEditing = false; renderTiles(); };
     ok.onclick = done; no.onclick = cancel;
     for (const i of [u, n]) i.onkeydown = (e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') cancel(); };
-    box.append(el('div', { className: 'tile-form' }, u, n, el('div', {}, no, ok)));
+    box.append(el('div', { className: 'tile-form group' }, u, n, el('div', {}, no, ok)));
     u.focus();
   } else {
-    const plus = el('button', { className: 'tile tile-plus', title: 'Ajouter un raccourci' }, el('div', { className: 'ti', textContent: '+' }), el('span', { textContent: 'Ajouter' }));
-    plus.style.border = '0'; plus.style.background = 'none';
+    const plus = el('button', { className: 'tile tile-plus', type: 'button', title: 'Ajouter un raccourci' }, el('div', { className: 'ti' }, svgIcon('plus')), el('span', { textContent: 'Ajouter' }));
     plus.onclick = () => { pinEditing = true; renderTiles(); };
     box.append(plus);
   }
@@ -138,7 +145,7 @@ function renderTiles() {
 
 function appTile(app, mode) {
   const b = el('button', { className: 'app', title: app.url }, icon(app.url, app.name), el('span', { className: 'app-name', textContent: app.name }));
-  if (mode) b.append(el('span', { className: 'app-badge ' + mode, textContent: mode === 'remove' ? '×' : '+' }));
+  if (mode) { b.append(el('span', { className: 'app-badge ' + mode }, svgIcon(mode === 'remove' ? 'x' : 'plus'))); b.setAttribute('aria-label', (mode === 'remove' ? 'Retirer ' : 'Ajouter ') + app.name); }
   b.onclick = () => {
     if (mode === 'remove') { apps = apps.filter((a) => a !== app); save(); return renderApps(); }
     if (mode === 'add') { if (!apps.some((a) => a.url === app.url)) apps.push({ ...app }); save(); return renderApps(); }
@@ -161,7 +168,7 @@ function renderApps() {
   pick.onchange = () => { suite = pick.value; appsEdit = false; if (!isPrivate()) browser.storage.local.set({ appsSuite: suite }); renderApps(); };
   const head = el('div', { className: 'apps-head' }, pick);
   if (!suite && !isPrivate()) {
-    const edit = el('button', { className: 'ib' + (appsEdit ? ' on' : ''), title: appsEdit ? 'Terminer' : 'Modifier vos applications', textContent: appsEdit ? '✓' : '✎' });
+    const edit = el('button', { className: 'btn ghost icon' + (appsEdit ? ' on' : ''), type: 'button', title: appsEdit ? 'Terminer' : 'Modifier vos applications' }, svgIcon(appsEdit ? 'check' : 'edit'));
     edit.setAttribute('aria-label', appsEdit ? 'Terminer la modification des applications' : 'Modifier vos applications');
     edit.onclick = () => { appsEdit = !appsEdit; renderApps(); };
     head.append(edit);
@@ -170,7 +177,7 @@ function renderApps() {
   if (suite) for (const [name, url] of SUITES[suite] || []) mine.append(appTile({ name, url }, ''));
   else for (const a of shown) mine.append(appTile(a, appsEdit ? 'remove' : ''));
   if (!suite && appsEdit && !isPrivate()) {
-    const inp = el('input', { placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
+    const inp = el('input', { className: 'field', placeholder: 'Adresse du site', spellcheck: false, ariaLabel: 'Adresse du site' });
     const add = () => {
       const u = toUrl(inp.value);
       if (!u || !/^https?:/.test(u)) return inp.setAttribute('aria-invalid', 'true');
@@ -179,7 +186,7 @@ function renderApps() {
       apps.push({ name: name.charAt(0).toUpperCase() + name.slice(1), url: u }); save(); renderApps();
     };
     inp.onkeydown = (e) => { if (e.key === 'Enter') add(); };
-    const btn = el('button', { className: 'btn primary', textContent: 'Ajouter' });
+    const btn = el('button', { className: 'btn primary', type: 'button', textContent: 'Ajouter' });
     btn.onclick = add;
     fav.append(el('div', { className: 'apps-add' }, inp, btn));
   }
@@ -272,7 +279,7 @@ function renderThemePanel() {
   }
   const acc = tpEl('div', { className: 'tp-acc', role: 'group', ariaLabel: 'Couleur d\'accent' });
   ACCENTS.forEach((c, i) => { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: ACCENT_NAMES[i] }); b.setAttribute('aria-label', 'Accent ' + ACCENT_NAMES[i]); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); });
-  const seg = (items, cur, name, conv = (v) => v, label = '') => tpEl('div', { className: 'tp-seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => { const b = tpEl('button', { className: String(cur) === v ? 'on' : '', type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
+  const seg = (items, cur, name, conv = (v) => v, label = '') => tpEl('div', { className: 'seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => { const b = tpEl('button', { type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
   const nt = tp['kaon.theme.nt'] || 'theme';
   const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt', undefined, 'Fond de la page d\'accueil');
   const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });

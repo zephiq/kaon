@@ -5,6 +5,7 @@
 // ---------- Flèches à gauche des boutons de la fenêtre : barre d'outils en haut/en bas, barre latérale à gauche/à droite ----------
 // Changement animé (transition de vue) ; les attributs de la racine orientent les flèches.
 function layoutAttrs(win) {
+  hideKaonUrls(win); // appelé dès la préparation de chaque fenêtre ; sans effet les fois suivantes
   const r = win.document.documentElement;
   r.toggleAttribute('kaon-tb-bottom', Services.prefs.getBoolPref('kaon.ui.toolbarBottom', false));
   r.toggleAttribute('kaon-vt', Services.prefs.getBoolPref('sidebar.verticalTabs', false));
@@ -111,7 +112,7 @@ function moveBar(win, pref, def) {
     }
   };
   const cs = win.getComputedStyle(root),
-    ACC = cs.getPropertyValue('--k-accent').trim() || '#8b7bff',
+    ACC = cs.getPropertyValue('--k-accent').trim() || '#f6c33c',
     BAR = cs.getPropertyValue('--k-s3').trim() || '#272732';
   const dist = Math.abs(d0), sc = Math.sqrt(Math.max(1, dist / 344)), A = Math.max(2600, 3.6 * dist), dir = -Math.sign(d0);
   const mode = side ? 'throw' : dir > 0 ? 'fall' : 'push', ax = side ? 'X' : 'Y';

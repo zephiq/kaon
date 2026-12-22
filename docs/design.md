@@ -3,7 +3,7 @@
 Objectif : un outil calme, précis, lisible. Rien de décoratif qui ne serve pas à comprendre ou à choisir.
 
 - **Une base** : chaque page charge `boot.js`, puis `ui.css`, puis sa propre feuille. Pas de jeton ni de bouton redéfini ailleurs. La fenêtre du navigateur (`chrome.css`) ne peut pas charger `ui.css` : elle reprend les mêmes noms de jetons.
-- **Couleurs** : seulement les jetons (`--bg`, `--s1` à `--s4`, `--line`, `--text`, `--muted`, `--accent`…). 19 thèmes, clairs et sombres, avec un accent libre : aucune couleur en dur, sauf sur une vidéo.
+- **Couleurs** : seulement les jetons (`--bg`, `--s1` à `--s4`, `--line`, `--text`, `--muted`, `--accent`…). 20 thèmes, clairs et sombres, avec un accent libre : aucune couleur en dur, sauf sur une vidéo.
 - **Accent** : état actif, focus et une action principale par écran. Texte posé dessus : `--accent-ink`. Jamais d'accent en texte long.
 - **Surfaces** : fond `--bg`, groupe `--s1`, contrôle `--s2`, survol `--s3`, appui `--s4`. Jamais de carte dans une carte : une liste groupée (`.group` + `.item`) avec des traits fins.
 - **Texte** : titres de page 28, de section 20 ou 15 ; libellé 13 ; description 12 en `--muted`. Rien sous 11. Graisses 400, 500, 600.

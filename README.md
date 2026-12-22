@@ -54,7 +54,7 @@ Cliquez sur un bloc gênant (bandeau, fenêtre qui masque le texte) : il dispara
 
 ## Thèmes
 
-19 thèmes, clairs et sombres, qui colorent l'interface et les pages de Kaon. La barre d'outils peut être unie, teintée ou en dégradé, et l'accent, les arrondis et la densité se règlent à part.
+20 thèmes, clairs et sombres, qui colorent l'interface et les pages de Kaon. La barre d'outils peut être unie, teintée ou en dégradé, et l'accent, les arrondis et la densité se règlent à part.
 
 <img src="docs/images/themes.png" alt="Six thèmes de Kaon : Aube, Sable, Dragée, Nord, Aurore et Crépuscule" width="100%">
 

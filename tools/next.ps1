@@ -13,7 +13,15 @@ Copy-Item "$root\distribution\policies.json" "$app\distribution" -Force
 $pref = "$app\browser\defaults\preferences\firefox.js"
 $mark = '// ===== KAON NEXT ====='
 $cur = [IO.File]::ReadAllText($pref); $i = $cur.IndexOf($mark); if ($i -ge 0) { $cur = $cur.Substring(0, $i) }
-[IO.File]::WriteAllText($pref, $cur.TrimEnd() + "`n" + $mark + "`n" + [IO.File]::ReadAllText("$root\prefs\kaon.js"), (New-Object System.Text.UTF8Encoding $false))
+[IO.File]::WriteAllText($pref, $cur.TrimEnd() + "`n" + $mark + "`n" + [IO.File]::ReadAllText("$root\prefs\kaon.js") + "`n" + [IO.File]::ReadAllText("$root\prefs\canary.js"), (New-Object System.Text.UTF8Encoding $false))
+# marque Canary : nom et images des fenêtres (l'icône du programme : tools\icone.py, une seule fois)
+Copy-Item "$root\branding\canary\content\*" "$app\browser\chrome\browser\content\branding" -Force
+foreach ($k in 'concerned', 'happy', 'in-circle') { Copy-Item "$root\branding\canary\mascotte.svg" "$app\chrome\toolkit\skin\classic\global\illustrations\kit-$k.svg" -Force }
+$utf8 = New-Object System.Text.UTF8Encoding $false
+foreach ($f in 'chrome\browser\builtin-addons\kaon-core\l10n\fr\branding\brand.ftl', 'localization\en-US\branding\brand.ftl', 'chrome\en-US\locale\branding\brand.properties') {
+  $t = [IO.File]::ReadAllText("$app\browser\$f")
+  [IO.File]::WriteAllText("$app\browser\$f", ($t -replace '(?m)^((?:-brand-(?:short|shortcut|full)-name|brand(?:Short|Full)Name) ?= ?Kaon)(?: Canary)?(\r?)$', '$1 Canary$2'), $utf8)
+}
 # cache de démarrage : il garderait les anciens scripts (l'identifiant de compilation ne change pas)
 Remove-Item 'C:\kaon-build\next\profil\startupCache', "$env:LOCALAPPDATA\Mozilla\Kaon\Profiles\next\startupCache" -Recurse -Force -ErrorAction SilentlyContinue
 'Kaon Next à jour.'

@@ -1,8 +1,8 @@
 /* Base visuelle de Kaon, chargée par toutes ses pages avant leur propre feuille : jetons et composants.
    Les couleurs --bg … --ok et les rayons --r-sm/md/lg sont remplacés par le thème (themes.js, boot.js). Règles d'usage : docs/design.md */
 :root {
-  --bg: #0d0d11; --s1: #15151b; --s2: #1d1d25; --s3: #272732; --s4: #32323f; --line: #2c2c38; --line-soft: #22222c;
-  --text: #ececf3; --muted: #9a9ab0; --accent: #8b7bff; --accent2: #b4a9ff; --accent-rgb: 139 123 255; --accent-ink: #111; --accent-bg: var(--accent);
+  --bg: #161d24; --s1: #1d262f; --s2: #26313c; --s3: #32404d; --s4: #414e5a; --line: #394855; --line-soft: #2b3741;
+  --text: #eef2f1; --muted: #a8b6c1; --accent: #f6c33c; --accent2: #ffdf8a; --accent-rgb: 246 195 60; --accent-ink: #111; --accent-bg: var(--accent);
   --red: #f87171; --ok: #4ade80;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent); --red-soft: color-mix(in srgb, var(--red) 14%, transparent);
   /* bord des champs et interrupteurs à l'arrêt : 3:1 au moins sur les surfaces */
@@ -67,6 +67,7 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 
 .empty { padding: 56px 24px; text-align: center; color: var(--muted); }
 .empty svg { width: 32px; height: 32px; margin-bottom: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.empty img { display: block; width: 88px; height: 88px; margin: 0 auto 8px; }
 .empty strong { display: block; margin-bottom: 4px; color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

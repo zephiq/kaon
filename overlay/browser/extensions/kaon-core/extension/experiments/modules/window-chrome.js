@@ -176,3 +176,46 @@ function windowCorners(win, radius, line) {
     Cu.reportError(e);
   } // Windows 10 ou autre : réglage sans effet
 }
+
+// ---------- Pages chargées dans le processus de Kaon : couleurs du thème actif (pages.css et zone.xhtml lisent ces jetons) ----------
+const THEMED_DOC = /^(about:(preferences|settings|addons|downloads)([?#]|$)|chrome:\/\/[^?#]*\/kaon-zone\.xhtml)/;
+function themeDoc(doc) {
+  if (!doc?.documentElement || !THEMED_DOC.test(doc.documentURI)) return;
+  const w = Cu.waiveXrays(doc.defaultView);
+  if (!w) return;
+  applyAccent(w);
+  const root = doc.documentElement;
+  // fenêtre privée : applyAccent n'y pose que l'accent ; mêmes fonds violets que chrome.css
+  if (PrivateBrowsingUtils.isWindowPrivate(w))
+    for (const [n, v] of Object.entries({ bg: '#120c1c', s1: '#1a1226', s2: '#231833', s3: '#2f2142', line: '#3a2a52', 'line-soft': '#2f2142', text: '#ececf3', muted: '#aaa3bd' })) root.style.setProperty('--k-' + n, v);
+  root.toggleAttribute('kaon-themed', true);
+}
+const themeDocObserver = { observe: (doc) => {
+  try {
+    themeDoc(doc);
+  } catch (e) {
+    console.warn('[kaon] couleurs de la page', e);
+  }
+} };
+Services.obs.addObserver(themeDocObserver, 'document-element-inserted');
+// changement de thème : les pages déjà ouvertes suivent (après applyAccent des fenêtres, d'où le report)
+const themeOpenDocs = { observe: () => Services.tm.dispatchToMainThread(() => {
+  for (const win of Services.wm.getEnumerator('navigator:browser'))
+    for (const b of Cu.waiveXrays(win).gBrowser.browsers) themeDocObserver.observe(b.contentDocument);
+}) };
+for (const n of ['kaon.theme', 'kaon.accent', 'kaon.theme.radius', 'kaon.forceDark']) Services.prefs.addObserver(n, themeOpenDocs);
+
+// ---------- Barre d'adresse vide sur les pages de Kaon (pas d'identifiant interne « moz-extension://… » à l'écran) ----------
+// Seulement ces pages, de cette extension. Firefox vérifie en plus que le contenu vient bien de cette adresse
+// (checkEmptyPageOrigin) : une page web ne peut pas obtenir une barre vide. player.html garde son adresse.
+function hideKaonUrls(win) {
+  const policy = WebExtensionPolicy.getByID('kaon-core@kaon.local');
+  if (!policy || !Array.isArray(win.gInitialPages)) return;
+  for (const page of ['newtab', 'reglages', 'qs', 'downloads', 'firstrun']) {
+    const url = policy.getURL(page + '.html');
+    if (!win.gInitialPages.includes(url)) win.gInitialPages.push(url);
+  }
+  // page déjà affichée au moment de la préparation de la fenêtre : barre redessinée
+  if (win.gBrowser?.selectedBrowser && win.gInitialPages.includes(win.gBrowser.currentURI.spec.split(/[?#]/)[0])) win.gURLBar.setURI();
+}
+

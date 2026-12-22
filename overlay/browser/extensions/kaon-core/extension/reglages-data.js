@@ -8,7 +8,7 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 // dessins 24×24 au trait ; contenu fixe, jamais une donnée
 const icon = (d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
 
-const ACCENTS = [['#8b7bff', 'Violet'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#fbbf24', 'Jaune'], ['#fb7185', 'Corail'], ['#a3a3a3', 'Gris']];
+const ACCENTS = [['#f6c33c', 'Canari'], ['#8b7bff', 'Violet'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#fb7185', 'Corail'], ['#a3a3a3', 'Gris']];
 
 // type : toggle (on/off = valeurs si ce n'est pas un booléen), addon, select, seg, dns
 const REGLAGES = {

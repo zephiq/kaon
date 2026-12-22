@@ -49,7 +49,7 @@ export class KaonZapChild extends JSWindowActorChild {
     const css = new w.CSSStyleSheet(); // pas de balise <style> : la règle de sécurité (CSP) de certains sites la bloque
     css.replaceSync(`
       .cover { position: fixed; inset: 0; pointer-events: auto; cursor: crosshair; }
-      .frame { position: fixed; box-sizing: border-box; border: 2px solid #8b7bff; border-radius: 6px; background: rgba(139,123,255,.22); pointer-events: none; transition: all .08s; }
+      .frame { position: fixed; box-sizing: border-box; border: 2px solid #f6c33c; border-radius: 6px; background: rgba(246,195,60,.22); pointer-events: none; transition: all .08s; }
       .bar { position: fixed; left: 0; right: 0; bottom: 18px; margin: auto; width: fit-content; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px); box-sizing: border-box; padding: 8px 10px 8px 16px; border-radius: 14px; background: #17171d; color: #eee; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 8px 30px rgba(0,0,0,.45); font: 13px/1.35 system-ui, sans-serif; }
       .bar b { display: block; } .bar small { color: #aaa; font-size: 12px; }
       .btn { flex: none; padding: 7px 12px; border-radius: 9px; background: #2c2c36; cursor: pointer; } .btn:hover { background: #3a3a47; } .btn.main { background: #6a5af0; } .btn.off { color: #888; }
