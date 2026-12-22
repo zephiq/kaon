@@ -1,7 +1,7 @@
 'use strict';
 // Description de tous les réglages de Kaon et fabrication de leurs lignes : partagé par la page Réglages (reglages.js) et le panneau rapide (qs.js).
 // Chaque ligne lit et écrit directement la préférence du navigateur ; sync(p) la remet à jour quand une préférence change ailleurs.
-/* global KAON_THEMES, KAON_ACCENTS, KaonTheme */
+/* global KAON_THEMES, KAON_ACCENTS, KAON_LABELS, KaonTheme */
 /* exported K, REGLAGES, buildRow, buildAccents, readPrefs, el, icon */
 const K = browser.kaon;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== undefined && k !== null)); return n; };
@@ -17,10 +17,10 @@ const REGLAGES = {
 
   model3d: { type: 'toggle', pref: 'kaon.model3d.enabled', name: 'Télécharger les modèles 3D', desc: "Un bouton apparaît dans la barre d'adresse sur les pages qui en affichent. Les modèles protégés ne sont pas pris." },
 
-  toolbar: { type: 'seg', pref: 'kaon.theme.tb', def: 'plain', theme: true, name: "Barre d'outils", options: [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradée']] },
-  newtab: { type: 'select', pref: 'kaon.theme.nt', def: 'theme', theme: true, name: "Fond de l'accueil", options: [['theme', 'Selon le thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Mon image']], desc: "Votre image se choisit avec Personnaliser, sur la page d'accueil." },
-  radius: { type: 'seg', pref: 'kaon.theme.radius', def: 8, theme: true, name: 'Arrondis', options: [[3, 'Nets'], [8, 'Doux'], [12, 'Ronds'], [18, 'Bulle']] },
-  density: { type: 'seg', pref: 'browser.uidensity', def: 0, name: 'Densité', options: [[1, 'Compacte'], [0, 'Normale'], [2, 'Aérée']] },
+  toolbar: { type: 'seg', pref: 'kaon.theme.tb', def: 'plain', theme: true, ...KAON_LABELS.toolbar },
+  newtab: { type: 'select', pref: 'kaon.theme.nt', def: 'theme', theme: true, ...KAON_LABELS.newtab, options: [['theme', 'Selon le thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Mon image']], desc: "Votre image se choisit avec Personnaliser, sur la page d'accueil." },
+  radius: { type: 'seg', pref: 'kaon.theme.radius', def: 8, theme: true, ...KAON_LABELS.radius },
+  density: { type: 'seg', pref: 'browser.uidensity', def: 0, ...KAON_LABELS.density },
   darkSites: { type: 'toggle', pref: 'kaon.forceDark', name: 'Sites en sombre', desc: "Affiche la version sombre des sites qui en ont une. Les autres ne changent pas." },
 
   themeAuto: { type: 'toggle', pref: 'kaon.theme.auto', theme: true, name: 'Clair et sombre automatiques', desc: 'Suit le mode de Windows : un thème pour le jour, un autre pour la nuit.' },
@@ -28,9 +28,9 @@ const REGLAGES = {
   tabShape: { type: 'seg', pref: 'kaon.ui.tabShape', def: 'normal', name: 'Forme des onglets', options: [['normal', 'Arrondis'], ['pill', 'Pilule'], ['square', 'Droits']] },
 
   textSize: { type: 'seg', pref: 'kaon.ui.textSize', def: 'normal', theme: true, name: 'Taille du texte', options: [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']] },
-  ntpTiles: { type: 'seg', pref: 'kaon.ntp.tiles', def: 'normal', theme: true, name: 'Taille des raccourcis', options: [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']] },
-  ntpToplinks: { type: 'toggle', pref: 'kaon.ntp.toplinks', theme: true, name: 'Liens du haut', desc: 'Proton Mail et Images, en haut à droite.' },
-  ntpClock: { type: 'toggle', pref: 'kaon.ntp.clock', theme: true, name: 'Horloge', desc: "L'heure, discrète, en haut à gauche." },
+  ntpTiles: { type: 'seg', pref: 'kaon.ntp.tiles', def: 'normal', theme: true, ...KAON_LABELS.ntpTiles },
+  ntpToplinks: { type: 'toggle', pref: 'kaon.ntp.toplinks', theme: true, ...KAON_LABELS.ntpToplinks, desc: 'Proton Mail et Images, en haut à droite.' },
+  ntpClock: { type: 'toggle', pref: 'kaon.ntp.clock', theme: true, ...KAON_LABELS.ntpClock, desc: "L'heure, discrète, en haut à gauche." },
 
   bookmarks: { type: 'toggle', pref: 'browser.toolbars.bookmarks.visibility', on: 'always', off: 'never', name: 'Barre de favoris' },
   barBottom: { type: 'toggle', pref: 'kaon.ui.toolbarBottom', name: "Barre d'outils en bas" },
@@ -40,12 +40,12 @@ const REGLAGES = {
   sleepMin: { type: 'select', pref: 'kaon.sleep.minutes', def: 30, name: 'Mettre en veille après', options: [[10, '10 minutes'], [30, '30 minutes'], [60, '1 heure'], [120, '2 heures']], needs: 'kaon.sleep.enabled' },
   archive: { type: 'select', pref: 'kaon.archive.hours', def: 0, name: 'Fermer les onglets oubliés', desc: 'Jamais ceux épinglés, sonores ou en cours de saisie. Ctrl+Maj+T pour les rouvrir.', options: [[0, 'Jamais'], [12, 'Après 12 heures'], [24, 'Après 1 jour'], [168, 'Après 7 jours']] },
 
-  ads: { type: 'addon', addon: 'uBlock0@raymondhill.net', name: 'Bloqueur de pubs', desc: 'uBlock Origin bloque les publicités et les scripts espions. Les pages chargent plus vite.' },
+  ads: { type: 'addon', addon: 'uBlock0@raymondhill.net', ...KAON_LABELS.ads, desc: 'uBlock Origin bloque les publicités et les scripts espions. Les pages chargent plus vite.' },
   tracking: { type: 'toggle', pref: 'browser.contentblocking.category', on: 'strict', off: 'standard', name: 'Anti-pistage strict', desc: "Bloque les traqueurs connus et isole les cookies de chaque site. Quelques sites peuvent mal fonctionner." },
-  finger: { type: 'toggle', pref: 'privacy.fingerprintingProtection', name: 'Anti-empreinte', desc: 'Brouille les détails (écran, polices, carte graphique) qui permettent de vous reconnaître sans cookie.' },
+  finger: { type: 'toggle', pref: 'privacy.fingerprintingProtection', ...KAON_LABELS.finger, desc: 'Brouille les détails (écran, polices, carte graphique) qui permettent de vous reconnaître sans cookie.' },
   links: { type: 'toggle', pref: 'privacy.query_stripping.enabled', name: 'Nettoyer les liens', desc: 'Retire les identifiants de pistage des adresses, comme « fbclid ».' },
-  popups: { type: 'toggle', pref: 'dom.disable_open_during_load', name: 'Bloquer les pop-ups' },
-  https: { type: 'toggle', pref: 'dom.security.https_only_mode', name: 'HTTPS uniquement', desc: "Kaon vous prévient avant d'ouvrir un site dont la connexion n'est pas chiffrée." },
+  popups: { type: 'toggle', pref: 'dom.disable_open_during_load', ...KAON_LABELS.popups },
+  https: { type: 'toggle', pref: 'dom.security.https_only_mode', ...KAON_LABELS.https, desc: "Kaon vous prévient avant d'ouvrir un site dont la connexion n'est pas chiffrée." },
   dns: { type: 'dns', pref: 'network.trr.uri', name: 'DNS chiffré', desc: "Votre fournisseur d'accès ne voit plus le nom des sites que vous visitez.", options: [['off', 'Désactivé'], ['https://mozilla.cloudflare-dns.com/dns-query', 'Cloudflare'], ['https://dns.quad9.net/dns-query', 'Quad9'], ['https://dns.mullvad.net/dns-query', 'Mullvad']] },
   webrtc: { type: 'toggle', pref: 'media.peerconnection.ice.no_host', name: "Masquer l'adresse IP locale", desc: "Les sites d'appels vidéo ne voient pas l'adresse de votre ordinateur sur votre réseau." },
   passwords: { type: 'toggle', pref: 'signon.rememberSignons', name: "Proposer d'enregistrer les mots de passe" },

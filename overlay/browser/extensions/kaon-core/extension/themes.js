@@ -24,6 +24,21 @@ var KAON_THEMES = [{"id":"kaon","name":"Kaon","dark":1,"desc":"Le thème de Kaon
   {"id":"aurore","name":"Aurore","dark":1,"desc":"Aurore boréale : chrome émeraude→azur, menthe vive","bg":"#0a1714","s1":"#10241f","s2":"#163029","s3":"#1f4238","line":"#2b5748","text":"#e8fff6","muted":"#99c9b9","accent":"#5ef2b5","accent2":"#5cc8ff","ink":"#03241a","tb1":"#0b6b5c","tb2":"#1d4f91","nt":{"kind":"mesh","n1":"#0f5a4a","n2":"#0a1714","n3":"#134a7a"}}];
 // couleurs d'accent proposées partout (Réglages, panneau rapide, accueil)
 var KAON_ACCENTS = [['#f6c33c', 'Canari'], ['#8b7bff', 'Violet'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#fb7185', 'Corail'], ['#a3a3a3', 'Gris']];
+// mots montrés à plusieurs endroits (Réglages, panneau rapide, Personnaliser, bouclier) : un réglage garde partout le même nom
+var KAON_LABELS = {
+  toolbar: { name: "Barre d'outils", options: [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradée']] },
+  newtab: { name: "Fond de l'accueil" },
+  radius: { name: 'Arrondis', options: [[3, 'Nets'], [8, 'Doux'], [12, 'Ronds'], [18, 'Bulle']] },
+  density: { name: 'Densité', options: [[1, 'Compacte'], [0, 'Normale'], [2, 'Aérée']] },
+  ntpTiles: { name: 'Taille des raccourcis', options: [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']] },
+  ntpToplinks: { name: 'Liens du haut' },
+  ntpClock: { name: 'Horloge' },
+  ads: { name: 'Bloqueur de pubs' },
+  popups: { name: 'Bloquer les pop-ups' },
+  cookies: { name: 'Refuser les bandeaux cookies' },
+  finger: { name: 'Anti-empreinte' },
+  https: { name: 'HTTPS uniquement' },
+};
 // espaces : couleurs données d'office (dans l'ordre) et icônes proposées, pour la barre et les Réglages
 var KAON_SPACE_COLORS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185'], KAON_SPACE_ICONS = ['🏠', '💼', '🎓', '🎮', '🎵', '🛒', '📚', '✈️'];
 var KaonTheme = (() => {
@@ -144,7 +159,9 @@ var KaonTheme = (() => {
     let n = 0; // réponses dans le désordre : seule la dernière lecture est appliquée
     const run = async () => { const i = ++n, p = await K.getPrefs(PREFS); if (i === n) return applyPage(p, root); };
     browser.runtime.onMessage.addListener((m) => { if (m?.theme) run(); });
-    // shortcut: Windows passe en clair ou sombre sans prévenir les pages ; elles suivent quand on y revient
+    // jour et nuit : la page déjà affichée suit la fenêtre
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', run);
+    // shortcut: pas d'événement avec « Sites en sombre » ou deux thèmes de même famille ; la page suit alors quand on y revient
     document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
     return run();
   }

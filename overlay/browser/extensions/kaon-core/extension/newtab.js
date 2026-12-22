@@ -334,11 +334,11 @@ function buildThemePanel() {
     syncs.push((k) => press(b, c === k.accent));
     acc.append(b);
   }
-  // choix groupés : cur(k) rend la valeur en cours, conv la forme à enregistrer
-  const seg = (label, items, name, cur, conv = (v) => v) => {
+  // choix groupés : cur(k) rend la valeur en cours
+  const seg = (label, items, name, cur) => {
     const box = tpEl('div', { className: 'seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => {
       const b = tpEl('button', { type: 'button', textContent: l });
-      b.dataset.v = v; b.onclick = () => themeChanged(name, conv(v));
+      b.dataset.v = v; b.onclick = () => themeChanged(name, v);
       return b;
     }));
     syncs.push((k) => {
@@ -348,7 +348,8 @@ function buildThemePanel() {
     });
     return box;
   };
-  const bgs = seg('Fond de la page d\'accueil', [['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], 'kaon.theme.nt', () => tp['kaon.theme.nt'] || 'theme');
+  const L = KAON_LABELS, choice = ({ name, options }, pref, cur) => [head(name), seg(name, options, pref, cur)];
+  const bgs = seg(L.newtab.name, [['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], 'kaon.theme.nt', () => tp['kaon.theme.nt'] || 'theme');
   bgs.classList.add('grid');
   const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });
   file.onchange = async () => {
@@ -374,12 +375,12 @@ function buildThemePanel() {
   box.replaceChildren(
     head('Thème'), chips,
     head('Couleur d\'accent'), acc,
-    head('Fond de la page d\'accueil'), bgs, tpEl('div', { className: 'tp-img' }, pick, del, file),
-    head('Barre d\'outils'), seg('Barre d\'outils', [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], 'kaon.theme.tb', () => tp['kaon.theme.tb'] || 'plain'),
-    head('Arrondis'), seg('Arrondis', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], 'kaon.theme.radius', (k) => k.radius, Number),
-    head('Densité'), seg('Densité', [['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], 'browser.uidensity', () => tp['browser.uidensity'] ?? 0, Number),
-    head('Raccourcis'), seg('Taille des raccourcis', [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']], 'kaon.ntp.tiles', () => tp['kaon.ntp.tiles'] || 'normal'),
-    head('Sur la page'), check('kaon.ntp.toplinks', 'Liens du haut', true), check('kaon.ntp.clock', 'Horloge', false),
+    head(L.newtab.name), bgs, tpEl('div', { className: 'tp-img' }, pick, del, file),
+    ...choice(L.toolbar, 'kaon.theme.tb', () => tp['kaon.theme.tb'] || 'plain'),
+    ...choice(L.radius, 'kaon.theme.radius', (k) => k.radius),
+    ...choice(L.density, 'browser.uidensity', () => tp['browser.uidensity'] ?? 0),
+    ...choice(L.ntpTiles, 'kaon.ntp.tiles', () => tp['kaon.ntp.tiles'] || 'normal'),
+    head('Sur la page'), check('kaon.ntp.toplinks', L.ntpToplinks.name, true), check('kaon.ntp.clock', L.ntpClock.name, false),
     tpEl('label', { className: 'tp-field' }, tpEl('span', { textContent: 'Message' }), hello),
   );
   return syncs;

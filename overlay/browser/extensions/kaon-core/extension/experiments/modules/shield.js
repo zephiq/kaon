@@ -71,12 +71,13 @@ function paintShield(win) {
   btn.setAttribute('tooltiptext', !web ? 'Bouclier' : off ? 'Bouclier désactivé sur ce site' : `Bouclier : ${n} élément${n > 1 ? 's' : ''} bloqué${n > 1 ? 's' : ''} sur cette page`);
 }
 
+// préférence, nom dans KAON_LABELS (themes.js), explication
 const SHIELD_OPTS = [
-  ['ublock', 'Pubs et traqueurs', 'Bloque les publicités et le pistage sur tous les sites (uBlock Origin).'],
-  ['dom.disable_open_during_load', 'Fenêtres surgissantes et redirections', 'Fenêtres et changements de page non demandés.'],
-  ['cookiebanners.service.mode', 'Refuser les bandeaux cookies', 'Répond « Tout refuser » à votre place.', 1, 0],
-  ['privacy.fingerprintingProtection', 'Anti-empreinte', 'Brouille les informations qui permettent de vous reconnaître.'],
-  ['dom.security.https_only_mode', 'HTTPS uniquement', 'Connexion sécurisée automatique.'],
+  ['ublock', 'ads', 'Bloque les publicités et le pistage sur tous les sites (uBlock Origin).'],
+  ['dom.disable_open_during_load', 'popups', 'Fenêtres et changements de page non demandés.'],
+  ['cookiebanners.service.mode', 'cookies', 'Répond « Tout refuser » à votre place.', 1, 0],
+  ['privacy.fingerprintingProtection', 'finger', 'Brouille les informations qui permettent de vous reconnaître.'],
+  ['dom.security.https_only_mode', 'https', 'Connexion sécurisée automatique.'],
 ];
 async function openShield(win) {
   const d = win.document, H = (tag, cls, txt) => {
@@ -189,7 +190,8 @@ async function openShield(win) {
   reload.append(H('span', '', 'Rechargez la page pour appliquer.'), rb);
   const opts = H('div', 'ksh-opts');
   box.append(opts);
-  for (const [k, title, sub, on, offv] of SHIELD_OPTS) {
+  for (const [k, id, sub, on, offv] of SHIELD_OPTS) {
+    const title = themeLib().KAON_LABELS[id].name;
     const row = H('label', 'ksh-opt');
     const sw = H('input', 'ksw');
     sw.type = 'checkbox';
@@ -228,10 +230,10 @@ async function openShield(win) {
   }
   box.append(reload);
   const foot = H('div', 'ksh-foot');
-  const settings = H('button', 'ksh-link', 'Paramètres');
+  const settings = H('button', 'ksh-link', 'Réglages');
   settings.onclick = () => {
     panel.hidePopup();
-    win.openPreferences('privacy');
+    openReglages(win, 'confidentialite');
   };
   const boost = H('button', 'ksh-link', 'Personnaliser ce site');
   boost.hidden = !web || PrivateBrowsingUtils.isWindowPrivate(win); // en privé, openBoost() ne fait rien : pas de bouton muet

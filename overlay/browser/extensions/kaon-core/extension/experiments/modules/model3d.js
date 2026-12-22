@@ -551,6 +551,15 @@ async function openModels(win) {
     btn.disabled = false;
     return done;
   };
+  // hauteur de liste arrêtée après une ligne entière : la dernière visible n'est jamais coupée
+  const fit = () => {
+    const list = box.querySelector('.k3d-list');
+    list.style.maxHeight = '';
+    const top = list.getBoundingClientRect().top - list.scrollTop, room = list.clientHeight;
+    if (list.scrollHeight <= room) return;
+    const ends = [...list.children].map((r) => r.getBoundingClientRect().bottom - top).filter((y) => y <= room + 1);
+    if (ends.length) list.style.maxHeight = ends.at(-1) + 'px';
+  };
   const preview = async (btn, it, row) => {
     const old = row.querySelector('canvas');
     const show = (on) => {
@@ -559,6 +568,7 @@ async function openModels(win) {
     };
     if (old) {
       old.remove();
+      fit();
       return show(false);
     }
     btn.disabled = true;
@@ -571,6 +581,8 @@ async function openModels(win) {
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', 'Aperçu de ' + it.name);
       row.append(canvas);
+      fit();
+      row.scrollIntoView({ block: 'nearest' }); // aperçu ouvert en bas de liste : visible sans défiler
       show(true);
       modelDraw(canvas, tris, win.getComputedStyle(row).getPropertyValue('--k-muted'));
     } catch (e) {
@@ -625,10 +637,12 @@ async function openModels(win) {
       box.append(note);
     }
     box.append(status, H('small', 'k3d-license', 'La licence de l\'auteur s\'applique avant toute réutilisation.'));
+    fit();
   };
   draw();
   panel.replaceChildren(box);
   panel.openPopup(d.getElementById('kaon-model3d') || d.getElementById('urlbar'), 'bottomright topright', 0, 4, false, false);
+  fit();
   await Promise.all([...st.items.values()].map((it) => modelProbe(browser, it)));
   try {
     st.official = await browser.browsingContext.currentWindowGlobal.getActor('KaonModel').sendQuery('official');

@@ -275,7 +275,12 @@ ok(panel, 'panneau du bouclier absent');
 try { await until(() => panel.state === 'open', 2500, 'x'); } catch { win.focus(); await openShield(win); panel = d.getElementById('kaon-shield-panel'); }
 await until(() => panel.state === 'open', 3000, 'panneau du bouclier non ouvert (état ' + panel.state + ')');
 ok(panel.querySelector('.ksh .ksh-head b')?.textContent, 'panneau du bouclier vide');
-panel.hidePopup();
+// « Réglages » du bouclier : la page de Kaon, à la bonne rubrique
+const tab0 = win.gBrowser.selectedTab;
+[...panel.querySelectorAll('.ksh-link')].find((b) => b.textContent === 'Réglages').click();
+await until(() => win.gBrowser.currentURI.spec.endsWith('/reglages.html#confidentialite'), 5000, 'bouclier, Réglages : ' + win.gBrowser.currentURI.spec);
+await until(() => win.gBrowser.selectedTab.label.includes('Confidentialité'), 5000, 'rubrique : ' + win.gBrowser.selectedTab.label);
+if (win.gBrowser.selectedTab !== tab0) win.gBrowser.removeTab(win.gBrowser.selectedTab);
 // palette Ctrl+K : par la touche du keyset de Kaon
 const key = [...d.querySelectorAll('#kaon-keyset key')].find((e) => e.getAttribute('key') === 'K' && e.getAttribute('modifiers') === 'accel');
 ok(key, 'raccourci Ctrl+K absent');
@@ -945,6 +950,12 @@ const panel = win.document.getElementById('kaon-model3d-panel');
 ok(panel.querySelectorAll('.k3d-item').length === 6, 'lignes du panneau : ' + panel.querySelectorAll('.k3d-item').length);
 ok(panel.textContent.includes('Ce site protège son modèle') && panel.textContent.includes('Voir le bouton de téléchargement du site') && panel.textContent.includes('licence'), 'panneau : ' + panel.textContent);
 await until(() => win.document.getElementById('kaon-model3d')?.querySelector('label').getAttribute('value') === '6', 3000, 'nombre sur le bouton');
+// aperçu ouvert : la dernière ligne visible reste entière
+const list = panel.querySelector('.k3d-list'), see = list.querySelector('.k3d-link'); see.click();
+await until(() => list.querySelector('canvas'), 5000, 'aperçu');
+const end = list.getBoundingClientRect().bottom, cut = [...list.children].filter((r) => { const b = r.getBoundingClientRect(); return b.top < end - 1 && b.bottom > end + 1; });
+ok(list.scrollHeight > list.clientHeight && !cut.length, 'ligne coupée : ' + cut.map((r) => r.textContent) + ' ' + [list.scrollHeight, list.clientHeight]);
+see.click(); ok(!list.querySelector('canvas') && see.textContent === 'Aperçu', 'aperçu non refermé');
 panel.hidePopup();
 """, {'url': ctx['m3dUrl']})
 
@@ -1076,7 +1087,8 @@ try {
 
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
-    errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e]
+    # « after context unloaded » : Firefox le note quand une page se ferme pendant son chargement (test 30, une fois sur huit) ; ce n'est pas une erreur de Kaon
+    errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e and 'after context unloaded' not in e]
     assert not errs, 'erreurs pendant la suite :\n  ' + '\n  '.join(errs[:10])
 
 def t31_bienvenue(k, ctx):
@@ -1183,9 +1195,16 @@ try {
             m.blur(); await w(400);
           })().then(() => done(out), (e) => done(['ERR ' + e]));""")
         assert r == [], 'panneau Personnaliser : %s' % r
+        # jour et nuit : la page d'accueil déjà affichée change avec la fenêtre
+        k.m.set_context('chrome')
+        k.kx("const P = Services.prefs; P.setStringPref('kaon.theme.light', 'sable'); P.setStringPref('kaon.theme.dark', 'ocean'); P.setBoolPref('kaon.theme.auto', true);")
+        for dark, bg in ((0, '#f6efe2'), (1, '#0b1a26'), (0, '#f6efe2')):
+            k.kx("Services.prefs.setIntPref('ui.systemUsesDarkTheme', A); await sleep(600);", dark)
+            k.m.set_context('content'); got = k.m.execute_script("return document.documentElement.style.getPropertyValue('--bg').trim();"); k.m.set_context('chrome')
+            assert got == bg, 'accueil ouvert, mode Windows %s : %s' % (dark, got)
     finally:
         k.m.set_context('chrome')
-        k.chrome("gBrowser.removeTab(gBrowser.selectedTab); for (const p of arguments[0]) Services.prefs.clearUserPref(p);", ['kaon.theme', 'kaon.accent', 'kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.message', 'browser.uidensity'])
+        k.chrome("gBrowser.removeTab(gBrowser.selectedTab); for (const p of arguments[0]) Services.prefs.clearUserPref(p);", ['kaon.theme', 'kaon.accent', 'kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.message', 'browser.uidensity', 'kaon.theme.auto', 'kaon.theme.light', 'kaon.theme.dark', 'ui.systemUsesDarkTheme'])
         k.m.switch_to_window(k.m.window_handles[0], focus=False)
 
 def t50_personnalisation(k, ctx):
@@ -1281,9 +1300,14 @@ try {
   for (const x of [{ color: 'red' }, { icon: '<b>' }, { icon: 'x'.repeat(9) }, { theme: 'url(a)' }, { autre: 1 }]) ok(!validSpaces(JSON.stringify([{ ...good, ...x }])), 'accepté : ' + JSON.stringify(x));
   // taille du texte : fenêtre et onglets, puis retour aux valeurs d'origine
   const tab = () => win.getComputedStyle(win.gBrowser.selectedTab.querySelector('.tab-label')).fontSize;
-  const before = tab();
-  P.setStringPref('kaon.ui.textSize', 'large'); ok(tab() === '13.4px' && v('--k-fs-md') === '14.6px', 'grand texte : ' + tab() + ' ' + v('--k-fs-md'));
-  P.clearUserPref('kaon.ui.textSize'); ok(tab() === before && !v('--k-fs-md'), 'retour à la taille normale : ' + tab());
+  const vt = P.getBoolPref('sidebar.verticalTabs', false);
+  for (const side of [!vt, vt]) { // onglets en haut et sur le côté
+    P.setBoolPref('sidebar.verticalTabs', side); for (let i = 0; i < 40 && !!win.gBrowser.selectedTab.closest('#sidebar-container') !== side; i++) await sleep(100);
+    ok(!!win.gBrowser.selectedTab.closest('#sidebar-container') === side, 'disposition des onglets : ' + side);
+    const before = tab();
+    P.setStringPref('kaon.ui.textSize', 'large'); ok(tab() === '13.4px' && v('--k-fs-md') === '14.6px', `grand texte (côté : ${side}) : ` + tab() + ' ' + v('--k-fs-md'));
+    P.clearUserPref('kaon.ui.textSize'); ok(tab() === before && !v('--k-fs-md'), 'retour à la taille normale : ' + tab());
+  }
 } finally {
   for (const n of names) P.clearUserPref(n);
   if (keep !== null) P.setStringPref('kaon.spaces', keep);
