@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Réglages</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="reglages.css"></head>
+<body>
+  <aside>
+    <h1>Réglages</h1>
+    <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" class="field" type="search" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" spellcheck="false" autocomplete="off"></label>
+    <nav id="nav" aria-label="Rubriques"></nav>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <p id="live" class="sr" role="status" aria-live="polite"></p>
+  <dialog id="dlg" aria-labelledby="dlgT"><form method="dialog"><h2 id="dlgT"></h2><p id="dlgP"></p><div class="end"><button class="btn" value="no" autofocus>Annuler</button><button class="btn" value="yes" id="dlgOk"></button></div></form></dialog>
+  <script src="themes.js"></script>
+  <script src="logic.js"></script>
+  <script src="reglages-data.js"></script>
+  <script src="reglages.js"></script>
+</body>
+</html>

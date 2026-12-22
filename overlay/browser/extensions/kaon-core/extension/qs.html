@@ -1,123 +1,28 @@
 <!doctype html>
 <html lang="fr">
-<head><meta charset="utf-8"><title>Réglages rapides</title><script src="boot.js"></script><link rel="stylesheet" href="qs.css"></head>
+<head><meta charset="utf-8"><title>Réglages rapides</title><script src="boot.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="qs.css"></head>
 <body>
-  <h1 class="page-title full-only">Réglages</h1>
-  <div class="actions">
-    <button class="act" data-run="private">Fenêtre privée</button>
-    <button class="act" data-run="clear" title="Effacer les données de navigation">Effacer les données</button>
+  <div class="quick">
+    <button type="button" data-run="private"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c2-2 16-2 18 0M6 11l1.5-5.5L12 7l4.5-1.5L18 11"/><circle cx="7.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M10 16c1-1 3-1 4 0"/></svg>Fenêtre privée</button>
+    <button type="button" data-run="tor" id="torOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c0 3-7 6-7 11a7 7 0 0 0 14 0c0-5-7-8-7-11z"/><path d="M12 9c0 2-3 3.5-3 6a3 3 0 0 0 6 0c0-2.5-3-4-3-6z"/></svg>Fenêtre Tor</button>
+    <button type="button" data-run="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>Effacer…</button>
   </div>
-  <button class="act wide" data-run="tor" id="torOpen">Fenêtre privée avec Tor</button>
-  <section class="card">
-  <h2 class="sec">Apparence</h2>
-  <div class="row static"><div><b>Icônes de la barre</b></div></div>
-  <div id="tbItems" class="chips" role="group" aria-label="Icônes de la barre"></div>
-  <div class="row"><div><b>Accent</b></div><div id="accents" class="swatches" role="group" aria-label="Couleur d'accent"></div></div>
-  <details id="moreThemes" class="more-themes">
-    <summary>Plus de thèmes</summary>
-    <div id="themeGrid" class="theme-grid" role="group" aria-label="Thème"></div>
-    <div class="row"><div><b>Barre d'outils</b></div><div class="seg" id="segTb" role="group" aria-label="Barre d'outils"></div></div>
-    <div class="row"><div><b>Fond de l'accueil</b></div><select id="selNt" aria-label="Fond de l'accueil"><option value="theme">Selon le thème</option><option value="glow">Halo</option><option value="solid">Uni</option><option value="grad">Dégradé</option><option value="mesh">Maillage</option><option value="grain">Grain</option><option value="image" title="Choisie avec Personnaliser, sur la page d'accueil">Image</option></select></div>
-    <div class="row"><div><b>Arrondis</b></div><div class="seg" id="segR" role="group" aria-label="Arrondis"></div></div>
-    <div class="row"><div><b>Densité</b></div><div class="seg" id="segD" role="group" aria-label="Densité"></div></div>
-  </details>
-  <label class="row"><div><b>Barre de favoris</b></div><input type="checkbox" data-pref="browser.toolbars.bookmarks.visibility" data-on="always" data-off="never"></label>
-  <label class="row"><div><b data-info="Les sites qui ont une version sombre l'affichent, même avec un thème Kaon clair. Les sites sans version sombre ne changent pas : rien n'est modifié dans les pages.">Sites en sombre</b></div><input type="checkbox" data-pref="kaon.forceDark"></label>
+  <section id="torSec" hidden>
+    <h2>Fenêtre privée</h2>
+    <div class="group" id="torRows">
+      <div class="item"><div class="txt"><label class="name" for="torOn">Passer par Tor</label><span class="desc" id="torState" role="status">Masque votre adresse IP dans toutes les fenêtres privées.</span></div><input type="checkbox" id="torOn" aria-describedby="torState"></div>
+    </div>
+    <div class="pair"><button type="button" class="btn" data-run="torNew" id="torNew" hidden title="Nouveaux circuits, données privées effacées">Nouvelle identité</button><button type="button" class="btn" data-run="clearPrivate" title="Cookies et données des fenêtres privées ; pages rechargées">Tout effacer</button></div>
   </section>
-
-  <section class="card">
-  <h2 class="sec">Onglets et espaces</h2>
-  <label class="row"><div><b>Onglets verticaux</b><small>S'agrandit au survol</small></div><input type="checkbox" data-pref="sidebar.verticalTabs"></label>
-  <label class="row"><div><b>Barre latérale à droite</b></div><input type="checkbox" data-pref="sidebar.position_start" data-on="false" data-off="true"></label>
-  <label class="row"><div><b>Barre d'outils en bas</b></div><input type="checkbox" data-pref="kaon.ui.toolbarBottom"></label>
-  <label class="row"><div><b>Mise en veille des onglets</b><small>Libère la mémoire des onglets inactifs</small></div><select id="sleepMin" title="Mettre en veille après" aria-label="Mettre en veille après"><option value="10">10 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option></select><input type="checkbox" data-pref="kaon.sleep.enabled"></label>
-  <div class="row"><div><b>Fermer les onglets inactifs</b><small>Sauf épinglés, sonores ou en saisie ; Ctrl+Maj+T pour rouvrir</small></div><select id="archiveH" aria-label="Fermer les onglets inactifs après"><option value="0">Jamais</option><option value="12">12 h</option><option value="24">24 h</option><option value="168">7 jours</option></select></div>
-  <label class="row"><div><b>Restaurer la session</b><small>Rouvre vos onglets au démarrage</small></div><input type="checkbox" data-pref="browser.startup.page" data-on="3" data-off="1"></label>
-  </section>
-
-  <section class="card">
-  <h2 class="sec">Confidentialité</h2>
-  <label class="row"><div><b data-info="uBlock Origin bloque les publicités et les scripts qui suivent ce que vous faites d'un site à l'autre. Les pages chargent aussi plus vite.">Bloqueur de pubs</b></div><input type="checkbox" data-addon="uBlock0@raymondhill.net"></label>
-  <label class="row"><div><b data-info="Mode strict : bloque les traqueurs connus et les mineurs de cryptomonnaie, et isole les cookies de chaque site pour qu'aucun site ne vous suive ailleurs. Quelques sites peuvent mal fonctionner.">Anti-pistage</b></div><input type="checkbox" data-pref="browser.contentblocking.category" data-on="strict" data-off="standard"></label>
-  <label class="row"><div><b data-info="Une « empreinte » est un portrait de votre navigateur (écran, polices, carte graphique…) qui permet de vous reconnaître sans cookie. Kaon brouille ces informations.">Anti-empreinte</b></div><input type="checkbox" data-pref="privacy.fingerprintingProtection"></label>
-  <label class="row"><div><b data-info="HTTPS chiffre la connexion avec le site (le cadenas) : personne sur le réseau (Wi-Fi public, fournisseur) ne peut lire ou modifier la page. Kaon refuse les sites non chiffrés sauf si vous acceptez.">HTTPS uniquement</b></div><input type="checkbox" data-pref="dom.security.https_only_mode"></label>
-  <label class="row"><div><b data-info="Beaucoup de liens contiennent un identifiant de pistage (comme « fbclid » ou « utm_ »). Kaon les retire avant d'ouvrir la page.">Nettoyer les liens</b></div><input type="checkbox" data-pref="privacy.query_stripping.enabled"></label>
-  <label class="row"><div><b data-info="Empêche les sites de connaître l'adresse de votre ordinateur sur votre réseau local par WebRTC (la technologie des appels vidéo).">Masquer l'IP locale</b></div><input type="checkbox" data-pref="media.peerconnection.ice.no_host"></label>
-  <label class="row"><div><b>Bloquer les pop-ups</b></div><input type="checkbox" data-pref="dom.disable_open_during_load"></label>
-  <div class="row"><div><b data-info="Le DNS traduit un nom de site (exemple.fr) en adresse. Sans chiffrement, votre fournisseur d'accès voit tous les sites que vous visitez. Chiffré, il ne les voit plus.">DNS chiffré</b></div>
-    <select id="doh" aria-label="DNS chiffré">
-      <option value="off">Désactivé</option>
-      <option value="https://mozilla.cloudflare-dns.com/dns-query">Cloudflare</option>
-      <option value="https://dns.quad9.net/dns-query">Quad9</option>
-      <option value="https://dns.mullvad.net/dns-query">Mullvad</option>
-    </select></div>
-  <label class="row"><div><b>Enregistrer les mots de passe</b></div><input type="checkbox" data-pref="signon.rememberSignons"></label>
-  <label class="row"><div><b>Effacer les données à la fermeture</b></div><input type="checkbox" data-pref="privacy.sanitize.sanitizeOnShutdown"></label>
-  </section>
-
-  <section class="card" id="torCard">
-  <h2 class="sec">Tor</h2>
-  <div id="privSec" hidden>
-    <label class="row"><div><b data-info="Tor fait passer votre connexion par trois ordinateurs bénévoles dans le monde : les sites ne voient pas votre adresse IP (qui indique votre pays, votre ville et votre fournisseur). C'est plus lent.">Passer par Tor</b><small id="torState">Pour toutes les fenêtres privées. Masque votre adresse IP.</small></div><input type="checkbox" id="torOn"></label>
-  </div>
-  <div id="torSettings" hidden>
-    <label class="row"><div><b data-info="Un site peut lire l'heure de votre ordinateur et en déduire votre pays. En UTC, vous avez la même heure que tous les utilisateurs de Tor.">Fuseau horaire UTC</b></div><input type="checkbox" data-pref="kaon.tor.utc"></label>
-    <label class="row"><div><b data-info="Votre langue aide à vous reconnaître parmi d'autres. En anglais, vous ressemblez à la majorité des utilisateurs de Tor.">Langue anglaise</b></div><input type="checkbox" data-pref="kaon.tor.lang"></label>
-    <label class="row"><div><b data-info="La taille exacte de votre fenêtre est presque unique. Arrondie par paliers de 100 pixels, elle ressemble à celle de beaucoup d'autres personnes.">Taille de fenêtre arrondie</b></div><input type="checkbox" data-pref="kaon.tor.letterbox"></label>
-    <div class="row win-only" id="torNewRow" hidden><div><b>Identité Tor</b><small>Nouveaux circuits, données privées effacées</small></div><button class="act" data-run="torNew" style="flex:none;padding:0 12px">Nouvelle identité</button></div>
-    <label class="row"><div><b data-info="JavaScript est le langage qui rend les pages interactives ; c'est aussi par lui que passent la plupart des attaques. Le couper protège beaucoup, mais casse de nombreux sites.">Mode le plus sûr</b></div><input type="checkbox" data-pref="kaon.tor.safest"></label>
-    <label class="row"><div><b data-info="WebRTC sert aux appels vidéo dans le navigateur. Il peut parfois révéler votre vraie adresse IP, même par Tor : le couper l'empêche.">Couper WebRTC</b></div><input type="checkbox" data-pref="kaon.tor.nowebrtc"></label>
-    <div class="row win-only"><div><b>Effacer les fenêtres privées</b><small>Cookies et données, pages rechargées</small></div><button class="act" data-run="clearPrivate" style="flex:none;padding:0 12px">Effacer</button></div>
-  </div>
-  </section>
-
-  <section class="card">
-  <h2 class="sec">Téléchargements</h2>
-  <label class="row"><div><b>Enregistrer sans demander</b><small>Sinon, Kaon demande l'emplacement</small></div><input type="checkbox" data-pref="browser.download.useDownloadDir"></label>
-  <label class="row"><div><b>Bouton d'incrustation vidéo</b><small>Sort une vidéo dans une petite fenêtre</small></div><input type="checkbox" data-pref="media.videocontrols.picture-in-picture.video-toggle.enabled"></label>
-  </section>
-
-  <section class="card">
-  <h2 class="sec">Raccourcis</h2>
-  <small id="keysMsg" class="keys-msg" role="status" aria-live="polite">Cliquez sur un raccourci, puis tapez la combinaison (Échap : annuler).</small>
-  <div id="keys"></div>
-  </section>
-
-  <section class="card">
-  <h2 class="sec">Avancé</h2>
-  <div class="row"><div><b>Moteur de recherche</b></div><select id="engine" aria-label="Moteur de recherche"></select></div>
-  <label class="row"><div><b>Suggestions de recherche</b></div><input type="checkbox" data-pref="browser.search.suggest.enabled"></label>
-  <label class="row"><div><b data-info="Kaon utilise votre carte graphique pour afficher les pages et les vidéos : plus fluide, et moins de travail pour le processeur. À couper seulement si l'affichage a des bugs.">Accélération graphique</b></div><input type="checkbox" data-pref="layers.acceleration.disabled" data-on="false" data-off="true"></label>
-  <label class="row"><div><b data-info="Les vidéos sont envoyées directement à l'écran par la carte graphique. Plus économe, mais peut figer les vidéos en grand avec certaines cartes NVIDIA.">Affichage direct des vidéos</b></div><input type="checkbox" data-pref="gfx.webrender.dcomp-video-hw-overlay-win"></label>
-  <div class="row"><div><b data-info="Un proxy est un intermédiaire par lequel passe votre connexion (souvent fourni par un VPN ou une entreprise). « Proxy du système » utilise celui de Windows.">Proxy</b></div>
-    <select id="pxMode" aria-label="Proxy"><option value="system">Proxy du système</option><option value="none">Aucun proxy</option><option value="manual">Proxy personnalisé</option></select></div>
-  <div id="pxManual" hidden>
-    <div class="row"><select id="pxKind" aria-label="Type de proxy"><option value="socks">SOCKS5</option><option value="http">HTTP</option></select>
-      <input id="pxHost" class="txt" aria-label="Adresse du proxy" placeholder="adresse" spellcheck="false"><input id="pxPort" class="txt port" aria-label="Port du proxy" placeholder="port" inputmode="numeric"></div>
-    <div class="row"><input id="pxBypass" class="txt" aria-label="Adresses sans proxy" placeholder="sans proxy : localhost, 192.168.0.0/16, .intranet" spellcheck="false"></div>
-    <div class="row"><small id="pxMsg" role="status"></small><button class="act" id="pxSave" style="flex:none;padding:0 14px">Appliquer</button></div>
-  </div>
-  <div class="row"><div><b>Mises à jour</b><small id="updMsg" role="status">Version …</small></div><button class="act" id="updBtn" style="flex:none;padding:0 12px">Rechercher</button></div>
-  <div class="row full-only"><div><b>Premiers pas</b><small>Import et navigateur par défaut</small></div><a class="act" href="firstrun.html" target="_blank" style="flex:none;padding:0 12px">Ouvrir</a></div>
-  <div class="row full-only"><div><b>Importer l'ancien Kaon</b><small id="impMsg" role="status">Historique, favoris, raccourcis et réglages</small></div><button class="act" id="impBtn" style="flex:none;padding:0 12px">Importer</button></div>
-  <div class="row full-only"><div><b>Importer d'un autre navigateur</b><small>Chrome, Edge, Firefox…</small></div><button class="act" data-run="migrate" style="flex:none;padding:0 12px">Importer</button></div>
-  <div class="row full-only"><div><b>Navigateur par défaut</b><small id="defMsg" role="status">Ouvrir vos liens avec Kaon</small></div><button class="act" id="defBtn" style="flex:none;padding:0 12px">Définir</button></div>
-  <div class="row full-only"><div><b>Exporter les réglages</b><small id="expMsg" role="status">Réglages, espaces et accueil dans un fichier</small></div><button class="act" id="expBtn" style="flex:none;padding:0 12px">Exporter</button></div>
-  <div class="row full-only"><div><b>Importer des réglages</b><small id="setImpMsg" role="status">Depuis un fichier exporté</small></div><button class="act" id="setImpBtn" style="flex:none;padding:0 12px">Importer</button></div>
-  </section>
-
-  <div class="links">
-    <button data-run="passwords">Mots de passe</button>
-    <button data-run="addons">Extensions</button>
-    <button data-run="settings">Paramètres du navigateur</button>
-  </div>
-  <button class="act wide qs-only" id="more">Tous les réglages de Kaon</button>
-  <section class="card full-only danger-zone">
-    <h2 class="sec">Réinitialisation</h2>
-    <div class="row"><div><b>Tout réinitialiser</b><small>Kaon repart de zéro. Vos données actuelles sont mises de côté dans un dossier à côté du profil.</small></div><button class="danger" id="resetAll" style="flex:none;padding:0 12px">Réinitialiser</button></div>
-  </section>
+  <section><h2>Protection</h2><div class="group" data-rows="ads tracking https"></div></section>
+  <section><h2>Affichage</h2><div class="group" id="look" data-rows="vtabs bookmarks darkSites"></div></section>
+  <footer>
+    <button type="button" class="btn" id="more">Tous les réglages</button>
+    <button type="button" class="btn icon" data-run="passwords" title="Mots de passe" aria-label="Mots de passe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/></svg></button>
+    <button type="button" class="btn icon" data-run="addons" title="Extensions" aria-label="Extensions"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 4v7M13 7.5h7"/></svg></button>
+  </footer>
   <script src="themes.js"></script>
-  <script src="logic.js"></script>
+  <script src="reglages-data.js"></script>
   <script src="qs.js"></script>
 </body>
 </html>

@@ -36,7 +36,7 @@ def main():
         def tab(url):
             k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", url); time.sleep(2.5)
         def close(): k.chrome("gBrowser.removeTab(gBrowser.selectedTab);")
-        PAGES = [('reglages', base + 'qs.html?full=1', True), ('panneau', base + 'qs.html', True), ('accueil', 'about:newtab', False), ('telechargeur', base + 'media.html', True),
+        PAGES = [*[('reglages-' + h, base + 'reglages.html#' + h, True) for h in ('general', 'apparence', 'barre', 'confidentialite', 'tor', 'raccourcis', 'systeme', 'a-propos')], ('panneau', base + 'qs.html', True), ('accueil', 'about:newtab', False), ('telechargeur', base + 'media.html', True),
                  ('lecteur', base + 'player.html', False), ('telechargements', base + 'downloads.html', True), ('premiers-pas', base + 'firstrun.html', True),
                  ('preferences', 'about:preferences', False), ('extensions', 'about:addons', False)]
         for n, u, full in PAGES:

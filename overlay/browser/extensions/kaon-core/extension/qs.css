@@ -1,115 +1,18 @@
-/* Réglages rapides (et panneau du téléchargeur, qui charge aussi ce fichier) */
-/* jetons : surfaces, traits, texte, rayons, typo, ombres, mouvement ; --accent est réglé par le JS */
-:root {
-  --s1: #15151b; --s2: #1d1d25; --s3: #272732; --s4: #32323f; --line: #2c2c38; --line-soft: #22222c;
-  --text: #ececf3; --muted: #9a9ab0; --accent: #8b7bff; --accent-ink: #fff; --red: #f87171;
-  /* fond sous le texte blanc : accent assombri, lisible même avec un accent clair */
-  --accent-bg: color-mix(in srgb, var(--accent) 78%, black);
-  --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
-  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 15px; --fs-xl: 22px;
-  --sh-pop: 0 8px 24px rgb(0 0 0 / .45); --sh-modal: 0 20px 60px rgb(0 0 0 / .5);
-  --ease: cubic-bezier(.2,.8,.2,1); --t-fast: .12s; --t-med: .2s;
-}
-* { box-sizing: border-box; }
-body { margin: 0; width: 340px; max-width: 100%; padding: 12px; background: var(--s1); color: var(--text); font: var(--fs-md) "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  animation: k-pop var(--t-med) var(--ease); }
-@keyframes k-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-button, select, input { font: inherit; color: inherit; }
-/* anneau de focus commun */
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-h2 { margin: 16px 8px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
-/* rubriques en cartes : titre de section, puis les réglages */
-.card { margin-top: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); }
-.card > h2.sec { margin: 4px 8px 4px; padding: 4px 0; }
-#torCard:has(#privSec[hidden]):has(#torSettings[hidden]) { display: none; }
-.row.static { cursor: default; padding-bottom: 0; } .row.static:hover { background: none; }
-.page-title { margin: 0 0 16px; font-size: var(--fs-xl); font-weight: 600; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; border-radius: var(--r-sm); cursor: pointer; transition: background var(--t-fast); }
-.row:hover { background: var(--s2); }
-.row:has(:focus-visible) { background: var(--s2); }
-.row b { font-weight: 500; display: block; } .row small { color: var(--muted); font-size: var(--fs-xs); }
-select { background: var(--s3); border: 0; border-radius: var(--r-sm); height: 28px; padding: 0 8px; max-width: 150px; }
-/* interrupteur : bord visible à l'arrêt (contraste 3:1 sur le fond) */
-input[type=checkbox] { appearance: none; flex: none; width: 34px; height: 20px; border-radius: var(--r-pill); background: var(--s3); box-shadow: inset 0 0 0 1px #6a6a80; position: relative; cursor: pointer; transition: background var(--t-fast); margin: 0; }
-input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform var(--t-fast) var(--ease); }
-input[type=checkbox]:checked { background: var(--accent-bg); box-shadow: none; } input[type=checkbox]:checked::after { transform: translateX(14px); background: var(--accent-ink); }
-input:disabled { opacity: .4; }
-.actions, .links { display: flex; gap: 8px; }
-.act, .links button, .danger { flex: 1; height: 32px; border: 0; border-radius: var(--r-sm); background: var(--s2); cursor: pointer; transition: background var(--t-fast); }
-.act:hover, .links button:hover { background: var(--s3); }
-.act:active, .links button:active { background: var(--s4); }
-.links { margin-top: 12px; } .links button { font-size: var(--fs-sm); }
-.danger { width: 100%; margin-top: 8px; background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); } .danger:hover { background: color-mix(in srgb, var(--red) 28%, transparent); }
-.act.wide { width: 100%; margin-top: 8px; flex: none; }
-.swatches { display: flex; gap: 8px; }
-.sw-c { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; transition: transform var(--t-fast); }
-.sw-c:hover { transform: scale(1.15); }
-/* pastille choisie : anneau clair + liseré sombre pour la détacher */
-.sw-c.on { border-color: var(--s1); box-shadow: 0 0 0 2px var(--text); }
-.txt { height: 28px; border: 0; border-radius: var(--r-sm); background: var(--s3); padding: 0 8px; min-width: 0; flex: 1; }
-.txt.port { flex: none; width: 64px; }
-#pxManual .row { gap: 8px; }
-#pxMsg { color: var(--muted); flex: 1; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
-/* icône masquée : grise et sans fond (pas d'opacité : un calque translucide disparaissait au rendu, d'où la « case vide ») */
-.tbi { width: 28px; height: 28px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
-.tbi svg { width: 16px; height: 16px; }
-.tbi:hover { background: var(--s2); color: var(--text); }
-.tbi:active { background: var(--s3); }
-.tbi.on { border: 1px solid transparent; background: var(--s3); color: var(--accent); }
-.chip { height: 26px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); cursor: pointer; font-size: var(--fs-sm); }
-.chip:hover { background: var(--s2); color: var(--text); }
-.chip.on { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--accent-ink); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-
-/* Page complète « Réglages de Kaon » (onglet) et éléments réservés à l'une ou l'autre vue */
-body:not(.full) .full-only, body.full .qs-only, body.full .win-only { display: none !important; }
-body.full { width: auto; max-width: 720px; margin: 0 auto; padding: 40px 24px 64px; min-height: 100vh; box-sizing: border-box; }
-body.full .row { padding: 12px; }
-body.full .card { margin-top: 16px; padding: 8px; }
-body.full .card > h2.sec { margin: 4px 12px 4px; font-size: var(--fs-lg); }
-/* bulle ⓘ et son explication */
-.info { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-inline-start: 6px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: transparent; color: var(--muted); font: italic 600 10px/1 Georgia, serif; cursor: pointer; vertical-align: 1px; }
-.info:hover, .info[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
-.info-text { margin: 8px 0 4px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--s2); color: var(--text); font-size: var(--fs-sm); line-height: 1.45; }
-#sleepMin { margin-inline-end: 8px; }
-#resetAll { width: auto; flex: none; margin: 0; }
-.danger-zone .row > div { flex: 1; min-width: 0; }
-[hidden] { display: none !important; }
-/* Plus de thèmes : palettes complètes, barre, fond d'accueil, arrondis, densité */
-.more-themes { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s2); }
-.more-themes > summary { cursor: pointer; padding: 8px 12px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
-.more-themes > summary::after { content: "▾"; color: var(--muted); transition: transform var(--t-fast); }
-.more-themes[open] > summary::after { transform: rotate(180deg); }
-.more-themes > .row { padding-inline: 12px; }
-.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 0 8px 8px; }
-body.full .theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.theme-chip { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--s1); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: start; min-width: 0; }
-.theme-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.theme-chip i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); }
-.theme-chip:hover { background: var(--s3); }
-.theme-chip.on { outline: 2px solid var(--accent); outline-offset: -1px; }
-.seg { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.seg button { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--s1); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.seg button:hover { background: var(--s3); }
-.seg button.on { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--accent-ink); font-weight: 600; }
-body { background: var(--bg, var(--s1)); }
-/* Raccourcis */
-.keys-msg { display: block; color: var(--muted); font-size: var(--fs-xs); margin: 0 0 6px; }
-.keys-msg.err { color: var(--red); }
-.key-btn { flex: none; min-width: 96px; padding: 0 10px; font-variant-numeric: tabular-nums; }
-.key-btn[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Contraste élevé de Windows : couleurs système ; bordures, interrupteurs, choix actifs et focus restent visibles */
-@media (forced-colors: active) {
-  .card, .more-themes, .act, .links button, .danger, select, .txt, .chip, .seg button, .theme-chip, .tbi { border: 1px solid ButtonText; }
-  input[type=checkbox] { border: 1px solid ButtonText; forced-color-adjust: none; background: Canvas; }
-  input[type=checkbox]::after { background: ButtonText; }
-  input[type=checkbox]:checked { background: Highlight; border-color: Highlight; }
-  input[type=checkbox]:checked::after { background: HighlightText; }
-  .tbi.on, .chip.on, .seg button.on, .theme-chip.on, .sw-c.on { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
-  .sw-c { forced-color-adjust: none; border-color: ButtonText; }
-  .row:hover, .row:has(:focus-visible) { outline: 1px solid Highlight; }
-  :focus-visible { outline: 2px solid Highlight; }
-  a.act { color: LinkText; }
-}
+/* Panneau rapide (fenêtre surgissante de la barre). Composants : ui.css */
+body { width: 344px; max-width: 100%; padding: 12px; background: var(--s1); }
+h2 { margin: 16px 4px 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; }
+.quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.quick button { display: grid; justify-items: center; gap: 6px; padding: 12px 4px 10px; border: 0; border-radius: var(--r-md); background: var(--s2); font-size: var(--fs-sm); font-weight: 500; transition: background var(--t-fast); }
+.quick button:hover { background: var(--s3); } .quick button:active { background: var(--s4); }
+.quick svg { width: 20px; height: 20px; fill: none; stroke: var(--accent2); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.group { border: 0; background: var(--s2); }
+.group > .item + .item { border-top-color: var(--line); }
+.item { min-height: 44px; padding: 8px 12px; gap: 12px; } .item.click { cursor: pointer; } .item label { cursor: pointer; }
+/* panneau court : l'explication reste lue par les lecteurs d'écran et au survol */
+[data-rows] .desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.swatches { display: flex; justify-content: space-between; flex: 1; }
+.swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle, var(--c) 9px, transparent 9.5px); }
+.swatch:hover { background-color: var(--s4); } .swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
+.pair { display: flex; gap: 8px; margin-top: 8px; } .pair .btn { flex: 1; }
+footer { display: flex; gap: 8px; margin-top: 16px; } #more { flex: 1; }
+@media (forced-colors: active) { .quick button { border: 1px solid ButtonText; } .swatch { forced-color-adjust: none; } .swatch[aria-pressed="true"] { outline: 2px solid Highlight; } }

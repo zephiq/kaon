@@ -290,7 +290,7 @@ d.getElementById('kaon-cmdk').remove();
 
 def t10_pages(k, ctx):
     base, bad = ctx['base'], []
-    for p in ['qs.html', 'media.html', 'newtab.html', 'downloads.html']:
+    for p in ['qs.html', 'reglages.html', 'media.html', 'newtab.html', 'downloads.html']:
         since = now_ms(k)
         k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", base + p)
         wait_loaded(k, base + p)
@@ -724,9 +724,9 @@ try {
 
 def t21_reglages_liste_blanche(k, ctx):
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'overlay', 'browser', 'extensions', 'kaon-core', 'extension')
-    html, js = [open(os.path.join(d, f), encoding='utf-8').read() for f in ('qs.html', 'qs.js')]
+    js = ''.join(open(os.path.join(d, f), encoding='utf-8').read() for f in ('reglages-data.js', 'reglages.js', 'qs.js'))
     import re
-    names = set(re.findall(r'data-pref="([^"]+)"', html))
+    names = set(re.findall(r"\bpref: '([^']+)'", js))
     for call in re.findall(r'K\.(?:getPrefs|setPref)\(([^)]*)', js): names.update(re.findall(r"'([a-z][\w.-]*\.[\w.-]+)'", call))
     assert len(names) > 15, 'trop peu de réglages trouvés (%d) : test à revoir' % len(names)
     r = k.kx("""
