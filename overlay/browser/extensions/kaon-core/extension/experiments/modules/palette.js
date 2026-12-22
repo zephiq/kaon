@@ -141,11 +141,12 @@ function openPalette(win, mode) {
   top.append(paletteIcon(d, 'search'), input);
   foot.setAttribute('aria-hidden', 'true');
   const keys = (...k) => k.map((x) => H('kbd', '', x));
-  for (const [k, what] of [[['↑', '↓'], 'Naviguer'], [['Entrée'], 'Ouvrir'], ...(tabsOnly ? [] : [[['Ctrl', 'Entrée'], 'Nouvel onglet']]), [['Échap'], 'Fermer']]) {
+  const [, enter, newTabHint] = [[['↑', '↓'], 'Naviguer'], [['Entrée'], 'Ouvrir'], ...(tabsOnly ? [] : [[['Ctrl', 'Entrée'], 'Nouvel onglet']]), [['Échap'], 'Fermer']].map(([k, what]) => {
     const hint = H('span');
     hint.append(...keys(...k), H('span', '', what));
     foot.append(hint);
-  }
+    return hint;
+  });
   box.append(top, list, foot);
   back.append(box);
   d.documentElement.append(back);
@@ -174,6 +175,9 @@ function openPalette(win, mode) {
         r.scrollIntoView({ block: 'nearest' });
       }
     }
+    const calc = items[sel]?.kind === 'Calcul'; // Entrée copie : le pied le dit
+    enter.lastChild.textContent = calc ? 'Copier' : 'Ouvrir';
+    if (!tabsOnly) newTabHint.hidden = calc;
     if (items[sel]) input.setAttribute('aria-activedescendant', 'kcmd-opt-' + sel);
     else input.removeAttribute('aria-activedescendant');
   };
@@ -258,7 +262,7 @@ function openPalette(win, mode) {
       return paint();
     }
     const calc = calculate(raw); // en tête : Entrée copie le résultat
-    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [calc.value, calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(calc.value) });
+    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [readable(calc.value), calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(calc.value) });
     for (const [label, kbd, fn, ico] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Actions', ico, title: label, kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));

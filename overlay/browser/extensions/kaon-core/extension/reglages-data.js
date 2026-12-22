@@ -60,7 +60,7 @@ const REGLAGES = {
   gpu: { type: 'toggle', pref: 'layers.acceleration.disabled', on: false, off: true, name: 'Accélération graphique', desc: "Utilise la carte graphique. À couper seulement si l'affichage a des défauts." },
   overlay: { type: 'toggle', pref: 'gfx.webrender.dcomp-video-hw-overlay-win', name: 'Affichage direct des vidéos', desc: 'Plus économe, mais peut figer les vidéos avec certaines cartes NVIDIA.' },
 };
-const ALL_PREFS = [...new Set([...Object.values(REGLAGES).map((r) => r.pref).filter(Boolean), 'network.trr.mode', 'privacy.trackingprotection.enabled', 'kaon.accent', 'kaon.theme', 'kaon.version', 'kaon.themes.custom', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.theme.systemDark', 'kaon.theme.draft', 'kaon.spaces'])];
+const ALL_PREFS = [...new Set([...Object.values(REGLAGES).map((r) => r.pref).filter(Boolean), 'network.trr.mode', 'privacy.trackingprotection.enabled', 'kaon.accent', 'kaon.theme', 'kaon.version', 'kaon.themes.custom', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.theme.systemDark', 'kaon.theme.draft', 'kaon.spaces', 'kaon.ntp.message'])];
 const readPrefs = () => K.getPrefs(ALL_PREFS);
 
 let rowId = 0;
@@ -108,9 +108,9 @@ function buildRow(key, changed) {
     ctl = el('div', { className: 'seg' }, ...r.options.map(([v, l]) => { const b = el('button', { type: 'button', textContent: l, onclick: () => write(v) }); b.dataset.v = v; return b; }));
     ctl.setAttribute('role', 'group'); ctl.setAttribute('aria-label', r.name);
     row.sync = (p) => {
-      const on = () => ctl.querySelector('[aria-pressed="true"]'), from = on()?.getBoundingClientRect();
+      const on = () => ctl.querySelector('[aria-pressed="true"]'), old = on(), from = KaonTheme.place(old);
       for (const b of ctl.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(p[r.pref] || r.def)));
-      KaonTheme.slide(from, on());
+      if (on() !== old) KaonTheme.slide(from, on());
     };
   }
   if (desc) ctl.setAttribute('aria-describedby', desc.id);

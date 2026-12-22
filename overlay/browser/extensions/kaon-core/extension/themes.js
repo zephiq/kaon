@@ -24,6 +24,8 @@ var KAON_THEMES = [{"id":"kaon","name":"Kaon","dark":1,"desc":"Le thème de Kaon
   {"id":"aurore","name":"Aurore","dark":1,"desc":"Aurore boréale : chrome émeraude→azur, menthe vive","bg":"#0a1714","s1":"#10241f","s2":"#163029","s3":"#1f4238","line":"#2b5748","text":"#e8fff6","muted":"#99c9b9","accent":"#5ef2b5","accent2":"#5cc8ff","ink":"#03241a","tb1":"#0b6b5c","tb2":"#1d4f91","nt":{"kind":"mesh","n1":"#0f5a4a","n2":"#0a1714","n3":"#134a7a"}}];
 // couleurs d'accent proposées partout (Réglages, panneau rapide, accueil)
 var KAON_ACCENTS = [['#f6c33c', 'Canari'], ['#8b7bff', 'Violet'], ['#4ade80', 'Vert'], ['#f472b6', 'Rose'], ['#38bdf8', 'Bleu'], ['#fb7185', 'Corail'], ['#a3a3a3', 'Gris']];
+// espaces : couleurs données d'office (dans l'ordre) et icônes proposées, pour la barre et les Réglages
+var KAON_SPACE_COLORS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185'], KAON_SPACE_ICONS = ['🏠', '💼', '🎓', '🎮', '🎵', '🛒', '📚', '✈️'];
 var KaonTheme = (() => {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const hex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
@@ -103,11 +105,18 @@ var KaonTheme = (() => {
   }
   // Mouvement coupé par Windows ou par le réglage Animations : 'none' ; 'less' : fondus seulement
   const motion = (el) => { const d = el.ownerDocument, r = d.documentElement; return d.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : r.dataset.motion || r.getAttribute('kaon-motion') || 'normal'; };
-  // fond de l'élément choisi (un pseudo-élément) : il glisse depuis la place « from » (rectangle du choix précédent)
+  // place visible du fond de l'élément choisi, glissement en cours compris : à lire avant de changer le choix
+  function place(el, pseudo = '::before') {
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), v = el.ownerDocument.defaultView, t = v.getComputedStyle(el, pseudo).transform;
+    const m = new v.DOMMatrix(!t || t === 'none' ? '' : t);
+    return { x: r.left + r.width / 2 + m.e, y: r.top + m.f, w: r.width * m.a }; // x : milieu, car l'échelle part du centre
+  }
+  // fond de l'élément choisi (un pseudo-élément) : il glisse depuis « from », rendu par place()
   function slide(from, el, pseudoElement = '::before') {
-    const to = el?.getBoundingClientRect();
-    if (!from?.width || !to?.width || (from.left === to.left && from.top === to.top) || motion(el) !== 'normal') return;
-    el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scaleX(${from.width / to.width})` }, { transform: 'none' }],
+    const r = el?.getBoundingClientRect();
+    if (!from?.w || !r?.width || motion(el) !== 'normal') return;
+    el.animate([{ transform: `translate(${from.x - r.left - r.width / 2}px, ${from.y - r.top}px) scaleX(${from.w / r.width})` }, { transform: 'none' }],
       { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement });
   }
   // couleurs d'une page de Kaon (nouvel onglet, réglages, téléchargements…)
@@ -139,7 +148,7 @@ var KaonTheme = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
     return run();
   }
-  return { tokens, applyPage, live, motion, slide, mix, ink, ratio, legible, privateAccent, PRIVATE, PREFS, all, build, customList, themeCode, parseCode, themeSlot };
+  return { tokens, applyPage, live, motion, place, slide, mix, ink, ratio, legible, privateAccent, PRIVATE, PREFS, all, build, customList, themeCode, parseCode, themeSlot };
 })();
 // self-check (node themes.js) : chaque thème garde un texte lisible
 if (typeof module !== 'undefined' && require.main === module) {

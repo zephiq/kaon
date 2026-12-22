@@ -553,7 +553,14 @@ async function openModels(win) {
   };
   const preview = async (btn, it, row) => {
     const old = row.querySelector('canvas');
-    if (old) return old.remove();
+    const show = (on) => {
+      btn.textContent = on ? 'Masquer' : 'Aperçu';
+      btn.setAttribute('aria-expanded', String(on));
+    };
+    if (old) {
+      old.remove();
+      return show(false);
+    }
     btn.disabled = true;
     try {
       const tris = modelTriangles(it.ext, await modelBytes(browser, it, it.url, 30 * 1024 * 1024));
@@ -564,6 +571,7 @@ async function openModels(win) {
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', 'Aperçu de ' + it.name);
       row.append(canvas);
+      show(true);
       modelDraw(canvas, tris, win.getComputedStyle(row).getPropertyValue('--k-muted'));
     } catch (e) {
       status.textContent = e.kaon ? e.message : 'Aperçu impossible pour ce fichier.';
@@ -577,11 +585,14 @@ async function openModels(win) {
     const list = H('div', 'k3d-list');
     for (const it of free) {
       const row = H('div', 'k3d-item'), line = H('div', 'k3d-row'), txt = H('div', 'k3d-txt');
-      txt.append(H('b', '', it.name), H('small', '', [it.ext === 'gltf' ? 'glTF, réuni en GLB' : it.ext.toUpperCase(), it.ext === 'gltf' ? '' : modelSize(it.size), it.error || ''].filter(Boolean).join(' · ')));
+      const name = H('b', '', it.name);
+      name.id = 'k3d-n' + list.children.length;
+      txt.append(name, H('small', '', [it.ext === 'gltf' ? 'glTF, réuni en GLB' : it.ext.toUpperCase(), it.ext === 'gltf' ? '' : modelSize(it.size), it.error || ''].filter(Boolean).join(' · ')));
       line.append(txt);
       if (it.ext === 'glb' || it.ext === 'stl') {
         const b = button('Aperçu', 'k3d-link', () => preview(b, it, row));
-        b.setAttribute('aria-label', 'Aperçu de ' + it.name);
+        b.setAttribute('aria-describedby', name.id);
+        b.setAttribute('aria-expanded', 'false');
         line.append(b);
       }
       const dl = button('Télécharger', 'k3d-btn', () => run(dl, it));

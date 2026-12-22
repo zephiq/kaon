@@ -1,6 +1,6 @@
 'use strict';
 // Page Réglages de Kaon : rubriques, recherche, thèmes, raccourcis, proxy, mises à jour. Description des réglages : reglages-data.js
-/* global K, buildRow, buildAccents, readPrefs, el, icon, KaonTheme, KAON_THEMES, KaonLogic */
+/* global K, buildRow, buildAccents, readPrefs, el, icon, KaonTheme, KAON_THEMES, KAON_SPACE_COLORS, KAON_SPACE_ICONS, KaonLogic */
 const $ = (id) => document.getElementById(id);
 const say = (t) => { $('live').textContent = t; };
 const fail = (e) => 'Échec : ' + String(e.message || e).replace(/^Error: /, '');
@@ -96,10 +96,16 @@ function myThemes() {
   const tell = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
   const btn = (text, cls, onclick) => el('button', { type: 'button', className: 'btn ' + cls, textContent: text, onclick });
   const spec = () => ({ name: name.value.trim(), bg: bg.value, accent: accent.value, contrast });
+  // une couleur corrigée pour rester lisible se dit : sinon les boutons ne ressemblent pas à la case, sans raison visible
+  const explain = () => {
+    const t = KaonTheme.build({ ...spec(), id: 'x' }), way = (a, b) => (KaonTheme.ratio('#000000', b) > KaonTheme.ratio('#000000', a) ? 'éclaircie' : 'foncée');
+    tell(t.accent.toLowerCase() !== accent.value ? `Couleur des boutons ${way(accent.value, t.accent)} pour rester lisible sur ce fond.`
+      : t.bg.toLowerCase() !== bg.value ? `Couleur de fond ${way(bg.value, t.bg)} pour garder un texte lisible.` : 'Toute la fenêtre montre l\'aperçu.');
+  };
   const draft = async (v) => { await K.setPref('kaon.theme.draft', v); await changed('kaon.theme.draft', v, true); };
   let busy = false, again = false; // le sélecteur de couleur envoie des dizaines de valeurs : une écriture à la fois, la dernière gagne
   const preview = async () => {
-    paintSeg();
+    paintSeg(); explain();
     if (busy) { again = true; return; }
     busy = true;
     do { again = false; if (!editor.hidden) await draft(JSON.stringify(spec())); } while (again);
@@ -110,7 +116,7 @@ function myThemes() {
   const open = async (c) => {
     editing = c.id ? c : null;
     name.value = c.name; bg.value = c.bg; accent.value = c.accent; contrast = c.contrast;
-    del.hidden = copy.hidden = !editing; tell('Toute la fenêtre montre l\'aperçu.');
+    del.hidden = copy.hidden = !editing;
     editor.hidden = false; await preview(); name.focus();
   };
   const store = async (l) => { await K.setPref('kaon.themes.custom', JSON.stringify(l)); };
@@ -201,6 +207,12 @@ function autoRows() {
   return [auto, pick('light', 'Thème de jour'), pick('dark', 'Thème de nuit')];
 }
 
+function messageRow() {
+  const i = el('input', { id: 'ntpMsg', className: 'field', maxLength: 60, placeholder: 'Bonjour Sam' });
+  i.onchange = async () => { const v = i.value.trim(); await K.setPref('kaon.ntp.message', v); await changed('kaon.ntp.message', v, true); };
+  syncs.push((p) => { if (document.activeElement !== i) i.value = p['kaon.ntp.message'] || ''; });
+  return el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: 'ntpMsg', textContent: 'Message' }), el('span', { className: 'desc', textContent: 'Un prénom ou un mot, en haut à gauche. Il ne quitte pas votre ordinateur.' })), i);
+}
 function apparence() {
   const grid = (dark) => {
     const g = themeGrid(dark ? 'Thèmes sombres' : 'Thèmes clairs');
@@ -218,7 +230,7 @@ function apparence() {
   acc.append(free);
   const accRow = el('div', { className: 'item' }, el('div', { className: 'txt' }, el('span', { className: 'name', textContent: "Couleur d'accent" }), el('span', { className: 'desc', textContent: 'Les pastilles, ou une couleur libre.' })), acc);
   return [block('Thèmes sombres', grid(true)), block('Thèmes clairs', grid(false)), myThemes(), block('Jour et nuit', group(...autoRows())),
-    block('Détails', group(accRow, ...rows('toolbar', 'newtab', 'radius', 'density', 'textSize', 'motion'))), block("Page d'accueil", group(...rows('ntpTiles', 'ntpToplinks', 'ntpClock'))), block('Sites', group(...rows('darkSites')))];
+    block('Détails', group(accRow, ...rows('toolbar', 'radius', 'density', 'textSize', 'motion'))), block("Page d'accueil", group(...rows('newtab', 'ntpTiles', 'ntpToplinks', 'ntpClock'), messageRow())), block('Sites', group(...rows('darkSites')))];
 }
 
 // ---------- Barre et onglets ----------
@@ -237,7 +249,6 @@ const TOOLS = {
 };
 // apparence de chaque espace (kaon.spaces) ; la couleur et l'icône existent aussi au clic droit sur la pastille
 function spacesBlock() {
-  const DOTS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185']; // mêmes couleurs que spaces.js
   const box = el('div', { className: 'spaces' }), msg = el('p', { className: 'hint' }); msg.setAttribute('role', 'status');
   const HINT = 'Un espace avec son propre thème le garde tant que vous y êtes.';
   const read = (v) => { try { const l = JSON.parse(v); if (Array.isArray(l) && l.length) return l; } catch {} return [{ id: 1, name: 'Perso' }]; };
@@ -256,21 +267,34 @@ function spacesBlock() {
     const focus = box.contains(document.activeElement) && document.activeElement.id;
     box.replaceChildren(...read(p['kaon.spaces']).map((s, i) => {
       const line = (key, label, ctl, ...more) => {
-        ctl.id = `sp${s.id}-${key}`; ctl.onchange = () => write(s.id, key, ctl.value.trim());
-        return el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: ctl.id, textContent: `${s.name} : ${label}` })), ...more, ctl);
+        ctl.id = `sp${s.id}-${key}`; ctl.onchange = () => write(s.id, key, ctl.value.trim()); ctl.setAttribute('aria-label', full(label));
+        return el('div', { className: 'item' }, el('div', { className: 'txt' }, el('label', { className: 'name', htmlFor: ctl.id, textContent: label })), ...more, ctl);
       };
+      const full = (label) => `${s.name} : ${label.toLowerCase()}`; // nom complet pour les lecteurs d'écran, le titre le dit à l'œil
       const color = (key, label, shown) => {
-        const reset = el('button', { type: 'button', className: 'btn ghost', textContent: 'Par défaut', hidden: !s[key], onclick: () => write(s.id, key, '') });
-        reset.setAttribute('aria-label', `${s.name} : ${label} par défaut`);
-        return line(key, label, el('input', { type: 'color', className: 'color', value: s[key] || shown }), reset);
+        return line(key, label, el('input', { type: 'color', className: 'color', value: s[key] || shown }), reset(key, label));
       };
-      const icon = el('input', { className: 'field', maxLength: 8, value: s.icon || '', placeholder: 'Emoji', spellcheck: false });
-      const theme = el('select', {}, new Option('Comme le reste de Kaon', ''), ...KaonTheme.all(p).map((t) => new Option(t.name, t.id)));
+      const reset = (key, label) => {
+        const b = el('button', { id: `sp${s.id}-${key}-reset`, type: 'button', className: 'btn ghost', textContent: 'Par défaut', hidden: !s[key], onclick: () => write(s.id, key, '') });
+        b.setAttribute('aria-label', full(label) + ' par défaut');
+        return b;
+      };
+      const icon = el('input', { className: 'field', maxLength: 8, value: s.icon || '', placeholder: '…', title: 'Un autre emoji', spellcheck: false });
+      const iconRow = line('icon', 'Icône', icon);
+      iconRow.append(el('div', { className: 'icons' }, reset('icon', 'Icône'), ...KAON_SPACE_ICONS.map((e, n) => {
+        const b = el('button', { id: `sp${s.id}-icon-${n}`, type: 'button', textContent: e, onclick: () => write(s.id, 'icon', e) });
+        b.setAttribute('aria-pressed', String(s.icon === e)); return b;
+      }), icon));
+      const theme = el('select', {}, new Option('Thème habituel', ''), ...KaonTheme.all(p).map((t) => new Option(t.name, t.id)));
       theme.value = s.theme || '';
       const own = KaonTheme.all(p).find((t) => t.id === s.theme) || KaonTheme.tokens(p);
-      return group(line('icon', 'icône', icon), color('color', 'couleur de la pastille', DOTS[i % DOTS.length]), line('theme', 'thème', theme), color('accent', "couleur d'accent", own.accent));
+      const shown = s.color || KAON_SPACE_COLORS[i % KAON_SPACE_COLORS.length], dot = el('span', s.icon ? { textContent: s.icon } : { className: 'dot' });
+      if (!s.icon) dot.style.background = shown;
+      dot.setAttribute('aria-hidden', 'true');
+      // une icône remplace le point : sa couleur ne se verrait pas
+      return el('div', {}, el('h4', {}, dot, s.name), group(iconRow, ...(s.icon ? [] : [color('color', 'Couleur de la pastille', shown)]), line('theme', 'Thème', theme), color('accent', "Couleur d'accent", own.accent)));
     }));
-    if (focus) document.getElementById(focus)?.focus();
+    if (focus) (document.getElementById(focus)?.checkVisibility() ? document.getElementById(focus) : document.getElementById(focus.replace(/-reset$/, '')))?.focus();
   });
   msg.textContent = HINT;
   return block('Espaces', msg, box);
@@ -293,13 +317,13 @@ function barre() {
 
 // sites ajoutés par clic droit sur un onglet ; le bloc n'apparaît que s'il y en a
 function neverBlock() {
-  const list = group(), box = block('Sites toujours éveillés', list);
+  const list = group(), box = block('Sites toujours éveillés', el('p', { className: 'hint', textContent: 'Jamais mis en veille ni fermés automatiquement.' }), list);
   syncs.push(async () => {
     let sites = [];
     try { sites = JSON.parse((await K.getPrefs(['kaon.sleep.never']))['kaon.sleep.never'] || '[]'); } catch {}
     if (!Array.isArray(sites)) sites = [];
     box.hidden = !sites.length;
-    list.replaceChildren(...sites.map((s) => action(s, 'Jamais mis en veille ni fermé automatiquement.', 'Retirer', async () => { await K.setPref('kaon.sleep.never', JSON.stringify(sites.filter((x) => x !== s))); await refresh(); $('main').focus({ preventScroll: true }); })));
+    list.replaceChildren(...sites.map((s) => action(s, '', 'Retirer', async () => { await K.setPref('kaon.sleep.never', JSON.stringify(sites.filter((x) => x !== s))); await refresh(); $('main').focus({ preventScroll: true }); })));
   });
   return box;
 }
@@ -464,7 +488,7 @@ function show(focus) {
     let seen = false;
     for (const l of s.querySelectorAll(LINES)) {
       // rubrique, bloc et ligne comptent ; attributs inclus pour les thèmes et les icônes
-      const hay = plain([s.querySelector('h2').textContent, l.closest('.block').querySelector('h3')?.textContent, l.textContent, l.getAttribute('aria-label')].join(' '));
+      const hay = plain([s.querySelector('h2').textContent, l.closest('.block').querySelector('h3')?.textContent, l.closest('.spaces > div')?.firstChild.textContent, l.textContent, l.getAttribute('aria-label')].join(' '));
       l.hidden = words.length > 0 && !words.every((w) => hay.includes(w));
       seen ||= !l.hidden;
     }

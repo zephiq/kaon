@@ -106,12 +106,14 @@ function addPin(name, url) {
   save(); renderTiles();
 }
 
+// colonnes : autant que le champ de recherche (640 px) en contient, selon la taille choisie
+const tileCols = () => $('tiles').style.setProperty('--n', Math.min({ small: 7, large: 5 }[document.body.dataset.tiles] || 6, pins.length + 1));
 function renderTiles() {
   const box = $('tiles');
   box.replaceChildren();
   if (isPrivate()) return; // fenêtre privée : jamais vos sites habituels à l'écran
   box.classList.toggle('none', !pins.length && !pinEditing);
-  box.style.setProperty('--n', Math.min(6, pins.length + 1));
+  tileCols();
   if (!pins.length && !pinEditing) {
     const plus = el('button', { className: 'btn primary tile-plus', type: 'button' }, svgIcon('plus'), 'Ajouter un raccourci');
     plus.onclick = () => { pinEditing = true; renderTiles(); };
@@ -284,6 +286,7 @@ const NTP = ['kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.clock', 'kaon.ntp.
 let clockTimer = 0;
 function applyNtp(p) {
   document.body.dataset.tiles = p['kaon.ntp.tiles'] || 'normal';
+  tileCols();
   for (const a of document.querySelectorAll('#top a')) a.hidden = p['kaon.ntp.toplinks'] === false;
   const clock = !!p['kaon.ntp.clock'], hello = document.body.classList.contains('private') ? '' : p['kaon.ntp.message'] || '';
   $('hello').textContent = hello;
@@ -295,65 +298,108 @@ function applyNtp(p) {
   tick(); clockTimer = setInterval(tick, 5000);
 }
 const loadNtp = () => browser.kaon.getPrefs(NTP).then(applyNtp);
+// Panneau construit une fois : un choix ne change que l'état des contrôles (focus et animations gardés).
+// Seules les pastilles de thème sont refaites, quand la liste des thèmes a changé.
+let panelSyncs = null;
 function renderThemePanel() {
-  const k = KaonTheme.tokens(tp), box = $('themePanel');
-  const chosen = () => [...box.querySelectorAll('.seg')].map((s) => s.querySelector('[aria-pressed="true"]')), was = chosen().map((b) => b?.getBoundingClientRect());
+  panelSyncs ??= buildThemePanel();
+  const k = KaonTheme.tokens(tp);
+  for (const f of panelSyncs) f(k);
+}
+function buildThemePanel() {
+  const syncs = [], box = $('themePanel');
   const head = (t) => tpEl('div', { className: 'tp-h', textContent: t });
+  const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
   const chips = tpEl('div', { className: 'tp-themes', role: 'group', ariaLabel: 'Thème' });
-  for (const t of KaonTheme.all(tp)) {
-    const b = tpEl('button', { className: 'tp-theme' + (t.id === k.id ? ' on' : ''), type: 'button', title: t.desc }, tpEl('i'), t.name);
-    b.setAttribute('aria-pressed', String(t.id === k.id));
-    b.firstChild.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
-    b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged(KaonTheme.themeSlot(tp), t.id); };
-    chips.append(b);
-  }
+  let drawn = null;
+  syncs.push((k) => {
+    const all = KaonTheme.all(tp), list = JSON.stringify(all.map((t) => [t.id, t.name, t.bg, t.accent]));
+    if (drawn !== list) {
+      drawn = list;
+      chips.replaceChildren(...all.map((t) => {
+        const b = tpEl('button', { className: 'tp-theme', type: 'button', title: t.desc }, tpEl('i'), t.name);
+        b.dataset.id = t.id;
+        b.firstChild.style.background = `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 75%, ${t.accent2} 75%)`;
+        b.onclick = async () => { await browser.kaon.setPref('kaon.accent', null); delete tp['kaon.accent']; themeChanged(KaonTheme.themeSlot(tp), t.id); };
+        return b;
+      }));
+    }
+    for (const b of chips.children) press(b, b.dataset.id === k.id);
+  });
   const acc = tpEl('div', { className: 'tp-acc', role: 'group', ariaLabel: 'Couleur d\'accent' });
-  for (const [c, name] of KAON_ACCENTS) { const b = tpEl('button', { className: 'tp-sw' + (c === k.accent ? ' on' : ''), type: 'button', title: name }); b.setAttribute('aria-label', 'Accent ' + name); b.setAttribute('aria-pressed', String(c === k.accent)); b.style.background = c; b.onclick = () => themeChanged('kaon.accent', c); acc.append(b); }
-  const seg = (items, cur, name, conv = (v) => v, label = '') => tpEl('div', { className: 'seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => { const b = tpEl('button', { type: 'button', textContent: l }); b.setAttribute('aria-pressed', String(String(cur) === v)); b.onclick = () => themeChanged(name, conv(v)); return b; }));
-  const nt = tp['kaon.theme.nt'] || 'theme';
-  const bgs = seg([['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], nt, 'kaon.theme.nt', undefined, 'Fond de la page d\'accueil');
+  for (const [c, name] of KAON_ACCENTS) {
+    const b = tpEl('button', { className: 'tp-sw', type: 'button', title: name });
+    b.setAttribute('aria-label', 'Accent ' + name); b.style.background = c;
+    b.onclick = () => themeChanged('kaon.accent', c);
+    syncs.push((k) => press(b, c === k.accent));
+    acc.append(b);
+  }
+  // choix groupés : cur(k) rend la valeur en cours, conv la forme à enregistrer
+  const seg = (label, items, name, cur, conv = (v) => v) => {
+    const box = tpEl('div', { className: 'seg', role: 'group', ariaLabel: label }, ...items.map(([v, l]) => {
+      const b = tpEl('button', { type: 'button', textContent: l });
+      b.dataset.v = v; b.onclick = () => themeChanged(name, conv(v));
+      return b;
+    }));
+    syncs.push((k) => {
+      const on = () => box.querySelector('[aria-pressed="true"]'), old = on(), from = KaonTheme.place(old), v = String(cur(k));
+      for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+      if (on() !== old) KaonTheme.slide(from, on());
+    });
+    return box;
+  };
+  const bgs = seg('Fond de la page d\'accueil', [['theme', 'Thème'], ['glow', 'Halo'], ['solid', 'Uni'], ['grad', 'Dégradé'], ['mesh', 'Maillage'], ['grain', 'Grain'], ['image', 'Image']], 'kaon.theme.nt', () => tp['kaon.theme.nt'] || 'theme');
+  bgs.classList.add('grid');
   const file = tpEl('input', { type: 'file', accept: 'image/*', hidden: true });
   file.onchange = async () => {
     const f = file.files[0]; if (!f) return;
     try { ntImage = await loadImage(f); await browser.storage.local.set({ ntImage }); themeChanged('kaon.theme.nt', 'image'); }
     catch (e) { toast(e.message); }
+    file.value = ''; // la même image peut être reprise après « Retirer »
   };
-  const pick = tpEl('button', { className: 'btn', textContent: ntImage ? 'Changer l\'image' : 'Choisir une image' });
+  const pick = tpEl('button', { className: 'btn', type: 'button' }), del = tpEl('button', { className: 'btn', type: 'button', textContent: 'Retirer' });
   pick.onclick = () => file.click();
-  const imgRow = tpEl('div', { className: 'tp-img' }, pick, file);
-  if (ntImage) {
-    const del = tpEl('button', { className: 'btn', textContent: 'Retirer' });
-    del.onclick = async () => { ntImage = ''; await browser.storage.local.remove('ntImage'); themeChanged('kaon.theme.nt', 'theme'); };
-    imgRow.append(del);
-  }
+  del.onclick = async () => { ntImage = ''; await browser.storage.local.remove('ntImage'); pick.focus(); themeChanged('kaon.theme.nt', 'theme'); };
+  syncs.push(() => { pick.textContent = ntImage ? 'Changer l\'image' : 'Choisir une image'; del.hidden = !ntImage; });
   const check = (name, label, def) => {
-    const c = tpEl('input', { type: 'checkbox', checked: tp[name] ?? def });
+    const c = tpEl('input', { type: 'checkbox' });
     c.onchange = () => themeChanged(name, c.checked);
+    syncs.push(() => { c.checked = tp[name] ?? def; });
     return tpEl('label', { className: 'tp-check' }, tpEl('span', { textContent: label }), c);
   };
-  const hello = tpEl('input', { className: 'field', maxLength: 60, value: tp['kaon.ntp.message'] || '', placeholder: 'Par exemple : Bonjour Sam', ariaLabel: 'Message ou prénom (facultatif)' });
-  hello.onchange = () => themeChanged('kaon.ntp.message', hello.value.trim());
+  const MSG = 'kaon.ntp.message', hello = tpEl('input', { className: 'field', maxLength: 60, placeholder: 'Par exemple : Bonjour Sam' });
+  hello.oninput = () => applyNtp({ ...tp, [MSG]: hello.value.trim() }); // visible à chaque frappe, enregistré en quittant le champ
+  hello.onchange = () => themeChanged(MSG, hello.value.trim());
+  syncs.push(() => { if (document.activeElement !== hello) hello.value = tp[MSG] || ''; });
   box.replaceChildren(
     head('Thème'), chips,
     head('Couleur d\'accent'), acc,
-    head('Fond de la page d\'accueil'), bgs, imgRow,
-    head('Barre d\'outils'), seg([['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], tp['kaon.theme.tb'] || 'plain', 'kaon.theme.tb', undefined, 'Barre d\'outils'),
-    head('Arrondis'), seg([['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], k.radius, 'kaon.theme.radius', Number, 'Arrondis'),
-    head('Densité'), seg([['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], tp['browser.uidensity'] ?? 0, 'browser.uidensity', Number, 'Densité'),
-    head('Raccourcis'), seg([['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']], tp['kaon.ntp.tiles'] || 'normal', 'kaon.ntp.tiles', undefined, 'Taille des raccourcis'),
-    head('Sur la page'), check('kaon.ntp.toplinks', 'Liens du haut', true), check('kaon.ntp.clock', 'Horloge', false), hello,
+    head('Fond de la page d\'accueil'), bgs, tpEl('div', { className: 'tp-img' }, pick, del, file),
+    head('Barre d\'outils'), seg('Barre d\'outils', [['plain', 'Unie'], ['tinted', 'Teintée'], ['gradient', 'Dégradé']], 'kaon.theme.tb', () => tp['kaon.theme.tb'] || 'plain'),
+    head('Arrondis'), seg('Arrondis', [['3', 'Net'], ['8', 'Doux'], ['12', 'Rond'], ['18', 'Bulle']], 'kaon.theme.radius', (k) => k.radius, Number),
+    head('Densité'), seg('Densité', [['1', 'Compacte'], ['0', 'Normale'], ['2', 'Aérée']], 'browser.uidensity', () => tp['browser.uidensity'] ?? 0, Number),
+    head('Raccourcis'), seg('Taille des raccourcis', [['small', 'Petite'], ['normal', 'Normale'], ['large', 'Grande']], 'kaon.ntp.tiles', () => tp['kaon.ntp.tiles'] || 'normal'),
+    head('Sur la page'), check('kaon.ntp.toplinks', 'Liens du haut', true), check('kaon.ntp.clock', 'Horloge', false),
+    tpEl('label', { className: 'tp-field' }, tpEl('span', { textContent: 'Message' }), hello),
   );
-  chosen().forEach((b, i) => KaonTheme.slide(was[i], b)); // panneau redessiné : le fond du choix repart de l'ancienne place
+  return syncs;
+}
+// fermer rend d'abord le focus au bouton : le message en cours de frappe est alors enregistré
+function closeThemePanel() {
+  const p = $('themePanel');
+  if (p.contains(document.activeElement)) $('themeBtn').focus({ preventScroll: true });
+  p.classList.add('hidden');
 }
 $('themeBtn').onclick = async () => {
   const p = $('themePanel');
-  if (p.classList.toggle('hidden')) return;
+  if (!p.classList.contains('hidden')) return closeThemePanel();
+  p.classList.remove('hidden');
   $('apps').classList.add('hidden');
   tp = await browser.kaon.getPrefs([...KaonTheme.PREFS, ...NTP, 'browser.uidensity']);
   renderThemePanel();
 };
-addEventListener('mousedown', (e) => { if (!$('themePanel').contains(e.target) && !$('themeBtn').contains(e.target)) $('themePanel').classList.add('hidden'); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape') $('themePanel').classList.add('hidden'); });
+addEventListener('mousedown', (e) => { if (!$('themePanel').contains(e.target) && !$('themeBtn').contains(e.target)) closeThemePanel(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeThemePanel(); });
 browser.storage.local.get('ntImage').then((s) => { ntImage = s.ntImage || ''; applyImage(); });
 browser.runtime.onMessage.addListener((m) => { if (m?.theme) { setTimeout(applyImage, 50); loadNtp(); } });
 loadNtp(); // après le nouveau thème

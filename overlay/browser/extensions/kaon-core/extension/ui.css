@@ -100,4 +100,7 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 :root[data-motion="less"] *, :root[data-motion="less"] *::before, :root[data-motion="less"] *::after { animation-duration: .12s !important; animation-delay: 0s !important; transition-duration: .08s !important; }
 /* rotations et barres sans fin : à .12 s, elles clignoteraient */
 :root[data-motion="less"] :is(.bar.busy i, .spin, .spin svg), :root[data-motion="less"] .mp-wait::before { animation-duration: 1.6s !important; }
+/* Discrètes : fondus seuls, rien ne se déplace */
+:root[data-motion="less"] dialog[open] { animation-name: k-fade; }
+:root[data-motion="less"] :is(#apps, #themePanel, #toast).hidden { translate: none; }
 :root[data-motion="none"] *, :root[data-motion="none"] *::before, :root[data-motion="none"] *::after { animation: none !important; transition: none !important; }

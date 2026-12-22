@@ -1,4 +1,4 @@
 /* « -moz-context-properties » n'est accepté que d'une feuille chrome:// ou resource:// : chrome.css, lui, est lu en file: ou jar:,
    d'où cette petite feuille importée par son adresse resource://. */
 #kaon-split, #kaon-vtabs, #kaon-ontop, #kaon-compact, #kaon-zone, #kaon-shield, #kaon-core_kaon_local-browser-action, #kaon-core_kaon_local-browser-action .toolbarbutton-icon,
-.kaon-cb, .kaon-torbtn::before, .kaon-private::before, .kaon-space-x, .ksh-ico { -moz-context-properties: fill; }
+.kaon-cb, .kaon-torbtn::before, .kaon-private::before, .kaon-space-x, .ksh-ico, #pageAction-urlbar-kaon-core_kaon_local { -moz-context-properties: fill; }

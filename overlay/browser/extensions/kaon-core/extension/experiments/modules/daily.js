@@ -80,6 +80,8 @@ for (const [family, list] of [
 }
 const TEMP = { c: 'c', '°c': 'c', f: 'f', '°f': 'f', k: 'k' };
 const frNumber = (n) => String(+n.toPrecision(10)).replace('.', ',');
+// à lire, pas à copier : milliers espacés ; très grands ou très petits, l'écriture d'origine est plus courte
+const readable = (v) => (v.includes('e') ? v : Number(v.replace(',', '.')).toLocaleString('fr-FR', { maximumSignificantDigits: 10 }));
 function evalMath(src) {
   const tok = src.match(/\d+(?:\.\d+)?|[-+*/^()%]|\S/g) || [];
   let i = 0;

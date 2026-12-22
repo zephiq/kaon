@@ -1,5 +1,7 @@
 /* Modèles 3D : chargée seulement quand le téléchargeur est activé ; jetons de la fenêtre (chrome.css) */
-#kaon-model3d { align-items: center; gap: 4px; }
+#kaon-model3d { align-items: center; gap: 4px; width: auto !important; padding-inline: 6px !important; border-radius: var(--k-r-xs) !important; }
+#urlbar #kaon-model3d[open] { background-color: var(--k-s3) !important; }
+#urlbar :is(#kaon-model3d[open], #kaon-model3d[open] > .urlbar-icon) { color: var(--k-text) !important; fill: var(--k-text) !important; }
 #kaon-model3d > .urlbar-icon { list-style-image: url("resource://builtin-addons/kaon-core/icons/cube.svg"); }
 #kaon-model3d > label { margin: 0; font-size: var(--k-fs-xs); font-weight: 600; }
 #kaon-model3d > label[value=""] { display: none; }
@@ -7,9 +9,9 @@
 .k3d { width: 360px; display: flex; flex-direction: column; gap: 8px; padding: 4px; color: var(--k-text); font-size: var(--k-fs-md); }
 .k3d-head { display: flex; justify-content: space-between; align-items: baseline; padding-inline: 4px; }
 .k3d small { color: var(--k-muted); font-size: var(--k-fs-xs); }
-.k3d-list { max-height: min(420px, 50vh); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; padding-inline-end: 4px; }
+.k3d-list { max-height: min(420px, 50vh); overflow-y: auto; scrollbar-width: thin; margin-inline-end: -8px; padding-inline-end: 8px; }
 .k3d-list:empty { display: none; }
-.k3d-item { padding: 8px 4px; border-top: 1px solid var(--k-line-soft); }
+.k3d-item { padding: 8px 0 8px 4px; border-top: 1px solid var(--k-line-soft); }
 .k3d-item canvas { width: 100%; margin-top: 8px; border-radius: var(--k-r-sm); background: var(--k-s2); }
 .k3d-row { display: flex; align-items: center; gap: 8px; }
 .k3d-txt { flex: 1; min-width: 0; }
@@ -23,6 +25,7 @@
 .k3d button:disabled { opacity: .5; }
 .k3d button:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2px; }
 .k3d-locked { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; border-radius: var(--k-r-sm); background: var(--k-s2); font-size: var(--k-fs-sm); }
+.k3d-locked .k3d-link { margin-inline-start: -6px; } /* texte aligné sur la phrase */
 .k3d-status { padding-inline: 4px; font-size: var(--k-fs-sm); }
 .k3d-status:empty { display: none; }
 .k3d-license { padding-inline: 4px; }

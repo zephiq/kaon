@@ -15,7 +15,7 @@ nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColo
 main { width: 100%; max-width: 776px; margin: 0 auto; padding: 40px 32px 96px; } main:focus-visible { outline: none; }
 section > header { margin-bottom: 24px; }
 section > header h2 { font-size: var(--fs-2xl); }
-section > header p { margin-top: 6px; max-width: 60ch; color: var(--muted); font-size: 14px; }
+section > header p { margin-top: 6px; max-width: 60ch; color: var(--muted); font-size: calc(var(--fs-md) + 1px); }
 .block { margin-top: 32px; }
 .block > h3 { margin: 0 0 10px; font-size: var(--fs-lg); }
 .block:first-of-type { margin-top: 0; }
@@ -79,7 +79,7 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 dialog { max-width: 440px; padding: 24px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--s1); color: var(--text); box-shadow: var(--sh-modal); }
 dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog[open] { animation: k-pop var(--t-med) var(--ease); } dialog[open]::backdrop { animation: k-fade var(--t-fast) linear; }
-dialog h2 { font-size: var(--fs-xl); } dialog p { margin: 8px 0 24px; color: var(--muted); font-size: 14px; }
+dialog h2 { font-size: var(--fs-xl); } dialog p { margin: 8px 0 24px; color: var(--muted); font-size: calc(var(--fs-md) + 1px); }
 
 @media (max-width: 820px) {
   body { display: block; }
@@ -88,7 +88,7 @@ dialog h2 { font-size: var(--fs-xl); } dialog p { margin: 8px 0 24px; color: var
   nav { display: flex; flex-wrap: wrap; } nav a { padding: 0 10px; gap: 8px; }
   main { padding: 28px 16px 64px; }
 }
-@media (max-width: 520px) { .item:has(> .seg, > select) { flex-wrap: wrap; } .item:has(> .seg, > select) > .txt { flex: 1 0 100%; } .about { flex-wrap: wrap; } }
+@media (max-width: 520px) { .item:has(> .seg, > select, > .icons) { flex-wrap: wrap; } .item:has(> .seg, > select, > .icons) > .txt { flex: 1 0 100%; } .about { flex-wrap: wrap; } }
 @media (forced-colors: active) { nav a[aria-current], .theme[aria-pressed="true"] .mini, .swatch[aria-pressed="true"], .keys[aria-pressed="true"] { outline: 2px solid Highlight; } .theme .mini, .swatch { forced-color-adjust: none; } }
 
 /* ---- créateur de thème et couleurs libres ---- */
@@ -103,5 +103,13 @@ dialog h2 { font-size: var(--fs-xl); } dialog p { margin: 8px 0 24px; color: var
 .editor .field, .item.code .field { width: 176px; }
 .item.foot, .item.code { flex-wrap: wrap; } .item.foot { gap: 8px; } .item.foot > .txt { flex: 1 1 160px; }
 select:disabled { border-style: dashed; background-color: transparent; color: var(--muted); cursor: default; }
-.spaces { display: grid; gap: 16px; } .spaces .field { width: 176px; }
+.spaces { display: grid; gap: 20px; }
+.spaces h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px 4px; font-size: var(--fs-md); font-weight: 600; }
+.spaces .dot { width: 8px; height: 8px; border-radius: 50%; }
+.icons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.icons button:not(.btn) { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; font-size: 16px; line-height: 1; }
+.icons button:not(.btn):hover { background: var(--s3); } .icons button[aria-pressed="true"] { background: var(--s3) !important; box-shadow: inset 0 0 0 2px var(--text); }
+.icons .field { width: 56px; margin-left: 4px; text-align: center; }
+.found .spaces > div:not(:has(.item:not([hidden]))) { display: none; }
+.editor:not([hidden]) + .group > .item:first-child { display: none; } .editor:not([hidden]) + .group > .item:nth-child(2) { border-top: 0; } /* pendant la création : un seul bouton pour finir, « Enregistrer » */
 .msg { overflow-wrap: anywhere; user-select: text; }

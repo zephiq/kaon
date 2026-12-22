@@ -1142,6 +1142,52 @@ try {
   paintSpaces(win);
 }""")
 
+def t55_focus_clavier(k, ctx):
+    # espaces qui ont déjà leur onglet : Firefox redonne le focus à la page plus tard, la pastille doit le garder
+    k.kx("""
+const P = Services.prefs, d = win.document, g = win.gBrowser, tabs0 = new Set(g.tabs), keep = P.getStringPref('kaon.spaces', '');
+try {
+  P.setStringPref('kaon.spaces', JSON.stringify([{ id: 1, name: 'Un' }, { id: 2, name: 'Deux' }])); paintSpaces(win);
+  for (const id of [1, 2, 1]) { switchSpace(win, id); await sleep(700); }
+  const tip = Cc['@mozilla.org/text-input-processor;1'].createInstance(Ci.nsITextInputProcessor); tip.beginInputTransactionForTests(win);
+  const key = (key, keyCode) => { const e = new win.KeyboardEvent('', { key, code: key, keyCode }); tip.keydown(e); tip.keyup(e); };
+  for (const n of [1, 0, 1, 0]) {
+    const b = d.querySelectorAll('.kaon-space')[n];
+    win.ToolbarKeyboardNavigator._focusButton(b); key('Enter', 13); await sleep(700);
+    ok(curSpace(win) === n + 1 && d.activeElement === b, 'espace ' + (n + 1) + ' : focus parti vers ' + d.activeElement?.localName);
+  }
+  // un geste de l'utilisateur pendant le changement : la pastille ne lui reprend pas le focus
+  const b = d.querySelectorAll('.kaon-space')[1]; win.ToolbarKeyboardNavigator._focusButton(b); key('Enter', 13);
+  key('F6', 117); win.gURLBar.focus(); await sleep(700);
+  ok(d.activeElement !== b, 'la pastille reprend le focus après un geste');
+} finally {
+  switchSpace(win, 1);
+  if (keep) P.setStringPref('kaon.spaces', keep); else P.clearUserPref('kaon.spaces');
+  paintSpaces(win); await sleep(500); // les pages d'accueil finissent de lire leurs réglages avant d'être fermées
+  g.removeTabs(g.tabs.filter((t) => !tabs0.has(t)));
+}""")
+    # panneau Personnaliser : un choix garde le contrôle utilisé et son focus
+    k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", ctx['base'] + 'newtab.html'); wait_loaded(k, ctx['base'] + 'newtab.html'); time.sleep(1)
+    k.m.switch_to_window(k.chrome("return ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs').NavigableManager.getIdForBrowser(gBrowser.selectedBrowser);"), focus=False)
+    k.m.set_context('content')
+    try:
+        r = k.m.execute_async_script("""const done = arguments[0], D = document, P = D.getElementById('themePanel'), w = (t) => new Promise((r) => setTimeout(r, t)), out = [];
+          (async () => {
+            D.getElementById('themeBtn').click(); await w(500);
+            for (const q of ['[aria-label="Taille des raccourcis"] button', '[aria-label="Densité"] button', '.tp-check input', '.tp-sw:nth-child(3)', '.tp-theme:nth-child(4)', '.tp-theme']) {
+              const e = P.querySelector(q); e.focus(); e.click(); await w(350);
+              if (!e.isConnected || D.activeElement !== e) out.push(q);
+            }
+            const m = P.querySelector('.field'); m.focus(); m.value = 'Salut'; m.dispatchEvent(new Event('input'));
+            if (D.getElementById('hello').textContent !== 'Salut') out.push('message pas montré à la frappe');
+            m.blur(); await w(400);
+          })().then(() => done(out), (e) => done(['ERR ' + e]));""")
+        assert r == [], 'panneau Personnaliser : %s' % r
+    finally:
+        k.m.set_context('chrome')
+        k.chrome("gBrowser.removeTab(gBrowser.selectedTab); for (const p of arguments[0]) Services.prefs.clearUserPref(p);", ['kaon.theme', 'kaon.accent', 'kaon.ntp.tiles', 'kaon.ntp.toplinks', 'kaon.ntp.message', 'browser.uidensity'])
+        k.m.switch_to_window(k.m.window_handles[0], focus=False)
+
 def t50_personnalisation(k, ctx):
     k.kx("""
 const P = Services.prefs, root = win.document.documentElement, v = (n) => root.style.getPropertyValue(n).trim();
@@ -1236,7 +1282,7 @@ try {
   // taille du texte : fenêtre et onglets, puis retour aux valeurs d'origine
   const tab = () => win.getComputedStyle(win.gBrowser.selectedTab.querySelector('.tab-label')).fontSize;
   const before = tab();
-  P.setStringPref('kaon.ui.textSize', 'large'); ok(tab() === '14px' && v('--k-fs-md') === '14.6px', 'grand texte : ' + tab() + ' ' + v('--k-fs-md'));
+  P.setStringPref('kaon.ui.textSize', 'large'); ok(tab() === '13.4px' && v('--k-fs-md') === '14.6px', 'grand texte : ' + tab() + ' ' + v('--k-fs-md'));
   P.clearUserPref('kaon.ui.textSize'); ok(tab() === before && !v('--k-fs-md'), 'retour à la taille normale : ' + tab());
 } finally {
   for (const n of names) P.clearUserPref(n);
@@ -1311,6 +1357,7 @@ TESTS = [
     ('52 espaces, taille du texte', t52_espaces_texte_accueil),
     ('53 page d\'accueil et espaces dans les Réglages', t53_accueil_et_espaces_reglages),
     ('54 mouvement : pastilles gardées, onglets et voiles fermés à temps', t54_mouvement),
+    ('55 clavier : focus gardé sur les espaces et dans Personnaliser', t55_focus_clavier),
     ('60 modèles 3D : coupé d\'origine, ne coûte rien', t60_modeles_coupes),
     ('61 modèles 3D : repérage et panneau', t61_modeles_reperage),
     ('62 modèles 3D : téléchargements', t62_modeles_telechargement),

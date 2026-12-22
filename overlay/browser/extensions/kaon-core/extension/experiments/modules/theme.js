@@ -39,6 +39,8 @@ function watchSystem(win) {
 function applyAccent(win) {
   watchSystem(win);
   const k = themeTokens(win), root = win.document.documentElement, set = (n, v) => root.style.setProperty(n, v);
+  // de sombre à clair ou l'inverse : aucun fondu, sinon texte et fond se croisent (chrome.css)
+  root.toggleAttribute('kaon-snap', !PrivateBrowsingUtils.isWindowPrivate(win) && !!k.dark === root.hasAttribute('kaon-light'));
   root.setAttribute('kaon-text', Services.prefs.getStringPref('kaon.ui.textSize', 'normal'));
   for (const [n, v] of [['xs', 11], ['sm', 12], ['md', 13], ['lg', 15], ['xl', 22]])
     if (k.textScale === 1) root.style.removeProperty('--k-fs-' + n); else set('--k-fs-' + n, Math.round(v * k.textScale * 10) / 10 + 'px');
@@ -82,6 +84,8 @@ function applyAccent(win) {
   set('--k-toolbox-bg', k.tbFlat);
   set('--k-toolbar-bg', k.tbImage === 'none' ? k.tbFlat : 'transparent');
   set('--k-tb-image', k.tbImage);
+  // traits entre les boutons : sur un dégradé, --k-line ferait des taches
+  set('--k-sep', k.tbImage === 'none' ? 'var(--k-line)' : 'color-mix(in srgb, var(--k-text) 28%, transparent)');
   set('--k-tb-accent', k.tbAccent); // bouclier : lisible sur la barre, même en dégradé
   // couleur sous les boutons de droite, pour détourer le compteur du bouclier (le dégradé y est aux trois quarts)
   set('--k-tb-under', k.tbImage === 'none' ? k.tbFlat : kaonThemeLib.KaonTheme.mix(k.tb1, k.tb2, 0.75));
@@ -96,4 +100,8 @@ function applyAccent(win) {
   root.toggleAttribute('kaon-round', k.radius >= 12);
   root.toggleAttribute('kaon-bubble', k.radius >= 18);
   root.toggleAttribute('kaon-light', !k.dark);
+  if (root.hasAttribute('kaon-snap')) {
+    root.getBoundingClientRect(); // styles calculés sans transition, avant de les rendre
+    root.removeAttribute('kaon-snap');
+  }
 }

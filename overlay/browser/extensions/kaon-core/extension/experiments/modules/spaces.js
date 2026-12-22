@@ -6,7 +6,6 @@
 // Pastilles à gauche des onglets : chaque onglet appartient à un espace, seuls ceux de l'espace actif sont affichés.
 // Liste des espaces dans la préférence kaon.spaces ; espace de chaque onglet gardé par la restauration de session.
 const { SessionStore } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs');
-const SPACE_COLORS = ['#f6c33c', '#4ade80', '#f472b6', '#38bdf8', '#a78bfa', '#fb7185'];
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Boutons natifs (toolbarbutton) : Windows les exclut du déplacement de fenêtre, un seul clic suffit (comme le « + » des onglets)
 function pillButton(d, cls, label) {
@@ -28,7 +27,6 @@ function spacesList() {
 }
 const saveSpaces = (l) => Services.prefs.setStringPref('kaon.spaces', JSON.stringify(l));
 // apparence propre à un espace : couleur et icône de la pastille, thème et accent de la fenêtre ; absent = comme le reste de Kaon
-const SPACE_ICONS = ['🏠', '💼', '🎓', '🎮', '🎵', '🛒', '📚', '✈️'];
 const SPACE_RULES = {
   id: (v) => Number.isInteger(v) && v >= 1, name: (v) => typeof v === 'string' && v.length <= 30,
   color: (v) => /^#[0-9a-f]{6}$/i.test(v), accent: (v) => /^#[0-9a-f]{6}$/i.test(v), theme: (v) => /^[a-z0-9]{1,20}$/.test(v), icon: (v) => /^[^\s<>]{1,8}$/.test(v),
@@ -54,15 +52,16 @@ function spaceLook(win) {
   const s = spacesList().find((x) => x.id === win.__kaonSpace);
   return s && (s.theme || s.accent) ? { theme: s.theme, accent: s.accent } : null;
 }
-// thème de l'espace appliqué quand on y passe, en fondu (chrome.css : kaon-fade)
+// thème de l'espace appliqué quand on y passe. Fondu (chrome.css : kaon-fade) entre deux sombres ou deux clairs seulement :
+// de l'un à l'autre, texte et fond se croiseraient et ne se liraient plus ; le changement est alors net (theme.js : kaon-snap)
 function applyLook(win) {
   const look = JSON.stringify(spaceLook(win));
   if (look === (win.__kaonLook ?? 'null')) return;
   win.__kaonLook = look;
   const root = win.document.documentElement;
-  root.setAttribute('kaon-fade', '');
+  root.toggleAttribute('kaon-fade', !!themeTokens(win).dark !== root.hasAttribute('kaon-light'));
   win.clearTimeout(win.__kaonFade);
-  win.__kaonFade = win.setTimeout(() => root.removeAttribute('kaon-fade'), 400);
+  win.__kaonFade = win.setTimeout(() => root.removeAttribute('kaon-fade'), 200);
   applyAccent(win);
 }
 const tabSpace = (tab, def) => +SessionStore.getCustomTabValue(tab, 'kaonSpace') || def;
@@ -118,8 +117,10 @@ function applySpace(win, skip = new Set()) { // skip : onglets sur le point d'ê
 function spaceArrival(win, dir) {
   const m = motion(win), strip = win.gBrowser.tabContainer.arrowScrollbox;
   if (!dir || m === 'none') return;
+  // changements enchaînés : on repart de l'opacité visible, sans clignoter
+  const seen = strip.__kaonArrival?.playState === 'running' ? +win.getComputedStyle(strip).opacity : 0;
   strip.__kaonArrival?.cancel();
-  strip.__kaonArrival = strip.animate([{ opacity: 0, transform: m === 'normal' ? `translateX(${dir * 8}px)` : 'none' }, { opacity: 1, transform: 'none' }], { duration: m === 'normal' ? 160 : 80, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  strip.__kaonArrival = strip.animate([{ opacity: Math.max(0.4, seen), transform: m === 'normal' ? `translateX(${dir * 8}px)` : 'none' }, { opacity: 1, transform: 'none' }], { duration: m === 'normal' ? 160 : 80, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
 function switchSpace(win, id) {
   const order = spacesList().map((s) => s.id), dir = Math.sign(order.indexOf(id) - order.indexOf(curSpace(win)));
@@ -170,6 +171,21 @@ function moveTabToSpace(win, tabs, id) {
   applySpace(win);
 }
 
+// Au clavier : Firefox donne le focus à la page quand l'onglet s'affiche, tout de suite ou plus tard. La pastille le reprend,
+// jusqu'à la fin du changement d'onglet ou jusqu'au prochain geste.
+function holdFocus(win, b) {
+  const nav = win.ToolbarKeyboardNavigator, user = ['keydown', 'mousedown'];
+  const back = () => Promise.resolve().then(() => b.isConnected && nav._focusButton(b)); // après la fin du travail de Firefox
+  const stop = () => {
+    b.removeEventListener('blur', back);
+    win.gBrowser.removeEventListener('TabSwitchDone', stop);
+    for (const t of user) win.removeEventListener(t, stop, true);
+  };
+  b.addEventListener('blur', back);
+  win.gBrowser.addEventListener('TabSwitchDone', stop);
+  for (const t of user) win.addEventListener(t, stop, true);
+  nav._focusButton(b);
+}
 function paintSpaces(win) {
   const box = win.document.getElementById('kaon-spaces');
   if (!box) return;
@@ -189,7 +205,7 @@ function paintSpaces(win) {
   if (pills.length && box.__kaonList === list) {
     const old = pills.find((b) => b.classList.contains('active')), next = pills[spacesList().findIndex((s) => s.id === cur)];
     if (old === next) return;
-    const from = old?.getBoundingClientRect();
+    const from = themeLib().KaonTheme.place(old, '::after');
     for (const b of pills) {
       b.classList.toggle('active', b === next);
       b.setAttribute('aria-pressed', String(b === next));
@@ -202,7 +218,7 @@ function paintSpaces(win) {
     const b = pillButton(d, 'kaon-pill kaon-space' + (s.id === cur ? ' active' : ''), s.name);
     b.setAttribute('aria-pressed', String(s.id === cur));
     b.setAttribute('toolbartabstop', 'true'); // atteignable par Tab, puis Entrée ou Espace
-    b.style.setProperty('--dot', s.color || SPACE_COLORS[i % SPACE_COLORS.length]);
+    b.style.setProperty('--dot', s.color || themeLib().KAON_SPACE_COLORS[i % themeLib().KAON_SPACE_COLORS.length]);
     // contenu propre : point de couleur, nom, croix de fermeture (visible au survol)
     const name = d.createXULElement('label');
     name.className = 'kaon-space-name';
@@ -230,7 +246,7 @@ function paintSpaces(win) {
       if (e.sourceEvent?.target?.classList?.contains('kaon-space-x')) return;
       const kept = d.activeElement === b;
       switchSpace(win, s.id);
-      if (kept) win.ToolbarKeyboardNavigator._focusButton(b); // au clavier : Firefox vient de donner le focus à la page
+      if (kept) holdFocus(win, b);
     });
     b.ondblclick = () => renameSpace(win, s.id);
     // clic droit : menu de l'espace (et pas celui de la barre d'outils)
@@ -291,7 +307,7 @@ function spaceMenu(win, id) {
     pop.append(menu);
     return inner;
   };
-  sub('Icône', 'icon', [['', 'Aucune (point de couleur)'], ...SPACE_ICONS.map((e) => [e, e])]).append((() => {
+  sub('Icône', 'icon', [['', 'Aucune (point de couleur)'], ...themeLib().KAON_SPACE_ICONS.map((e) => [e, e])]).append((() => {
     const m = d.createXULElement('menuitem');
     m.setAttribute('label', 'Un autre emoji…');
     m.addEventListener('command', () => {
