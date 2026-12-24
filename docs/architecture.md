@@ -32,7 +32,7 @@ chargés avant lui. À l'exécution (dans les fonctions), tout est disponible.
 | `capture.js` | capture d'un flux lu par la page (acteur `KaonCapture`) |
 | `media-pages.js` | analyse d'une page vidéo : titre, flux, hauteurs, miniatures |
 | `model3d.js` | téléchargeur de modèles 3D, coupé d'origine (acteur `KaonModel`, `model3d.css`) |
-| `daily.js` | sites jamais en veille, lien sans pistage, calcul dans la palette |
+| `daily.js` | sites jamais en veille, lien sans pistage, page copiée en texte (acteur `KaonText`), calcul dans la palette |
 | `shield.js` | bouclier : compteur et panneau |
 | `palette.js` | palette Ctrl+K |
 | `pages.js` | réinitialisation, bibliothèque et téléchargements en onglet, page de démarrage |

@@ -123,6 +123,7 @@ this.kaon = class extends ExtensionAPI {
       Cu.reportError(e);
     }
     registerZap('resource://builtin-addons/kaon-core/');
+    registerText('resource://builtin-addons/kaon-core/');
     for (const n of ['kaon.boosts', 'kaon.zaps']) Services.prefs.addObserver(n, () => {
       try {
         applyBoosts();

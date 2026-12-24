@@ -33,6 +33,7 @@ const PALETTE_ICONS = {
   puzzle: 'M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v5H6v-5h2a2 2 0 1 0 0-4H6V6h4z',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  text: 'M5 5h14M5 10h14M5 15h14M5 20h8',
   camera: 'M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM12 9.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
   link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7L12 17',
@@ -72,6 +73,7 @@ function paletteActions(win) {
     ...(Services.prefs.getBoolPref('screenshots.browser.component.enabled', false) ? [['Capture d\'écran', '', () => Services.obs.notifyObservers(win, 'menuitem-screenshot'), 'camera']] : []),
     ['Bouclier', '', () => openShield(win), 'shield'],
     ['Copier le lien sans pistage', shortcutText('copylink'), () => copyCleanLink(win), 'link'],
+    ...(canCopyPage(win.gBrowser.selectedBrowser) ? [['Copier la page en texte', '', () => copyPageText(win), 'text']] : []),
     ...(model3d.on && model3d.found.get(win.gBrowser.selectedBrowser) ? [['Modèles 3D de la page', '', () => openModels(win), 'cube']] : []),
     ...(canZap(win.gBrowser.selectedBrowser) ? [['Nettoyer la page (masquer des éléments)', '', () => startZap(win), 'brush']] : []),
     ['Personnaliser ce site (CSS)', '', () => openBoost(win), 'code'],
@@ -262,7 +264,7 @@ function openPalette(win, mode) {
       return paint();
     }
     const calc = calculate(raw); // en tête : Entrée copie le résultat
-    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [readable(calc.value), calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(calc.value) });
+    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [readable(calc.value), calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(win, calc.value) });
     for (const [label, kbd, fn, ico] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Actions', ico, title: label, kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));

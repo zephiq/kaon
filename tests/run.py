@@ -1085,6 +1085,44 @@ try {
 } finally { P.clearUserPref('kaon.sleep.never'); g.removeTab(t, { animate: false }); }
 """, {'url': url})
 
+def t66_page_en_texte(k, ctx):
+    k.kx(M3D_WAIT + """
+const g = win.gBrowser, keep = g.selectedTab, d = win.document, hint = () => d.getElementById('confirmation-hint-message').textContent;
+const clip = () => {
+  const t = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable), v = {};
+  t.init(null); t.addDataFlavor('text/plain');
+  Services.clipboard.getData(t, Services.clipboard.kGlobalClipboard); t.getTransferData('text/plain', v);
+  return v.value.QueryInterface(Ci.nsISupportsString).data;
+};
+try {
+  await load(A.http + 'article.html?id=3&utm_source=x');
+  ok(paletteActions(win).some((a) => a[0] === 'Copier la page en texte'), 'action absente de la palette');
+  await copyPageText(win);
+  const s = clip();
+  ok(s.startsWith('Titre de la page\\n' + A.http + 'article.html?id=3\\n\\n'), 'en-tête : ' + JSON.stringify(s.slice(0, 120)));
+  ok(/Sous-titre/.test(s) && /Paragraphe 1 /.test(s) && /Paragraphe 8 /.test(s) && /Paragraphe 2[^\\n]*\\n+[^\\n]*Paragraphe 3/.test(s), 'article incomplet ou collé : ' + JSON.stringify(s.slice(0, 900)));
+  ok(s.includes('  * trois œufs\\n') && s.includes('Farine\\t2 €') && s.includes('{\\n  y();\\n}') && s.includes('Une ligne\\ncoupée'), 'mise en forme perdue : ' + JSON.stringify(s.slice(-300)));
+  ok(!/Texte caché|\\n\\n\\n/.test(s), 'texte caché ou lignes vides gardés');
+  ok(!/Menu du site|Publicité|alert\\(/.test(s), 'menus ou publicité gardés');
+  await sleep(300);
+  ok(hint() === 'Texte de la page copié', 'bulle : ' + hint());
+  copyCleanLink(win); await sleep(300);
+  ok(hint() === 'Lien copié' && clip() === A.http + 'article.html?id=3', 'lien : ' + hint() + ' ' + clip());
+  await load('about:reader?url=' + encodeURIComponent(A.http + 'article.html?id=3&fbclid=x'));
+  await until(async () => { await copyPageText(win); return /Paragraphe 8 /.test(clip()); }, 10000, 'mode lecture : ' + clip().slice(0, 200));
+  ok(clip().includes('\\n' + A.http + 'article.html?id=3\\n\\n'), 'mode lecture, adresse : ' + clip().slice(0, 200));
+  await load(A.http + 'glance.html'); await copyPageText(win);
+  ok(/ok$/.test(clip()), 'page courte : ' + clip());
+  await load(A.http + 'page.pdf');
+  await until(async () => { await copyPageText(win); return /Bonjour PDF/.test(clip()); }, 10000, 'PDF : ' + clip());
+  const before = clip();
+  await load(A.http + 'vide.html'); await copyPageText(win); await sleep(300);
+  ok(clip() === before && /Pas de texte/.test(hint()), 'page vide : presse-papiers écrasé');
+  g.selectedTab = keep;
+  ok(!canCopyPage(g.selectedBrowser) && !paletteActions(win).some((a) => a[0] === 'Copier la page en texte'), 'proposé sur une page de Kaon');
+} finally { g.selectedTab = keep; for (const t of [...g.tabs]) if (/(article|glance|vide)\\.html|page\\.pdf/.test(t.linkedBrowser.currentURI.spec)) g.removeTab(t, { animate: false }); }
+""", {'http': ctx['http']})
+
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
     # « after context unloaded » : Firefox le note quand une page se ferme pendant son chargement (test 30, une fois sur huit) ; ce n'est pas une erreur de Kaon
@@ -1388,6 +1426,7 @@ TESTS = [
     ('63 modèles 3D : sécurité et coupure', t63_modeles_securite),
     ('64 calcul et lien sans pistage', t64_calcul_lien),
     ('65 site toujours éveillé', t65_site_eveille),
+    ('66 page copiée en texte', t66_page_en_texte),
     ('22 aucune erreur Kaon pendant la suite', t22_aucune_erreur),
 ]
 
@@ -1405,6 +1444,13 @@ def main():
     www = tempfile.mkdtemp(prefix='kaon-tests-www-')
     tmp = tempfile.mkdtemp(prefix='kaon-tests-tmp-')
     open(os.path.join(www, 'glance.html'), 'w', encoding='utf-8').write('<!doctype html><title>Glance Kaon</title><p>ok</p>')
+    open(os.path.join(www, 'vide.html'), 'w', encoding='utf-8').write('<!doctype html><title>Vide</title>')
+    open(os.path.join(www, 'article.html'), 'w', encoding='utf-8').write('<!doctype html><html lang=fr><meta charset=utf-8><title>Titre de la page</title><nav><ul><li><a href=/a>Menu du site</a></ul></nav><article><h1>Grand titre</h1><h2>Sous-titre</h2>'
+        + ''.join('<p>Paragraphe %d : une phrase assez longue pour ressembler à un vrai article, avec des virgules, des idées, et un <a href=/lien%d>lien</a> au milieu du texte pour vérifier.</p>' % (i, i) for i in range(1, 9))
+        + '<ul><li>trois œufs</ul><table><tr><td>Farine<td>2 €</table><pre>si (x) {\n  y();\n}</pre><p>Une ligne<br>coupée</p><p style=display:none>Texte caché</p></article><aside class=advertisement>Publicité</aside><footer class=footer>Menu du site</footer><script>/* alert(1) */</script></html>')
+    open(os.path.join(www, 'page.pdf'), 'wb').write(b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+        b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 24 Tf 40 100 Td (Bonjour PDF) Tj ET   \nendstream endobj\n'
+        b'5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
     champs = '<input id=s type=search><input id=v value=Paris><textarea id=t></textarea><div id=d contenteditable></div>'
     open(os.path.join(www, 'champs.html'), 'w', encoding='utf-8').write('<!doctype html><title>Champs</title>' + champs)
     open(os.path.join(www, 'saisie.html'), 'w', encoding='utf-8').write('<!doctype html><title>Saisie</title>' + champs + '<iframe src=champs.html></iframe>')

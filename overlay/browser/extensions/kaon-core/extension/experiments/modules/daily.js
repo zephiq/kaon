@@ -1,8 +1,17 @@
 /* global ExtensionAPI, Services, ChromeUtils, Ci, Cu, Cc */
 'use strict';
-// Kaon, petites fonctions du quotidien : sites jamais mis en veille, lien copié sans pistage, calcul dans la palette.
+// Kaon, petites fonctions du quotidien : sites jamais mis en veille, lien copié sans pistage, page copiée en texte, calcul dans la palette.
 // Chargé par parent.js dans sa portée globale : voir docs/architecture.md.
-const copyText = (s) => Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(s);
+// fenêtre privée : absent de l'historique du presse-papiers de Windows (Win+V) et de sa copie en ligne
+const copyText = (win, s) => Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper)
+  .copyString(s, null, PrivateBrowsingUtils.isWindowPrivate(win) ? Ci.nsIClipboardHelper.Sensitive : Ci.nsIClipboardHelper.NotSensitive);
+// bulle de Firefox sous la barre d'adresse, avec un texte de Kaon : ses propres messages n'ont pas d'équivalent
+function copyHint(win, text, done = true) {
+  win.ConfirmationHint.show(win.document.getElementById('urlbar-input-container'), 'confirmation-hint-screenshot-copied', { hideCheckmark: !done });
+  const m = win.document.getElementById('confirmation-hint-message');
+  m.removeAttribute('data-l10n-id');
+  m.textContent = text;
+}
 
 // ---------- Sites jamais mis en veille ni fermés d'office (kaon.sleep.never : ["exemple.fr"]) ----------
 const siteOf = (t) => /^https?:\/\/(?:[^/@]*@)?(?:www\.)?([^/:]+|\[[^\]]+\])/i.exec(t.linkedBrowser.currentURI.spec)?.[1].toLowerCase() || '';
@@ -60,8 +69,35 @@ function cleanAddress(uri) {
 function copyCleanLink(win) {
   const uri = win.gBrowser.selectedBrowser.currentURI;
   if (!/^https?$/.test(uri.scheme)) return;
-  copyText(cleanAddress(uri));
-  win.ConfirmationHint.show(win.document.getElementById('urlbar-input-container'), 'confirmation-hint-link-copied');
+  copyText(win, cleanAddress(uri));
+  copyHint(win, 'Lien copié');
+}
+
+// ---------- Copier la page en texte : titre, adresse, puis l'article sans menus ni publicités ----------
+// Rien ne quitte l'ordinateur. Côté page : text-child.mjs ; les PDF passent par le lecteur de Firefox.
+function registerText(rootURI) {
+  try {
+    ChromeUtils.registerWindowActor('KaonText', { child: { esModuleURI: rootURI + 'text-child.mjs' }, messageManagerGroups: ['browsers'] });
+  } catch {} // déjà enregistré
+}
+const readerUrl = (uri) => (uri.schemeIs('about') && ChromeUtils.importESModule('moz-src:///toolkit/components/reader/ReaderMode.sys.mjs').ReaderMode.getOriginalUrl(uri.spec)) || '';
+const canCopyPage = (b) => /^(https?|file)$/.test(b.currentURI.scheme) || !!readerUrl(b.currentURI);
+async function copyPageText(win) {
+  const b = win.gBrowser.selectedBrowser, uri = b.currentURI, title = b.contentTitle;
+  if (!canCopyPage(b)) return;
+  let text = '';
+  try {
+    const page = b.browsingContext.currentWindowGlobal;
+    text = page.documentPrincipal.originNoSuffix === 'resource://pdf.js' ? await page.getActor('Pdfjs').getTextContent() : await page.getActor('KaonText').sendQuery('text');
+    text = String(text || '').replace(/[\t \u00a0]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  } catch {
+    // page d'erreur, ou quittée entre-temps
+  }
+  if (win.closed) return;
+  if (!text) return copyHint(win, 'Pas de texte à copier sur cette page', false);
+  const url = readerUrl(uri) || uri.spec;
+  copyText(win, [title, /^http/.test(url) && cleanAddress(Services.io.newURI(url))].filter(Boolean).join('\n') + '\n\n' + text);
+  copyHint(win, 'Texte de la page copié');
 }
 
 // ---------- Calcul et conversion dans la palette (sans réseau, sans eval) ----------

@@ -70,7 +70,7 @@ Maj+clic sur un lien l'ouvre dans un panneau au-dessus de la page. L'adresse du 
 
 <img src="docs/images/glance.png" alt="Aperçu d'un article ouvert par-dessus la page en cours, adresse du site en haut du panneau" width="100%">
 
-Ctrl+K ouvre une barre unique pour chercher un onglet ouvert ou fermé, un favori, une action du navigateur ou une recherche sur le web. Ctrl+Maj+A limite la recherche aux onglets.
+Ctrl+K ouvre une barre unique pour chercher un onglet ouvert ou fermé, un favori, une action du navigateur ou une recherche sur le web. Ctrl+Maj+A limite la recherche aux onglets. « Copier la page en texte » y copie l'article sans les menus ni les publicités, avec son titre et son adresse.
 
 <img src="docs/images/palette.png" alt="Palette de commandes avec les actions qui correspondent à « fenêtre »" width="100%">
 
