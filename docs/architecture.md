@@ -26,12 +26,12 @@ chargés avant lui. À l'exécution (dans les fonctions), tout est disponible.
 | `window-chrome.js` | toujours au premier plan, coins arrondis, zones de redimensionnement (API Windows) |
 | `zone.js` | détacher une zone de page dans une mini-fenêtre |
 | `shortcuts.js` | raccourcis clavier et leur pause pendant la saisie |
-| `tor.js` | Tor des fenêtres privées : installation, lancement, aiguillage réseau, empreinte, bouton |
+| `tor.js` | Tor des fenêtres privées : installation, lancement, aiguillage réseau, empreinte, bouton. Après la dernière fenêtre Tor, l'aiguillage bloque encore 30 s, puis les réglages communs sont rendus |
 | `updates.js` | mises à jour de Kaon, alerte sur la version du moteur |
 | `media.js` | téléchargeur : yt-dlp et ffmpeg, repérage des flux, file d'attente, processus |
 | `capture.js` | capture d'un flux lu par la page (acteur `KaonCapture`) |
-| `media-pages.js` | analyse d'une page vidéo : titre, flux, hauteurs, miniatures |
-| `model3d.js` | téléchargeur de modèles 3D, coupé d'origine (acteur `KaonModel`, `model3d.css`) |
+| `media-pages.js` | analyse d'une page vidéo : titre, flux, hauteurs, miniatures ; dossiers temporaires (`tmpDir` : profil, privé ; `workDir` : `%TEMP%`, un par profil) |
+| `model3d.js` | téléchargeur de modèles 3D, coupé d'origine (acteur `KaonModel`, `model3d.css`). `modelGet` : toute requête faite au nom d'une page passe par lui, il refuse le réseau local à une page publique |
 | `daily.js` | sites jamais en veille, lien sans pistage, page copiée en texte (acteur `KaonText`), calcul dans la palette |
 | `shield.js` | bouclier : compteur et panneau |
 | `palette.js` | palette Ctrl+K |
