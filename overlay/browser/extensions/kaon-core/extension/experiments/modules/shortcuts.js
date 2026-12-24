@@ -26,7 +26,7 @@ const SHORTCUTS = [
   { id: 'spaceprev', label: 'Espace précédent', keycode: 'VK_F8', mods: 'shift', soft: true, run: (w) => stepSpace(w, -1) },
 ];
 function stepSpace(win, by) {
-  if (PrivateBrowsingUtils.isWindowPrivate(win)) return; // pas d'espaces en navigation privée
+  if (PrivateBrowsingUtils.isWindowPrivate(win) || !win.toolbar.visible) return; // pas d'espaces en navigation privée ni dans une fenêtre surgissante
   const l = spacesList(), i = l.findIndex((s) => s.id === curSpace(win));
   if (l.length > 1) switchSpace(win, l[(i + by + l.length) % l.length].id);
 }

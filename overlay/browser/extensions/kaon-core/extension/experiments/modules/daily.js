@@ -115,9 +115,9 @@ for (const [family, list] of [
   for (const n of names.split(',')) UNITS[n] = [family, +factor];
 }
 const TEMP = { c: 'c', '°c': 'c', f: 'f', '°f': 'f', k: 'k' };
-const frNumber = (n) => String(+n.toPrecision(10)).replace('.', ',');
+const frNumber = (n) => String(Number.isSafeInteger(n) ? n : +n.toPrecision(15)).replace('.', ',');
 // à lire, pas à copier : milliers espacés ; très grands ou très petits, l'écriture d'origine est plus courte
-const readable = (v) => (v.includes('e') ? v : Number(v.replace(',', '.')).toLocaleString('fr-FR', { maximumSignificantDigits: 10 }));
+const readable = (v) => (v.includes('e') ? v : v.replace(/^-?\d+/, (n) => n.replace(/\B(?=(\d{3})+$)/g, '\u202f')));
 function evalMath(src) {
   const tok = src.match(/\d+(?:\.\d+)?|[-+*/^()%]|\S/g) || [];
   let i = 0;
@@ -148,7 +148,11 @@ function evalMath(src) {
   };
   const sum = () => {
     let v = product();
-    while (tok[i] === '+' || tok[i] === '-') v = tok[i++] === '+' ? v + product() : v - product();
+    while (tok[i] === '+' || tok[i] === '-') {
+      const sign = tok[i++] === '+' ? 1 : -1, part = tok[i + 1] === '%' && !/^[*/^]$/.test(tok[i + 2] || ''); // « 100 - 20% » vaut 80
+      const x = product();
+      v += sign * (part ? v * x : x);
+    }
     return v;
   };
   const v = sum();
@@ -168,7 +172,9 @@ function calculate(raw) {
       return { value: frNumber(Math.round(v * 100) / 100), unit: b === 'k' ? 'K' : '°' + b.toUpperCase() };
     }
     const u = UNITS[from], w = UNITS[to];
-    return u && w && u[0] === w[0] ? { value: frNumber(+(+n * u[1] / w[1]).toPrecision(6)), unit: to } : null;
+    if (!u || !w || u[0] !== w[0]) return null;
+    const v = +n * u[1] / w[1]; // six chiffres, davantage pour les grands nombres : la partie entière est toujours exacte
+    return { value: frNumber(+v.toPrecision(Math.min(15, Math.max(6, Math.trunc(Math.abs(v)).toFixed(0).length + 2)))), unit: to };
   }
   const expr = s.replace(/%\s*(de|of)\s+/g, '%*').replace(/(\d|\))\s*[x×]\s*(?=\d|\()/g, '$1*').replace(/÷/g, '/').replace(/[=\s]+$/, '');
   // dates et numéros (12/05/2026, 06-12-34) : pas des calculs

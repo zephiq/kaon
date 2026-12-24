@@ -1056,6 +1056,8 @@ def t64_calcul_lien(k, ctx):
     k.kx(M3D_WAIT + """
 const eq = (s, v, u = '') => { const r = calculate(s); ok(r && r.value === v && r.unit === u, s + ' : ' + JSON.stringify(r)); };
 eq('12*(3+4)', '84'); eq('2 + 2,5', '4,5'); eq('15% de 80', '12'); eq('3 x 4', '12'); eq('2^10', '1024'); eq('1 000 / 8', '125');
+eq('123456*123456', '15241383936'); eq('2^40', '1099511627776'); eq('0,1+0,2', '0,3'); eq('100 - 20%', '80'); eq('50 + 10% * 2', '50,2'); eq('1234567 m en cm', '123456700', 'cm');
+ok(readable('15241383936') === '15\\u202f241\\u202f383\\u202f936' && readable('-1234,5678') === '-1\\u202f234,5678' && readable('999') === '999', 'milliers : ' + readable('15241383936') + ' ' + readable('-1234,5678'));
 eq('10 km en miles', '6,21371', 'miles'); eq('100 f en c', '37,78', '°C'); eq('2 go en mo', '2000', 'mo');
 for (const s of ['bonjour', '2026', '12/05/2026', '06-12-34-56', '1.1.1.1', '10 km en kg', 'alert(1)', '1/0', '2+', 'windows 11']) ok(calculate(s) === null, 'pris pour un calcul : ' + s);
 openPalette(win);
@@ -1132,6 +1134,74 @@ try {
   g.selectedTab = keep;
   ok(!canCopyPage(g.selectedBrowser) && !paletteActions(win).some((a) => a[0] === 'Copier la page en texte'), 'proposé sur une page de Kaon');
 } finally { g.selectedTab = keep; for (const t of [...g.tabs]) if (/(article|glance|vide)\\.html|page\\.pdf/.test(t.linkedBrowser.currentURI.spec)) g.removeTab(t, { animate: false }); }
+""", {'http': ctx['http']})
+
+def t56_onglets_audit(k, ctx):
+    k.kx(M3D_WAIT + """
+const P = Services.prefs, g = win.gBrowser, d = win.document, keep = P.prefHasUserValue('kaon.spaces') ? P.getStringPref('kaon.spaces') : null;
+const first = curSpace(win), tab0 = g.selectedTab, mine = [], url = A.http + 'glance.html';
+const add = (u = 'about:blank') => { const t = g.addTrustedTab(u); mine.push(t); return t; };
+try {
+  addSpace(win); const id = curSpace(win), home = g.selectedTab; mine.push(home);
+  // doubles : ceux des autres espaces ne comptent pas
+  const far = add(url); switchSpace(win, first); const here = add(url), twin = add(url);
+  await until(() => [far, here, twin].every((t) => t.linkedBrowser.currentURI.spec === url), 8000, 'pages non chargées');
+  let l = [...g.getDuplicateTabsToClose(here), ...g.getAllDuplicateTabsToClose()];
+  ok(l.length && !l.includes(far), "doubles : l'onglet d'un autre espace serait fermé (" + l.length + ')');
+  // groupe : un onglet envoyé ailleurs en sort, un groupe entier reste un groupe
+  const group = g.addTabGroup([here, twin], { label: 'essai' });
+  moveTabToSpace(win, twin, id);
+  ok(!twin.group && here.group && twin.hidden, 'groupe à cheval sur deux espaces');
+  moveTabToSpace(win, [here], id);
+  ok(here.group, 'groupe entier déplacé : défait');
+  g.ungroupTab(here);
+  // désépinglé ailleurs : reste dans l'espace affiché
+  const pin = add(); g.pinTab(pin); switchSpace(win, id); g.unpinTab(pin); applySpace(win);
+  ok(tabSpace(pin, 0) === id && !pin.hidden, 'onglet désépinglé disparu');
+  // écran partagé d'un autre espace : aucune place gardée dans la barre
+  const a = add(), b = add(); const sv = g.addTabSplitView([a, b]);
+  switchSpace(win, first);
+  if (sv) ok(sv.getBoundingClientRect().width === 0, 'écran partagé caché : trou de ' + sv.getBoundingClientRect().width + ' px');
+  // F8 sans barre d'outils : rien
+  const tb = win.toolbar; win.toolbar = { visible: false };
+  try { stepSpace(win, 1); } finally { win.toolbar = tb; }
+  ok(curSpace(win) === first, 'F8 agit dans une fenêtre surgissante');
+  // palette : 45 onglets ne chassent ni les actions ni la recherche web
+  for (let i = 0; i < 45; i++) g.setTabTitle && (add('data:text/html,<title>Page ' + i + '</title>'));
+  await until(() => mine.filter((t) => /^Page /.test(t.label)).length === 45, 15000, 'titres');
+  openPalette(win); const kinds = () => new Set([...d.querySelectorAll('#kaon-cmdk [role=group]')].map((x) => x.getAttribute('aria-label')));
+  await until(() => kinds().has('Actions'), 3000, "beaucoup d'onglets : actions absentes");
+  const input = d.getElementById('kaon-cmdk-in'), type = (v) => { input.value = v; input.dispatchEvent(new win.Event('input')); };
+  type('page'); await until(() => kinds().has('Web'), 3000, "beaucoup d'onglets : recherche web absente");
+  type('8 / 1'); await until(() => d.querySelector('#kaon-cmdk [role=group]')?.getAttribute('aria-label') === 'Calcul', 3000, 'calcul pas en tête');
+  // focus parti dans la barre d'adresse : la palette s'efface sans le reprendre
+  win.gURLBar.focus(); await until(() => !d.getElementById('kaon-cmdk'), 2000, 'palette restée après Ctrl+L');
+  ok(win.gURLBar.focused, "la palette a repris le focus à la barre d'adresse");
+  // CSS personnel : un clic à côté ne jette pas le texte tapé
+  await load(url); mine.push(g.selectedTab);
+  openBoost(win); const back = d.getElementById('kaon-boost'), out = () => back.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+  if (back) { back.querySelector('textarea').value = 'p { color: red }'; out(); ok(back.id, 'CSS tapé perdu au clic à côté'); back.querySelector('textarea').value = ''; out(); ok(!back.id, 'fenêtre CSS inchangée : non fermée'); }
+  // compact : la colonne d'onglets disparaît aussi, et un nouvel onglet reçoit la frappe
+  toggleCompact(win);
+  try {
+    ok(d.getElementById('sidebar-container').getBoundingClientRect().width === 0, 'compact : colonne visible');
+    win.BrowserCommands.openTab(); mine.push(g.selectedTab);
+    await until(() => d.activeElement === g.selectedBrowser, 4000, 'compact, nouvel onglet : focus dans ' + (d.activeElement?.id || d.activeElement?.localName));
+  } finally { toggleCompact(win); }
+  // dernier onglet d'un espace, page qui retient sa fermeture : pas d'onglet vide en trop
+  addSpace(win); const only = g.selectedTab, n = g.tabs.length; mine.push(only);
+  const br = only.linkedBrowser; let asked = 0;
+  g._hasBeforeUnload = () => true; br.permitUnload = () => (asked++, { permitUnload: false }); // la page retient, « Rester »
+  try { g.removeTab(only, { animate: false }); } finally { delete g._hasBeforeUnload; delete br.permitUnload; }
+  ok(asked === 1, "la question de fermeture n'a pas été posée : " + asked);
+  ok(only.isConnected && !only.closing && g.tabs.length === n && g.selectedTab === only, '« Rester » : onglet vide en trop (' + (g.tabs.length - n) + ')');
+} finally {
+  d.getElementById('kaon-cmdk')?.remove(); d.getElementById('kaon-boost')?.remove();
+  switchSpace(win, first); g.selectedTab = tab0;
+  if (keep === null) P.clearUserPref('kaon.spaces'); else P.setStringPref('kaon.spaces', keep);
+  for (const t of mine) if (t.isConnected && !t.closing && t !== tab0) g.removeTab(t, { animate: false, skipPermitUnload: true });
+  applySpace(win);
+}
 """, {'http': ctx['http']})
 
 def t22_aucune_erreur(k, ctx):
@@ -1431,6 +1501,7 @@ TESTS = [
     ('53 page d\'accueil et espaces dans les Réglages', t53_accueil_et_espaces_reglages),
     ('54 mouvement : pastilles gardées, onglets et voiles fermés à temps', t54_mouvement),
     ('55 clavier : focus gardé sur les espaces et dans Personnaliser', t55_focus_clavier),
+    ('56 onglets : doubles, groupes, palette chargée, compact', t56_onglets_audit),
     ('60 modèles 3D : coupé d\'origine, ne coûte rien', t60_modeles_coupes),
     ('61 modèles 3D : repérage et panneau', t61_modeles_reperage),
     ('62 modèles 3D : téléchargements', t62_modeles_telechargement),

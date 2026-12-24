@@ -234,7 +234,8 @@ function openPalette(win, mode) {
       const s = norm(t.join(' '));
       return words.every((w) => s.includes(w));
     };
-    const next = [];
+    const next = [], calc = tabsOnly ? null : calculate(raw); // en tête : Entrée copie le résultat
+    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [readable(calc.value), calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(win, calc.value) });
     // puis, si l'on cherche, les autres fenêtres de même sorte (normale, privée et Tor ne se voient jamais entre elles)
     const kin = (w) => w !== win && PrivateBrowsingUtils.isWindowPrivate(w) === PrivateBrowsingUtils.isWindowPrivate(win) && !!w.__kaonTor === !!win.__kaonTor;
     for (const w of [win, ...(q || tabsOnly ? allBrowserWindows().filter(kin) : [])]) for (const t of w.gBrowser.tabs) {
@@ -263,8 +264,7 @@ function openPalette(win, mode) {
       sel = 0;
       return paint();
     }
-    const calc = calculate(raw); // en tête : Entrée copie le résultat
-    if (calc) next.push({ kind: 'Calcul', ico: 'calc', title: [readable(calc.value), calc.unit].filter(Boolean).join(' '), sub: 'Entrée pour copier', run: () => copyText(win, calc.value) });
+    next.splice(20); // beaucoup d'onglets ne doivent pas chasser les actions ni la recherche web ; Ctrl+Maj+A les montre tous
     for (const [label, kbd, fn, ico] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Actions', ico, title: label, kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
@@ -275,7 +275,7 @@ function openPalette(win, mode) {
       next.push({ kind: 'Web', ico: looksUrl ? 'globe' : 'search', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`,
         run: async (nt) => go(looksUrl ? addr : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
     }
-    items = next.slice(0, 40);
+    items = next;
     sel = 0;
     paint();
   };
@@ -315,6 +315,11 @@ function openPalette(win, mode) {
   back.onmousedown = (e) => {
     if (e.target === back) close();
   };
+  // le clavier est parti ailleurs (Ctrl+T, Ctrl+L, F8) : la palette s'efface sans reprendre le focus ; changer de fenêtre ne la ferme pas
+  input.onblur = () => win.setTimeout(() => {
+    const a = d.activeElement;
+    if (back.id && a && a !== d.documentElement && a !== d.body && !back.contains(a)) closeLayer(win, back);
+  }, 0);
   ready = render();
   input.focus();
 }

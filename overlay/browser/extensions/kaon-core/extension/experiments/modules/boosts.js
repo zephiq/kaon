@@ -109,7 +109,7 @@ function openBoost(win) {
     }
   };
   back.onmousedown = (e) => {
-    if (e.target === back) done();
+    if (e.target === back && ta.value === cur.css) done(); // un clic à côté ne jette pas le texte tapé
   };
   ta.focus();
 }
