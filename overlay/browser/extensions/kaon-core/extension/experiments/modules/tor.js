@@ -264,11 +264,18 @@ function torBornWatch(subject, topic) {
   }, { once: true });
 }
 // Plus aucune fenêtre Tor, ni prête ni en ouverture : Tor s'arrête. Aiguillage gardé : les envois de sortie des pages (beacon,
-// keepalive de pagehide) partent après la fermeture ; ils sont bloqués au lieu de sortir en direct. Levé dans setupWindow.
+// keepalive de pagehide) partent après la fermeture ; ils sont bloqués au lieu de sortir en direct. Levé dans setupWindow, sinon
+// au bout de 30 s : les fenêtres normales retrouvent leurs réglages (appels vidéo, vérification des téléchargements).
 function torLeave() {
   if (!torHooks || torOn()) return;
   torStop();
   tor.draining = true;
+  clearTimeout(tor.drainTimer);
+  tor.drainTimer = setTimeout(() => {
+    if (!tor.draining || Services.startup.shuttingDown) return;
+    tor.draining = false;
+    torGlobals(false);
+  }, 30000);
 }
 const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaonTor && !w.closed);
 async function setTor(win, on) {
@@ -410,6 +417,7 @@ async function dropPrivateDownloads() {
 const TOR_PREFS = {
   'network.proxy.allow_hijacking_localhost': true, // 127.0.0.1, localhost : sinon Firefox les joint en direct, une page Tor pourrait sonder les services du PC
   'network.dns.disablePrefetch': true, // résolutions DNS anticipées : elles sortiraient hors de Tor
+  'dom.serviceWorkers.privateBrowsing.enabled': false, // un service worker ne reçoit ni le fuseau ni la langue de Tor : il donnerait les vrais
   'media.peerconnection.ice.proxy_only': true,
   'browser.safebrowsing.downloads.remote.enabled': false, // vérification chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor
   'privacy.globalprivacycontrol.functionality.enabled': false
@@ -517,7 +525,7 @@ const torLangObserver = {
       if (win && Cu.waiveXrays(win).__kaonTor && li.externalContentPolicyType === Ci.nsIContentPolicy.TYPE_DOCUMENT && Services.prefs.getBoolPref('kaon.tor.safest', false))
         li.browsingContext.allowJavascript = false;
       if (!torOpt('lang')) return;
-      if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
+      if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US', false); // comme navigator.languages
     } catch (e) {
       console.warn('[kaon] langue des requêtes Tor', e);
     }

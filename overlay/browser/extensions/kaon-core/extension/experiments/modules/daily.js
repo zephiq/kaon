@@ -29,7 +29,7 @@ const neverSleep = (t) => {
 };
 function sleepTabMenu(win) {
   const d = win.document, ctx = d.getElementById('tabContextMenu');
-  if (!ctx || d.getElementById('kaon-tab-awake')) return;
+  if (!ctx || d.getElementById('kaon-tab-awake') || PrivateBrowsingUtils.isWindowPrivate(win)) return; // le site choisi est écrit sur le disque
   const m = d.createXULElement('menuitem');
   m.id = 'kaon-tab-awake';
   m.setAttribute('type', 'checkbox');

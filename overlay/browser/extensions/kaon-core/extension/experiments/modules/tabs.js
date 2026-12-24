@@ -104,6 +104,8 @@ function scheduleArchive() {
 // Firefox fournit « Ajouter une note » / « Modifier la note », l'éditeur, l'icône sur l'onglet et l'aperçu au survol ;
 // notes rangées par adresse dans tabnotes.sqlite. Kaon ajoute seulement « Supprimer la note » au menu de l'onglet.
 function tabNoteMenu(win) {
+  // navigation privée : une note écrirait l'adresse de la page sur le disque
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return void Object.defineProperty(win.gBrowser, '_tabNotesEnabled', { value: false });
   const d = win.document, ctx = d.getElementById('tabContextMenu');
   if (!ctx || d.getElementById('kaon-del-note') || !Services.prefs.getBoolPref('browser.tabs.notes.enabled', false)) return;
   const { TabNotes } = ChromeUtils.importESModule('moz-src:///browser/components/tabnotes/TabNotes.sys.mjs');

@@ -661,6 +661,7 @@ try {
   ok(w.__kaonTor === false, 'fenêtre privée ordinaire marquée Tor : ' + w.__kaonTor);
   ok(torWindows().length === 0, 'fenêtre privée comptée comme fenêtre Tor');
   ok(!w.document.getElementById('kaon-tab-private'), "pas d'« Ouvrir dans une fenêtre privée » dans une fenêtre privée");
+  ok(!w.document.getElementById('kaon-tab-awake') && w.gBrowser._tabNotesEnabled === false && win.document.getElementById('kaon-tab-awake'), "fenêtre privée : un menu d'onglet écrirait l'adresse du site sur le disque");
   ok(w.gBrowser.visibleTabs.length >= 1 && !w.gBrowser.selectedTab.hidden, 'aucun onglet visible (espaces appliqués à tort ?)');
   ok(w.document.documentElement.hasAttribute('kaon-extbtn') === Services.prefs.getBoolPref('kaon.ui.extensionsButton', false), 'fenêtre privée non préparée comme les autres');
   const chan = { loadInfo: { originAttributes: { privateBrowsingId: 1 }, browsingContext: w.gBrowser.selectedBrowser.browsingContext, isTopLevelLoad: true }, URI: Services.io.newURI('https://exemple.test/') };
@@ -1204,6 +1205,125 @@ try {
 }
 """, {'http': ctx['http']})
 
+def t32_tor_coherence(k, ctx):
+    # une fenêtre Tor donne la même identité partout : page, cadre d'un autre site, workers, service worker, fenêtres ouvertes par la page,
+    # en-têtes reçus par le serveur. Faux Tor : un relais SOCKS5 local ; tout ce qui arrive au site sans passer par lui est une fuite.
+    import re, urllib.parse
+    seen, reports, via = [], {}, set()
+    INFO = """
+const info = () => { const r = new Intl.DateTimeFormat().resolvedOptions(), n = navigator, w = self.window === self; return {
+  fuseau: r.timeZone, decalage: String([0, 6].map((m) => new Date(2026, m, 15).getTimezoneOffset())), locale: r.locale, texte: new Date(2026, 0, 15).toLocaleDateString(undefined, { month: 'long' }) + ' ' + (1234.5).toLocaleString(),
+  langue: n.language, langues: String(n.languages), ua: n.userAgent, plateforme: n.platform, coeurs: String(n.hardwareConcurrency), gpc: String(n.globalPrivacyControl),
+  ...(w ? { ecran: [screen.width, screen.height, screen.availWidth, screen.availHeight].join(), densite: String(devicePixelRatio) } : {}) }; };
+const send = (nom, v = info()) => fetch('/rapport?' + encodeURIComponent(nom), { method: 'POST', body: JSON.stringify(v) });
+"""
+    def pages(port):
+        frame = 'http://b.localhost:%d/cadre' % port
+        return {
+            '/page': '<!doctype html><title>Tor</title><iframe src="%s"></iframe><script>' % frame + INFO + """
+(async () => {
+  await send('page');
+  new Worker('/worker.js'); new SharedWorker('/partage.js');
+  const reg = await navigator.serviceWorker?.register('/sw.js').catch((e) => { send('service worker', { refus: String(e) }); });
+  if (!reg) send('service worker', { refus: 'absent' });
+  // sans attendre le navigateur : ce que la page lit dans une fenêtre qu'elle vient d'ouvrir
+  const p = open('about:blank'), r = p && new p.Intl.DateTimeFormat().resolvedOptions();
+  await send('fenêtre vide ouverte par la page', p ? { fuseau: r.timeZone, locale: r.locale, langue: p.navigator.language, langues: String(p.navigator.languages) } : { refus: 'bloquée' });
+  p?.close();
+  open('/popup?onglet'); open('/popup?fenêtre', '_blank', 'width=640,height=480');
+})();</script>""",
+            '/cadre': '<!doctype html><script>' + INFO + "send('cadre'); new Worker('/worker.js?cadre'); new SharedWorker('/partage.js?cadre');</script>",
+            '/popup': '<!doctype html><title>popup</title><script>' + INFO + "send('popup ' + decodeURIComponent(location.search.slice(1)));</script>",
+            '/worker.js': INFO + "send('worker' + (location.search && ' du cadre'));",
+            '/partage.js': INFO + "send('worker partagé' + (location.search && ' du cadre'));",
+            '/sw.js': INFO + "oninstall = (e) => e.waitUntil(send('service worker'));",
+        }
+    class Site(http.server.BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.0'
+        def reply(self, body=b'', kind='text/html'):
+            path, _, q = self.path.partition('?')
+            seen.append((self.path, self.client_address[1] in via, {h: self.headers.get(h) for h in ('Accept-Language', 'User-Agent', 'Sec-GPC', 'DNT')}))
+            self.send_response(200); self.send_header('Content-Type', kind + '; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        def do_GET(self):
+            path = self.path.partition('?')[0]
+            self.reply(pages(self.server.server_address[1]).get(path, '').encode(), 'text/javascript' if path.endswith('.js') else 'text/html')
+        def do_POST(self):
+            reports[urllib.parse.unquote(self.path.partition('?')[2])] = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            self.reply()
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start()
+    ls = socket.socket(); ls.bind(('127.0.0.1', 0)); ls.listen(50)
+    def pump(a, b):
+        try:
+            while d := a.recv(65536): b.sendall(d)
+        except OSError: pass
+        try: b.shutdown(socket.SHUT_WR)
+        except OSError: pass
+    def socks(c):
+        # SOCKS5 avec identifiant (un par site) ; toute adresse demandée mène au site local
+        try:
+            f = c.makefile('rb'); f.read(f.read(2)[1]); c.sendall(b'\x05\x02')
+            f.read(1); f.read(f.read(1)[0]); f.read(f.read(1)[0]); c.sendall(b'\x01\x00')
+            t = f.read(4)[3]; f.read({1: 4, 4: 16}.get(t) or f.read(1)[0]); f.read(2)
+            s = socket.socket(); s.bind(('127.0.0.1', 0)); via.add(s.getsockname()[1]); s.connect(site.server_address)
+            c.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00')
+            threading.Thread(target=pump, args=(s, c), daemon=True).start()
+            while d := f.read1(65536): s.sendall(d)
+            s.shutdown(socket.SHUT_WR)
+        except (OSError, IndexError): c.close()
+    def accept():
+        try:
+            while True: threading.Thread(target=socks, args=(ls.accept()[0],), daemon=True).start()
+        except OSError: pass
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        k.kx(UNTIL + """
+const P = Services.prefs, realStart = globalThis.torStart, w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true }));
+globalThis.torStart = async () => {};
+P.setBoolPref('dom.disable_open_during_load', false); // la page ouvre ses fenêtres sans clic
+try {
+  await until(() => w.__kaon && w.gBrowserInit?.delayedStartupFinished, 10000, 'fenêtre privée non prête');
+  await setTor(w, true);
+  Object.assign(tor, { socks: A.socks, state: 'ready' });
+  // onglet à part : le premier peut encore être remplacé par la page d'accueil de Kaon (kaonStartPage)
+  w.gBrowser.selectedTab = w.gBrowser.addTab(A.url, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ privateBrowsingId: 1 }) });
+  await sleep(9000);
+} finally {
+  P.clearUserPref('dom.disable_open_during_load');
+  for (const x of privateWindows()) if (x !== w) x.close();
+  await setTor(w, false); w.close();
+  await sleep(300);
+  tor.draining = false; if (!torWindows().length) { torStop(); torGlobals(false); }
+  globalThis.torStart = realStart; win.focus();
+}
+""", {'url': 'http://a.localhost:%d/page' % site.server_address[1], 'socks': ls.getsockname()[1]})
+    finally:
+        site.shutdown(); site.server_close(); ls.close()
+    page = reports.get('page')
+    assert page, 'la page de test ne s\'est pas chargée par le faux Tor : %s' % seen
+    bad = ['requête en direct, hors de Tor : ' + p for p, tor, _ in seen if not tor]
+    # valeurs attendues d'une fenêtre Tor, puis tout le reste comparé à la page
+    want = {'fuseau': 'UTC', 'decalage': '0,0', 'locale': 'en-US', 'langue': 'en-US', 'gpc': 'undefined'}
+    bad += ['page : %s = %s (attendu %s)' % (n, page[n], v) for n, v in want.items() if page[n] != v]
+    for name in ('cadre', 'worker', 'worker partagé', 'worker du cadre', 'worker partagé du cadre', 'service worker', 'fenêtre vide ouverte par la page', 'popup onglet', 'popup fenêtre'):
+        r = reports.get(name)
+        if r is None: bad.append(name + ' : aucune réponse')
+        # « refus » (service worker interdit) : rien à comparer ; l'écran est celui de la fenêtre, donc propre à chaque popup
+        elif 'refus' not in r: bad += ['%s : %s = %s (page : %s)' % (name, n, v, page[n]) for n, v in r.items() if v != page[n] and n != 'ecran']
+    # taille d'écran = taille de la page, arrondie à 100 px
+    for name in ('page', 'popup onglet', 'popup fenêtre'):
+        e = reports.get(name, {}).get('ecran', '')
+        if any(int(x) % 100 for x in e.split(',') if x): bad.append('%s : ecran = %s, non arrondi' % (name, e))
+    heads = {} # même défaut sur toutes les requêtes : une seule ligne
+    for path, _, h in seen:
+        path = urllib.parse.unquote(path)
+        langs = ','.join(re.sub(r';.*', '', x).strip() for x in (h['Accept-Language'] or '').split(','))
+        if langs != page['langues']: heads.setdefault('Accept-Language = %s (navigator.languages : %s)' % (h['Accept-Language'], page['langues']), []).append(path)
+        if h['User-Agent'] != page['ua']: heads.setdefault('User-Agent = %s' % h['User-Agent'], []).append(path)
+        if h['Sec-GPC'] or h['DNT']: heads.setdefault('Sec-GPC = %s, DNT = %s' % (h['Sec-GPC'], h['DNT']), []).append(path)
+    bad += ['en-tête %s : %d requête(s), dont %s' % (v, len(l), l[0]) for v, l in heads.items()]
+    assert not bad, '%d contradiction(s) dans une fenêtre Tor :\n  ' % len(bad) + '\n  '.join(bad)
+
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
     # « after context unloaded » : Firefox le note quand une page se ferme pendant son chargement (test 30, une fois sur huit) ; ce n'est pas une erreur de Kaon
@@ -1501,6 +1621,7 @@ TESTS = [
     ('53 page d\'accueil et espaces dans les Réglages', t53_accueil_et_espaces_reglages),
     ('54 mouvement : pastilles gardées, onglets et voiles fermés à temps', t54_mouvement),
     ('55 clavier : focus gardé sur les espaces et dans Personnaliser', t55_focus_clavier),
+    ('32 Tor : même identité partout', t32_tor_coherence),
     ('56 onglets : doubles, groupes, palette chargée, compact', t56_onglets_audit),
     ('60 modèles 3D : coupé d\'origine, ne coûte rien', t60_modeles_coupes),
     ('61 modèles 3D : repérage et panneau', t61_modeles_reperage),

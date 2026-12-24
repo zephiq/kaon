@@ -5,6 +5,10 @@ export class KaonCaptureChild extends JSWindowActorChild {
   // nouvelle page (ou rechargement) pendant une capture : elle est capturée aussi
   handleEvent(event) {
     if (event.type !== 'DOMWindowCreated') return this.typing(event);
+    // fenêtre ouverte par une page Tor : fuseau et langue repris tout de suite, la page peut la lire avant que le navigateur les pose
+    const bc = this.browsingContext, from = bc.top === bc && bc.opener?.top;
+    if (from?.timezoneOverride && !bc.timezoneOverride) bc.timezoneOverride = from.timezoneOverride;
+    if (from?.languageOverride && !bc.languageOverride) bc.languageOverride = from.languageOverride;
     // drapeau partagé lu sur place : aucun message au navigateur tant qu'aucune capture ne tourne
     if (Services.cpmm.sharedData.get('kaon:capture')?.includes(this.browsingContext.browserId)) this.start();
   }
