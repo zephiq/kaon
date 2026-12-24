@@ -916,6 +916,7 @@ try {
   await sleep(300);
   ok(chunks === +b.contentTitle[0], chunks + ' morceaux gardés, acceptés : ' + b.contentTitle);
   ok(/^kaon-[a-z0-9]+$/.test(PathUtils.filename(workDir())) && await IOUtils.exists(PathUtils.join(PathUtils.tempDir, 'kaon-dl-1-2')), "téléchargement d'un autre Kaon effacé au démarrage");
+  ok(!await IOUtils.exists(PathUtils.join(PathUtils.tempDir, 'kaon-dl-1-1')), "reste d'un ancien téléchargement gardé pour toujours");
 } finally { H.handler = handler; g.selectedTab = tab0; g.removeTab(t, { animate: false }); }
 """, {'http': ctx['http']})
 
@@ -1102,6 +1103,7 @@ const P = Services.prefs, dns = Cc['@mozilla.org/network/native-dns-override;1']
 const L = 'network.lna.address_space.', set = { [L + 'public.override']: '127.0.0.1:' + A.pub, [L + 'private.override']: '127.0.0.1:' + A.lan };
 for (const [n, v] of Object.entries(set)) P.setStringPref(n, v);
 for (const n of ['https_only_mode', 'https_first']) P.setBoolPref('dom.security.' + n, false); // site d'essai sans https
+const ready = mediaReady, analyse = analyzeUrl; mediaReady = async () => {}; analyzeUrl = async () => ({ error: 'essai' }); // panneau vidéo : ni installation ni lancement d'outils
 const trr = P.getIntPref('network.trr.mode', 0); P.setIntPref('network.trr.mode', 5); // noms d'essai résolus ici
 for (const h of ['site.exemple.test', 'box.exemple.test']) dns.addIPOverride(h, '127.0.0.1');
 const tab0 = win.gBrowser.selectedTab;
@@ -1128,7 +1130,7 @@ try {
   ok(api, 'tri des adresses locales');
 } finally {
   if (win.gBrowser.selectedTab !== tab0) win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false });
-  dns.clearOverrides(); for (const n of ['https_only_mode', 'https_first']) P.clearUserPref('dom.security.' + n); P.setIntPref('network.trr.mode', trr); for (const n of Object.keys(set)) P.clearUserPref(n);
+  mediaReady = ready; analyzeUrl = analyse; dns.clearOverrides(); for (const n of ['https_only_mode', 'https_first']) P.clearUserPref('dom.security.' + n); P.setIntPref('network.trr.mode', trr); for (const n of Object.keys(set)) P.clearUserPref(n);
 }
 """, {'base': ctx['base'], 'site': site, 'box': box, 'pub': pub.server_address[1], 'lan': lan.server_address[1]})
         asked = [h for h in hits if h not in ('/box.mp4',)] # box.mp4 : demandée par la page elle-même (Firefox décide)
@@ -1727,7 +1729,7 @@ def wait_loaded(k, url, timeout=15):
 
 # %TEMP% à part : au démarrage, Kaon y efface des fichiers ; ceux du Kaon de l'utilisateur, ouvert à côté, n'y sont pour rien
 def own_temp(folder):
-    t = os.path.join(folder, 'temp'); os.makedirs(os.path.join(t, 'kaon-dl-1-2'))
+    t = os.path.join(folder, 'temp'); os.makedirs(os.path.join(t, 'kaon-dl-1-2')); os.makedirs(os.path.join(t, 'kaon-dl-1-1')); os.utime(os.path.join(t, 'kaon-dl-1-1'), (1e9, 1e9)) # récent et ancien : voir test 43
     return dict(os.environ, TEMP=t, TMP=t)
 
 def main():

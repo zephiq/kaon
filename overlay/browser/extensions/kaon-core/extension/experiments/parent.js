@@ -171,9 +171,12 @@ this.kaon = class extends ExtensionAPI {
     IOUtils.profileBeforeChange.addBlocker('Kaon : fichiers temporaires', () => clearTmp().catch((e) => Cu.reportError(e))); // et à la fermeture
     IOUtils.remove(workDir(), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e)); // téléchargements coupés par un plantage
     IOUtils.getChildren(PathUtils.tempDir).then((l) => {
-      for (const f of l)
-        if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin)$/.test(PathUtils.filename(f)))
-          IOUtils.remove(f, { recursive: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
+      for (const f of l) {
+        const name = PathUtils.filename(f), old = /^kaon-dl-\d+-\d+$/.test(name); // téléchargements de Kaon 1.3.3 et avant
+        if (!old && !/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin)$/.test(name)) continue;
+        // un ancien Kaon ouvert à côté peut encore s'en servir : effacés après un jour
+        IOUtils.stat(f).then((st) => (old && Date.now() - st.lastModified < 86400000) || IOUtils.remove(f, { recursive: true })).catch((e) => console.warn('[kaon] fichiers temporaires', e));
+      }
     }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
     try {
       torGlobals(false);

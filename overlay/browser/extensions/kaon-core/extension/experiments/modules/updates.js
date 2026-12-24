@@ -123,7 +123,10 @@ async function autoUpdateCheck(force = false) {
   // le clic remplace la barre : téléchargement en cours, puis l'échec et sa raison
   const install = () => {
     bar('kaon-update', `Téléchargement de Kaon ${u.version}… Kaon se fermera pour lancer l'installation.`);
-    installUpdate().catch((e) => {
+    installUpdate().then(() => {
+      const b = !win.closed && win.gNotificationBox.getNotificationWithValue('kaon-update');
+      if (b) win.gNotificationBox.removeNotification(b, true); // fermeture refusée (téléchargement en cours) : l'installateur est déjà ouvert
+    }).catch((e) => {
       Cu.reportError(e);
       if (!win.closed) bar('kaon-update', `Mise à jour impossible. ${e.message || e}`, [{ label: 'Réessayer', callback: install }], win.gNotificationBox.PRIORITY_WARNING_HIGH);
     });
