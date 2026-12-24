@@ -161,7 +161,7 @@ $('impBtn').onclick = (ev) => busy(ev.currentTarget, $('impMsg'), 'Import en cou
   const merge = (old, add) => { const a = Array.isArray(old) ? old : []; for (const p of add) if (!a.some((x) => x.url === p.url)) a.push(p); return a; };
   const pins = merge(s.ntpPins, r.pins), apps = r.apps.length && Array.isArray(s.apps) ? merge(s.apps, r.apps) : s.apps;
   await browser.storage.local.set(apps ? { ntpPins: pins, apps } : { ntpPins: pins });
-  return `Importé : ${r.history} pages d'historique, ${r.bookmarks} favoris, ${r.pins.length} raccourcis, ${r.settings} réglages.`;
+  return `Importé : ${KaonLogic.nb(r.history, 'page')} d'historique, ${KaonLogic.nb(r.bookmarks, 'favori')}, ${KaonLogic.nb(r.pins.length, 'raccourci')}, ${KaonLogic.nb(r.settings, 'réglage')}.`;
 });
 
 // ---------- 4 : gestes ----------

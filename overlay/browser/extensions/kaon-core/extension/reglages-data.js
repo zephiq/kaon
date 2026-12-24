@@ -46,10 +46,10 @@ const REGLAGES = {
   links: { type: 'toggle', pref: 'privacy.query_stripping.enabled', name: 'Nettoyer les liens', desc: 'Retire les identifiants de pistage des adresses, comme « fbclid ».' },
   popups: { type: 'toggle', pref: 'dom.disable_open_during_load', ...KAON_LABELS.popups },
   https: { type: 'toggle', pref: 'dom.security.https_only_mode', ...KAON_LABELS.https, desc: "Kaon vous prévient avant d'ouvrir un site dont la connexion n'est pas chiffrée." },
-  dns: { type: 'dns', pref: 'network.trr.uri', name: 'DNS chiffré', desc: "Votre fournisseur d'accès ne voit plus le nom des sites que vous visitez.", options: [['off', 'Désactivé'], ['https://mozilla.cloudflare-dns.com/dns-query', 'Cloudflare'], ['https://dns.quad9.net/dns-query', 'Quad9'], ['https://dns.mullvad.net/dns-query', 'Mullvad']] },
+  dns: { type: 'dns', pref: 'network.trr.uri', name: 'DNS chiffré', desc: "Votre fournisseur d'accès ne voit plus les adresses que Kaon demande. Si le serveur choisi ne répond pas, Kaon repasse par le sien.", options: [['off', 'Désactivé'], ['https://mozilla.cloudflare-dns.com/dns-query', 'Cloudflare'], ['https://dns.quad9.net/dns-query', 'Quad9'], ['https://dns.mullvad.net/dns-query', 'Mullvad']] },
   webrtc: { type: 'toggle', pref: 'media.peerconnection.ice.no_host', name: "Masquer l'adresse IP locale", desc: "Les sites d'appels vidéo ne voient pas l'adresse de votre ordinateur sur votre réseau." },
   passwords: { type: 'toggle', pref: 'signon.rememberSignons', name: "Proposer d'enregistrer les mots de passe" },
-  clearExit: { type: 'toggle', pref: 'privacy.sanitize.sanitizeOnShutdown', name: 'Tout effacer à la fermeture', desc: 'Historique, cookies et cache. Vous serez déconnecté de vos sites.' },
+  clearExit: { type: 'toggle', pref: 'privacy.sanitize.sanitizeOnShutdown', name: 'Tout effacer à la fermeture', desc: 'Historique, cookies, cache et onglets ouverts. Vous serez déconnecté de vos sites.' },
 
   torSafest: { type: 'toggle', pref: 'kaon.tor.safest', name: 'Mode le plus sûr', desc: 'Coupe JavaScript. Protège beaucoup, mais beaucoup de sites ne marchent plus.' },
   torRtc: { type: 'toggle', pref: 'kaon.tor.nowebrtc', name: 'Couper WebRTC', desc: 'Les appels vidéo peuvent révéler votre vraie adresse IP, même avec Tor.' },
@@ -57,8 +57,8 @@ const REGLAGES = {
   torLang: { type: 'toggle', pref: 'kaon.tor.lang', name: "Demander les sites en anglais", desc: "Comme la plupart des utilisateurs de Tor : vous passez inaperçu." },
   torBox: { type: 'toggle', pref: 'kaon.tor.letterbox', name: 'Arrondir la taille de la page', desc: 'La taille exacte de votre fenêtre est presque unique ; arrondie, elle ne vous trahit plus.' },
 
-  gpu: { type: 'toggle', pref: 'layers.acceleration.disabled', on: false, off: true, name: 'Accélération graphique', desc: "Utilise la carte graphique. À couper seulement si l'affichage a des défauts." },
-  overlay: { type: 'toggle', pref: 'gfx.webrender.dcomp-video-hw-overlay-win', name: 'Affichage direct des vidéos', desc: 'Plus économe, mais peut figer les vidéos avec certaines cartes NVIDIA.' },
+  gpu: { type: 'toggle', pref: 'layers.acceleration.disabled', on: false, off: true, name: 'Accélération graphique', desc: "Utilise la carte graphique. À couper seulement si l'affichage a des défauts. Au prochain démarrage de Kaon." },
+  overlay: { type: 'toggle', pref: 'gfx.webrender.dcomp-video-hw-overlay-win', name: 'Affichage direct des vidéos', desc: 'Plus économe, mais peut figer les vidéos avec certaines cartes NVIDIA. Au prochain démarrage de Kaon.' },
 };
 const ALL_PREFS = [...new Set([...Object.values(REGLAGES).map((r) => r.pref).filter(Boolean), 'network.trr.mode', 'privacy.trackingprotection.enabled', 'kaon.accent', 'kaon.theme', 'kaon.version', 'kaon.themes.custom', 'kaon.theme.light', 'kaon.theme.dark', 'kaon.theme.systemDark', 'kaon.theme.draft', 'kaon.spaces', 'kaon.ntp.message'])];
 const readPrefs = () => K.getPrefs(ALL_PREFS);

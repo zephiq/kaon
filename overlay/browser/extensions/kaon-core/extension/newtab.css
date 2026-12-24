@@ -133,7 +133,7 @@ input[aria-invalid="true"] { border-color: var(--red); }
 }
 
 /* ---- personnalisation de la page (panneau Personnaliser) ---- */
-#greet { position: fixed; top: 18px; left: 18px; display: flex; gap: 12px; max-width: 40vw; margin: 0; color: var(--muted); font-size: var(--fs-lg); }
+#greet { position: fixed; top: 12px; left: 18px; display: flex; align-items: center; min-height: 32px; gap: 12px; max-width: 40vw; margin: 0; color: var(--muted); font-size: var(--fs-lg); }
 #greet time { color: var(--text); font-variant-numeric: tabular-nums; }
 #greet span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 body[data-tiles="small"] .tile { gap: 8px; padding: 10px 4px 8px; } body[data-tiles="small"] .tile .ti { width: 32px; height: 32px; font-size: var(--fs-lg); } body[data-tiles="small"] .tile .ti img { width: 20px; height: 20px; }

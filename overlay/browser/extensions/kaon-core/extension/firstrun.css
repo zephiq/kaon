@@ -38,7 +38,7 @@ h1:focus-visible { outline: 0; } /* reçoit le focus à chaque étape pour être
 #themes svg { display: block; width: 100%; overflow: visible; }
 #themes .ring { fill: none; stroke: none; }
 #themes :focus-visible + svg .ring { stroke: var(--text); stroke-width: 2.5; }
-#themes span { position: absolute; top: calc(var(--w) * .32 + 14px); left: 25%; width: 50%; text-align: center; font-size: clamp(11px, 1.1vw, 15px); font-weight: 600; pointer-events: none; }
+#themes span { position: absolute; top: calc(var(--w) * .32 + 14px); left: 18%; width: 64%; text-align: center; font-size: clamp(11px, 1.1vw, 15px); font-weight: 600; pointer-events: none; }
 section[data-step="2"] .lead { min-height: 26px; }
 /* la suite est sous le choix, sur sa propre surface : lisible devant n'importe quelle colonne */
 section[data-step="2"] .go { position: fixed; z-index: 2; right: clamp(20px, 5vw, 88px); bottom: 24px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: calc(var(--r-sm) + 6px); background: var(--s1); box-shadow: var(--sh-pop); }

@@ -240,7 +240,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && $('s
   }
   { const st = await browser.kaon.takeImported().catch(() => null); if (st) await browser.storage.local.set(st); } // réglages importés en attente
   const s = await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']);
-  if (SUITES[s.appsSuite]) suite = s.appsSuite; // vide ou inconnu : vos favoris
+  if (Object.hasOwn(SUITES, s.appsSuite)) suite = s.appsSuite; // vide ou inconnu : vos favoris
   pins = Array.isArray(s.ntpPins) ? s.ntpPins : [];
   apps = Array.isArray(s.apps) ? s.apps : APP_DEFAULTS.map(([name, url]) => ({ name, url }));
   renderTiles();

@@ -573,14 +573,25 @@ const bad = { 'dom.security.https_only_mode': false, 'network.trr.mode': 0, 'pri
 ok(names({ prefs: bad }).length === 0, 'import dangereux accepté : ' + names({ prefs: bad }));
 ok(names({ prefs: { 'network.trr.uri': 'https://dns.quad9.net/dns-query' } }).length === 1, 'DNS proposé refusé');
 ok(names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 1, name: 'A' }]) } }).length === 1 && names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 'x', name: 'A' }]) } }).length === 0, 'validation de kaon.spaces');
+ok(names({ prefs: { 'kaon.theme.tb': 'tinted', 'kaon.theme.nt': 'mesh', 'browser.toolbars.bookmarks.visibility': 'never' } }).length === 3, 'choix proposés refusés');
+ok(names({ prefs: { 'kaon.theme.tb': 'x', 'kaon.theme.nt': 'x', 'browser.toolbars.bookmarks.visibility': 'x' } }).length === 0, 'choix inconnus acceptés');
+Services.prefs.setStringPref('network.trr.uri', 'https://dns.mullvad.net/dns-query');
+try { ok(!absentPrefs({ prefs: {} }).includes('network.trr.uri'), 'fournisseur DNS remis à zéro par un import qui n\\'en parle pas'); } finally { Services.prefs.clearUserPref('network.trr.uri'); }
 for (const d of [null, undefined, 5, 'x', [], { prefs: 5 }, { prefs: null }, { storage: 5 }]) readSettings(d);
 const st = readSettings({ storage: { ntpPins: [{ name: 'ok', url: 'https://a.test/' }, { name: 'js', url: 'javascript:alert(1)' }, { name: 'file', url: 'file:///C:/x' }, null, { url: 5 }], apps: 'non', appsSuite: 'x'.repeat(60) } }).storage;
 ok(st.ntpPins.length === 1 && st.ntpPins[0].url === 'https://a.test/' && !st.apps && !st.appsSuite, 'storage : ' + JSON.stringify(st));
 """)
+    # proxy : une exception invalide ne change rien au proxy en service
+    proxy = """const done = arguments[arguments.length - 1], K = window.wrappedJSObject.browser.kaon, set = (o) => K.setProxy(Object.assign(new window.wrappedJSObject.Object(), o)).then(() => 'ok', (e) => String(e.message));
+      (async () => { const a = await set({ mode: 'manual', kind: 'http', host: '127.0.0.1', port: 9, bypass: 'localhost' }), b = await set({ mode: 'manual', kind: 'socks', host: '127.0.0.2', port: 10, bypass: 'a_b!' });
+        const p = await K.getProxy(); done(JSON.stringify([a, b, p.kind, p.host, p.port, p.bypass])); })().catch((e) => done(JSON.stringify([String(e)])));"""
     # 2. aller-retour par l'API de l'extension (sélecteur de fichier remplacé par un chemin fixe)
     base = ctx['base']
     k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", base + 'qs.html')
     wait_loaded(k, base + 'qs.html')
+    k.m.set_context('content'); r = json.loads(k.m.execute_async_script(proxy)); k.m.set_context('chrome')
+    k.chrome("for (const n of Services.prefs.getChildList('network.proxy.')) if (Services.prefs.prefHasUserValue(n)) Services.prefs.clearUserPref(n);")
+    assert r[0] == 'ok' and 'exceptions' in r[1] and r[2:] == ['http', '127.0.0.1', 9, 'localhost'], 'proxy changé à moitié : ' + json.dumps(r)
     P = ["kaon.forceDark", "kaon.archive.hours", "kaon.accent"]
     saved = k.chrome("const P = Services.prefs; return arguments[0].map((n) => [n, P.prefHasUserValue(n) ? [P.getPrefType(n), n === 'kaon.archive.hours' ? P.getIntPref(n) : n === 'kaon.forceDark' ? P.getBoolPref(n) : P.getStringPref(n)] : null]);", P)
     call = """const done = arguments[arguments.length - 1], K = window.wrappedJSObject.browser.kaon;

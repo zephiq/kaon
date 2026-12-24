@@ -88,7 +88,9 @@ var KaonLogic = (() => {
       .map(([d, l]) => [d, l.filter((x) => okSelector(x?.s))]).filter(([, l]) => l.length)
       .map(([d, l]) => `@-moz-document domain("${d}") {\n${l.map((x) => `${x.s} { display: none !important }`).join('\n')}\n}`).join('\n');
   }
-  return { comboFromEvent, parseCombo, comboOf, label, tabsToArchive, okDomain, okCss, webUrl, boostSheet, okSelector, zapSheet };
+  // « 1 réglage », « 3 réglages »
+  const nb = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  return { nb, comboFromEvent, parseCombo, comboOf, label, tabsToArchive, okDomain, okCss, webUrl, boostSheet, okSelector, zapSheet };
 })();
 
 // self-check : node logic.js
@@ -140,5 +142,6 @@ if (typeof module !== 'undefined' && require.main === module) {
   assert.ok(L.okSelector('#pub > div.a-b:nth-of-type(2)'));
   for (const bad of ['a{}', 'a, b', 'a\\{', 'body', '*', '', null, 'a"b']) assert.ok(!L.okSelector(bad), String(bad));
   assert.strictEqual(L.zapSheet({ 'a.fr': [{ s: '#x' }, { s: '} *{' }], 'b.fr': [{ s: 'a{' }], 'mal"': [{ s: '#x' }] }), '@-moz-document domain("a.fr") {\n#x { display: none !important }\n}');
+  assert.deepStrictEqual([0, 1, 2].map((n) => L.nb(n, 'favori')), ['0 favori', '1 favori', '2 favoris']);
   console.log('logic.js : tout est bon');
 }

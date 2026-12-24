@@ -58,7 +58,7 @@ async function importOld(msg) {
   const merge = (old, add) => { const a = Array.isArray(old) ? old : []; for (const p of add) if (!a.some((x) => x.url === p.url)) a.push(p); return a; };
   const pins = merge(s.ntpPins, r.pins), apps = r.apps.length && Array.isArray(s.apps) ? merge(s.apps, r.apps) : s.apps; // liste par défaut gardée si jamais personnalisée
   await browser.storage.local.set(apps ? { ntpPins: pins, apps } : { ntpPins: pins });
-  msg(`Importé : ${r.history} pages d'historique, ${r.bookmarks} favoris, ${r.pins.length} raccourcis, ${r.settings} réglages.`);
+  msg(`Importé : ${KaonLogic.nb(r.history, 'page')} d'historique, ${KaonLogic.nb(r.bookmarks, 'favori')}, ${KaonLogic.nb(r.pins.length, 'raccourci')}, ${KaonLogic.nb(r.settings, 'réglage')}.`);
 }
 
 // ---------- Apparence ----------
@@ -349,7 +349,7 @@ function shield(lines) {
     const o = off().map((i) => i.closest('.item').querySelector('.name').textContent);
     box.classList.toggle('full', !o.length); b.hidden = !o.length;
     t.textContent = o.length ? `${inputs.length - o.length} protections actives sur ${inputs.length}` : 'Toutes les protections sont actives';
-    d.textContent = o.length ? `Coupé : ${o.join(', ')}.` : 'Si un site fonctionne mal, coupez-les pour lui seul avec le bouclier de la barre.';
+    d.textContent = o.length ? `Coupé : ${o.join(', ')}.` : "Si un site fonctionne mal, coupez l'anti-pistage pour lui seul avec le bouclier de la barre.";
   };
   return box;
 }
@@ -432,11 +432,11 @@ function systeme() {
   return [
     block('Affichage', group(...rows('gpu', 'overlay'))),
     block('Sauvegarde', group(
-      action('Exporter mes réglages', "Réglages, espaces et page d'accueil dans un fichier.", 'Exporter', async (msg) => { if (await K.exportSettings(await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']))) msg('Réglages exportés.'); }),
+      action('Exporter mes réglages', "Réglages, espaces et page d'accueil dans un fichier. Sans le moteur de recherche, les boutons de la barre, le proxy ni l'image de fond.", 'Exporter', async (msg) => { if (await K.exportSettings(await browser.storage.local.get(['ntpPins', 'apps', 'appsSuite']))) msg('Réglages exportés.'); }),
       action('Importer des réglages', 'Depuis un fichier exporté par Kaon.', 'Importer', async (msg) => {
         const r = await K.importSettings(); if (!r) return;
         await applyImported(); await changed('', null, true);
-        msg(`Importé : ${r.prefs} réglages${r.storage ? " et la page d'accueil" : ''}.` + (r.ignored ? ` ${r.ignored} protection${r.ignored > 1 ? 's' : ''} à régler à la main.` : ''));
+        msg(`Importé : ${KaonLogic.nb(r.prefs, 'réglage')}${r.storage ? " et la page d'accueil" : ''}.` + (r.ignored ? ` ${r.ignored} protection${r.ignored > 1 ? 's' : ''} à régler à la main.` : ''));
       }))),
     block('Firefox', group(action('Extensions', 'Ajouter, couper ou retirer une extension.', 'Ouvrir', run('addons')), action('Paramètres avancés', 'Tous les paramètres hérités de Firefox : langues, autorisations, certificats…', 'Ouvrir', run('settings')))),
     block('Repartir de zéro', group(action('Réinitialiser Kaon', 'Favoris, historique, mots de passe, extensions et réglages. Vos données actuelles sont mises de côté dans un dossier à côté du profil.', 'Réinitialiser…', async () => {

@@ -23,10 +23,11 @@ async function checkUpdate() {
   // la version portable se met à jour en remplaçant son dossier : nouvelle version annoncée (next), jamais installée
   const portable = Services.prefs.getBoolPref('kaon.portable', false);
   if (!/^https:\/\//.test(url)) return { state: portable ? 'portable' : 'nourl', version: KAON_VERSION() };
-  const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+  const r = await fetch(url, { credentials: 'omit', cache: 'no-store' }).catch(() => { throw new Error('Pas de connexion au serveur des mises à jour.'); });
   if (!r.ok) throw new Error(`Serveur injoignable (erreur ${r.status}).`);
   if (!r.url.startsWith('https://')) throw new Error('Redirection non sécurisée refusée.');
-  const m = await r.json();
+  const m = await r.json().catch(() => null);
+  if (!m || typeof m !== 'object') throw new Error('Réponse illisible du serveur des mises à jour.');
   Services.prefs.setIntPref('kaon.update.lastCheck', Math.floor(Date.now() / 1000));
   if (portable) return { state: 'portable', version: KAON_VERSION(), next: newer(m.version, KAON_VERSION()) ? String(m.version).slice(0, 20) : '' };
   if (!/^https:\/\/\S+$/i.test(m.url || '') || !sameSource(url, m.url) || !/^[0-9a-f]{64}$/i.test(m.sha256 || '') || !newer(m.version, KAON_VERSION()))

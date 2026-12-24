@@ -98,8 +98,8 @@ dialog h2 { font-size: var(--fs-xl); } dialog p { margin: 8px 0 24px; color: var
 .swatches > .color::-moz-color-swatch { border-radius: 50%; }
 .swatches > .color:not(.on)::-moz-color-swatch { opacity: 0; }
 .swatches > .color.on { background: none; box-shadow: inset 0 0 0 2px var(--text); }
-.editor, .themes + .group:not(.editor) { margin-top: 16px; }
-.editor + .group { margin-top: 16px; }
+.themes:not([hidden]) + .editor, .themes:not([hidden]) + .editor[hidden] + .group, .themes:not([hidden]) + .group:not(.editor) { margin-top: 16px; }
+.editor:not([hidden]) + .group { margin-top: 16px; }
 .editor .field, .item.code .field { width: 176px; }
 .item.foot, .item.code { flex-wrap: wrap; } .item.foot { gap: 8px; } .item.foot > .txt { flex: 1 1 160px; }
 select:disabled { border-style: dashed; background-color: transparent; color: var(--muted); cursor: default; }

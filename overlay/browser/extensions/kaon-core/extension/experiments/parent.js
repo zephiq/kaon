@@ -415,6 +415,8 @@ this.kaon = class extends ExtensionAPI {
           host = String(host || '').trim();
           port = parseInt(port, 10);
           if (!/^[a-z0-9.\-:\[\]]+$/i.test(host) || !(port > 0 && port < 65536)) throw new ExtensionUtils.ExtensionError('Adresse ou port du proxy invalide.'); // message transmis au panneau
+          // tout est contrôlé avant la première écriture : un proxy déjà actif ne change jamais à moitié
+          if (typeof bypass === 'string' && (!/^[a-z0-9.*\-:\[\]\/,\s<>]*$/i.test(bypass) || bypass.length > 2000)) throw new ExtensionUtils.ExtensionError('Liste d\'exceptions invalide.');
           for (const k of ['socks', 'http', 'ssl']) {
             P.setStringPref(`network.proxy.${k}`, '');
             P.setIntPref(`network.proxy.${k}_port`, 0);
@@ -432,7 +434,6 @@ this.kaon = class extends ExtensionAPI {
           }
           // sites joints sans proxy (séparés par des virgules), ex. « localhost, 192.168.0.0/16, .intranet »
           if (typeof bypass === 'string') {
-            if (!/^[a-z0-9.*\-:\[\]\/,\s<>]*$/i.test(bypass) || bypass.length > 2000) throw new ExtensionUtils.ExtensionError('Liste d\'exceptions invalide.');
             if (bypass.trim()) P.setStringPref('network.proxy.no_proxies_on', bypass.trim());
             else P.clearUserPref('network.proxy.no_proxies_on');
           }

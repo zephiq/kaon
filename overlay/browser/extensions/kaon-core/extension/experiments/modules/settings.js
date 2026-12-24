@@ -67,11 +67,13 @@ const STRONGER = { 'kaon.tor.safest': true, 'kaon.tor.nowebrtc': true, 'kaon.tor
 const nowValue = (n) => { const P = Services.prefs, t = P.getPrefType(n); return t === P.PREF_BOOL ? P.getBoolPref(n) : t === P.PREF_INT ? P.getIntPref(n) : t === P.PREF_STRING ? P.getStringPref(n) : undefined; };
 // valeurs que les réglages proposent : un fichier ne peut pas en poser d'autres (listes déroulantes vides, onglets fermés après 1 h…)
 const ALLOWED = { 'kaon.archive.hours': [0, 12, 24, 168], 'kaon.sleep.minutes': [10, 30, 60, 120], 'browser.uidensity': [0, 1, 2], 'kaon.theme.radius': [3, 8, 12, 18], 'browser.startup.page': [1, 3], 'kaon.ui.motion': ['normal', 'less', 'none'], 'kaon.ui.tabShape': ['normal', 'pill', 'square'],
+  'kaon.theme.tb': ['plain', 'tinted', 'gradient'], 'kaon.theme.nt': ['theme', 'glow', 'solid', 'grad', 'mesh', 'grain', 'image'], 'browser.toolbars.bookmarks.visibility': ['always', 'newtab', 'never'],
   'kaon.ui.textSize': ['small', 'normal', 'large'], 'kaon.ntp.tiles': ['small', 'normal', 'large'] };
 // préférences que l'import remet à leur valeur par défaut : exportables, importables, et absentes du fichier
+// (sauf le fournisseur DNS : jamais changé sans être nommé dans le fichier)
 function absentPrefs(data) {
   const sent = data?.prefs && typeof data.prefs === 'object' ? data.prefs : {};
-  return [...PREFS, ...EXPORT_EXTRA].filter((n) => exportable(n) && !NO_IMPORT.has(n) && !(n in sent) && Services.prefs.prefHasUserValue(n));
+  return [...PREFS, ...EXPORT_EXTRA].filter((n) => exportable(n) && !NO_IMPORT.has(n) && n !== 'network.trr.uri' && !(n in sent) && Services.prefs.prefHasUserValue(n));
 }
 function readSettings(data) {
   const P = Services.prefs, prefs = [], storage = {};
