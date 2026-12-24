@@ -1,123 +1,139 @@
 <div align="center">
 
-<img src="branding/kaon/default256.png" alt="Logo de Kaon" width="112" height="112">
+<img src="branding/kaon/default256.png" alt="Logo de Kaon" width="96" height="96">
 
 # Kaon
 
-**Un navigateur pour Windows basé sur Firefox ESR : téléchargeur et lecteur vidéo, thèmes, espaces de travail et fenêtre privée Tor intégrés.**
+**Un navigateur Windows basé sur Firefox, avec un téléchargeur vidéo, une fenêtre Tor, des espaces et 19 thèmes déjà dedans.**
 
-[![Dernière release](https://img.shields.io/github/v/release/zephiq/kaon?label=release&color=7c6cf2)](https://github.com/zephiq/kaon/releases/latest)
-[![Licence MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-4c566a)](LICENSE)
-[![Windows 64 bits](https://img.shields.io/badge/Windows-64%20bits-0f6cbd)](#installation)
+<a href="https://github.com/zephiq/kaon/releases/download/v1.3.4/Kaon-1.3.4-setup.exe"><img src="docs/images/bouton.svg" alt="Télécharger Kaon 1.3.4 pour Windows (installateur, environ 90 Mo)" width="420"></a>
 
-[![Télécharger](https://img.shields.io/badge/Télécharger-7c6cf2?style=for-the-badge)](https://github.com/zephiq/kaon/releases/latest)
-&nbsp;
-[![Compiler](https://img.shields.io/badge/Compiler-2b2b36?style=for-the-badge)](docs/building.md)
+<a href="https://github.com/zephiq/kaon/releases/download/v1.3.4/Kaon-1.3.4-portable.zip">Version portable</a> (zip, environ 125 Mo) · <a href="https://github.com/zephiq/kaon/releases">Toutes les versions</a>
 
-<sub>Fichiers non signés : Windows affichera un avertissement SmartScreen, voir [Installation](#installation).</sub>
+<sub>Fichiers non signés : Windows affiche un avertissement au premier lancement, <a href="#installer">voici pourquoi</a>.</sub>
 
 </div>
 
 <br>
 
-Kaon part de Firefox ESR 153.9. Je l'ai réglé pour couper la télémétrie, les études, le compte Mozilla, Pocket et les suggestions sponsorisées, et j'y ai ajouté les outils que j'installais toujours à côté. Contrairement à Firefox, ils sont déjà là, configurés, sans extension à chercher.
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/images/telechargeur.webp">
+  <img src="docs/images/accueil.webp" alt="Kaon ouvert sur un site de démonstration, avec le panneau du téléchargeur : la vidéo de la page et trois vidéos détectées, chacune avec sa qualité, un bouton pour la regarder et un bouton pour la télécharger" width="100%">
+</picture></p>
 
-<p align="center">
-  <img src="docs/images/hero.png" alt="Kaon avec le thème Prisme : page Nouvel onglet, logo Kaon et champ de recherche sur un fond en dégradé" width="100%">
-</p>
+Je pars de Firefox ESR 153, la version que Mozilla maintient sur la durée. J'en retire la télémétrie, le compte Mozilla, Pocket, les contenus sponsorisés et les fonctions d'IA, et j'y ajoute les outils que j'installais toujours à côté. L'interface est en français.
 
-## Téléchargeur et lecteur vidéo
+[Vidéo](#vidéo) · [Vie privée](#vie-privée) · [Fenêtre Tor](#fenêtre-tor) · [Thèmes et espaces](#thèmes-et-espaces) · [Installer](#installer) · [Limites](#limites)
 
-Le bouton de la barre d'adresse liste les vidéos de la page (image, durée, résolution). Choisissez la qualité ou l'audio seul : Kaon télécharge avec yt-dlp et ffmpeg, récupérés au premier usage et vérifiés par leur empreinte SHA-256. Quand une vidéo existe en plusieurs langues, elles sont toutes gardées dans le même fichier. Si la page contient plusieurs épisodes, chacun garde son propre nom, et Kaon indique le site d'où vient chaque vidéo.
+## Vidéo
 
-Les cookies ne sont envoyés qu'au site concerné. Hors des grands sites vidéo (YouTube, Vimeo, Dailymotion, Twitch…), ils ne partent qu'après un clic sur Télécharger.
+Un bouton dans la barre d'adresse liste les vidéos de la page. Vous choisissez la qualité, ou le son seul, et Kaon télécharge. Quand une vidéo existe en plusieurs langues, elles restent toutes dans le même fichier.
 
-<img src="docs/images/downloader.png" alt="Panneau du téléchargeur ouvert sur une page d'essai avec trois vidéos détectées" width="100%">
+Le bouton de lecture ouvre la vidéo dans le lecteur de Kaon, sans le reste du site : choix de la qualité et de la langue, sous-titres du site ou importés, vitesse, image dans l'image, et reprise là où vous étiez.
 
-Le bouton ▶ ouvre le **lecteur vidéo de Kaon**, qui affiche la vidéo seule par-dessus la page, sans le site autour :
+<img src="docs/images/lecteur.webp" alt="Lecteur de Kaon : la vidéo en grand, la barre de commandes et le menu des langues audio et des sous-titres" width="100%">
 
-- flux HLS et fichiers simples, avec choix de la qualité et des langues ;
-- sous-titres du site ou importés (.srt, .vtt) ;
-- vitesse, image dans l'image, plein écran, aperçu au survol ;
-- téléchargement ou ouverture dans un onglet ;
-- reprise de la même vidéo là où vous l'aviez laissée.
+Le téléchargement s'appuie sur yt-dlp et ffmpeg, récupérés au premier usage et vérifiés par leur empreinte. Vos cookies ne sont envoyés qu'au site auquel ils appartiennent.
 
-Il n'est pas disponible dans une fenêtre Tor.
+## Vie privée
 
-<img src="docs/images/player.png" alt="Lecteur vidéo de Kaon par-dessus une page : la vidéo en grand avec la barre de commandes et le menu de qualité et de langue ouvert" width="100%">
+<img src="docs/images/bouclier.webp" alt="Panneau du bouclier : protection activée sur le site, cinq éléments bloqués sur la page, bouton Nettoyer la page et cinq réglages" width="380" align="right">
 
-## Nettoyer la page
+Le bouclier montre ce qui a été bloqué sur la page et regroupe les réglages utiles.
 
-Cliquez sur un bloc gênant (bandeau, fenêtre qui masque le texte) : il disparaît et reste masqué à chaque visite du site. « Remettre », dans le bouclier, le fait réapparaître.
+- **Pubs et traqueurs** : uBlock Origin est installé d'office, en plus de la protection stricte de Firefox contre le pistage.
+- **Sites frauduleux** : le phishing et les sites de virus connus sont bloqués à partir de listes publiques.
+- **Connexion** : HTTPS uniquement, et DNS chiffré chez Cloudflare, Quad9 ou Mullvad.
+- **Empreinte** : les informations qui permettent de vous reconnaître d'un site à l'autre sont brouillées.
+- **Mots de passe** : le code de votre session Windows est demandé avant de les afficher.
+- **Nettoyer la page** : cliquez sur un bloc gênant, il reste masqué à chaque visite.
 
-<img src="docs/images/zap.png" alt="Page d'article avec un bloc surligné en cours de sélection pour le masquer" width="100%">
+<br clear="all">
 
-## Thèmes
+## Fenêtre Tor
 
-19 thèmes, clairs et sombres, qui colorent l'interface et les pages de Kaon. La barre d'outils peut être unie, teintée ou en dégradé, et l'accent, les arrondis et la densité se règlent à part.
+Dans une fenêtre privée, le bouton Tor fait passer la navigation privée par le réseau Tor, téléchargements compris. Tant que Tor n'est pas connecté, le trafic de la fenêtre est bloqué.
 
-<img src="docs/images/themes.png" alt="Six thèmes de Kaon : Aube, Sable, Dragée, Nord, Aurore et Crépuscule" width="100%">
+<img src="docs/images/tor.webp" alt="Fenêtre privée de Kaon en bleu, avec le bouton Tor allumé et l'indication « Connecté à Tor »" width="100%">
 
-## Espaces de travail
+Les sites voient aussi le fuseau UTC, la langue anglaise et une taille de fenêtre arrondie, et WebRTC est coupé. Tor est téléchargé auprès du projet Tor la première fois. Ce n'est pas Tor Browser : si votre sécurité dépend de votre anonymat, utilisez Tor Browser.
 
-Rangez vos onglets par contexte : un espace pour le travail, un autre pour la lecture. Les pastilles à gauche des onglets passent d'un espace à l'autre, et les onglets épinglés restent visibles partout.
+## Thèmes et espaces
 
-<img src="docs/images/spaces.png" alt="Trois espaces, Perso, Travail et Lecture, avec l'espace Travail actif" width="100%">
+Chaque thème colore la fenêtre et les pages de Kaon. La couleur d'accent, les arrondis, la densité et la barre d'outils se règlent à part.
 
-## Aperçu de lien et palette Ctrl+K
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/images/themes-mobile.webp">
+  <img src="docs/images/themes.webp" alt="Six des 19 thèmes de Kaon : Aube, Dragée et Sable en clair, Nord, Aurore et Crépuscule en sombre" width="100%">
+</picture></p>
 
-Maj+clic sur un lien l'ouvre dans un panneau au-dessus de la page. L'adresse du site s'affiche toujours avant le titre de la page, pour voir où vous êtes vraiment. Fermez avec Échap ou ouvrez dans un onglet.
+Les espaces séparent vos onglets par sujet, par exemple Perso, Travail et Lecture. Les pastilles à gauche des onglets passent de l'un à l'autre, et les onglets épinglés restent visibles partout.
 
-<img src="docs/images/glance.png" alt="Aperçu d'un article ouvert par-dessus la page en cours, adresse du site en haut du panneau" width="100%">
+## Et aussi
 
-Ctrl+K ouvre une barre unique pour chercher un onglet ouvert ou fermé, un favori, une action du navigateur ou une recherche sur le web. Ctrl+Maj+A limite la recherche aux onglets.
+<details>
+<summary><b>Ctrl+K</b> : une seule barre pour les onglets, les favoris, les actions et le web</summary>
+<br>
 
-<img src="docs/images/palette.png" alt="Palette de commandes avec les actions qui correspondent à « fenêtre »" width="100%">
+Ctrl+Maj+A limite la recherche aux onglets ouverts ou fermés récemment.
 
-## Bouclier et confidentialité
+<p align="center"><img src="docs/images/palette.webp" alt="Barre Ctrl+K avec la recherche « lec » : un onglet ouvert, trois actions, un favori, une page de l'historique et une recherche sur le web" width="640"></p>
 
-uBlock Origin est installé d'office et le bouclier affiche ce qui a été bloqué sur la page, avec des réglages par site. Les sites de phishing et de virus connus sont bloqués avant de s'ouvrir. HTTPS uniquement, DNS chiffré (avec repli sur le DNS du système si le serveur chiffré ne répond pas : mode 2, pas de blocage), protection stricte contre le pistage, télémétrie coupée. Pas de compte Mozilla, de Pocket ni de fonctions d'IA. Si votre session Windows est protégée, son code PIN ou mot de passe est demandé avant d'afficher un mot de passe enregistré.
+</details>
 
-<img src="docs/images/shield.png" alt="Panneau du bouclier sur un site, avec quatre éléments bloqués et les réglages du site" width="100%">
+<details>
+<summary><b>Maj+clic sur un lien</b> : l'aperçu s'ouvre par-dessus la page</summary>
+<br>
 
-## Fenêtre privée avec Tor
+L'adresse du site est toujours écrite avant le titre, pour savoir où vous êtes vraiment. Échap ferme l'aperçu.
 
-Le bouton Tor d'une fenêtre privée fait passer cette fenêtre par le réseau Tor, avec quelques protections en plus : fuseau UTC, anglais, taille d'affichage arrondie, WebRTC coupé. Le Tor Expert Bundle est téléchargé la première fois. Dans cette fenêtre, les téléchargements passent aussi par Tor.
+<p align="center"><img src="docs/images/apercu.webp" alt="Aperçu d'un article par-dessus la page : l'adresse carnets.example est affichée avant le titre, à côté des boutons Ouvrir dans un onglet et Fermer" width="760"></p>
 
-<img src="docs/images/private-tor.png" alt="Fenêtre privée de Kaon avec le bouton Tor dans la barre d'onglets" width="100%">
+</details>
 
-## Réglages
+<details>
+<summary><b>Nettoyer la page</b> : masquer un bloc d'un clic</summary>
+<br>
 
-Tout se règle depuis une seule page en cartes : apparence, onglets et espaces, confidentialité, raccourcis. Les réglages s'exportent dans un fichier et se réimportent sur une autre machine. Kaon vous prévient si un raccourci remplace une touche de Firefox.
+Le bouton « Remettre », dans le bouclier, fait réapparaître ce que vous avez masqué.
 
-<img src="docs/images/settings.png" alt="Page des réglages avec la grille des thèmes ouverte" width="100%">
+<p align="center"><img src="docs/images/nettoyer.webp" alt="Article dont l'encart d'abonnement est surligné, prêt à être masqué, avec la barre « Cliquez sur ce que vous voulez masquer »" width="760"></p>
 
-## Installation
+</details>
 
-1. Allez dans les [Releases](https://github.com/zephiq/kaon/releases/latest) et prenez `Kaon-<version>-setup.exe` ou le zip portable. L'installateur propose d'installer les nouvelles versions ; la version portable prévient seulement, et il faut remplacer son dossier à la main.
-2. Vérifiez l'empreinte. L'empreinte SHA-256 de chaque fichier est dans les notes de la release. Dans PowerShell : `Get-FileHash .\Kaon-<version>-setup.exe -Algorithm SHA256`, puis comparez.
-3. Lancez-le. Les fichiers ne sont pas signés : Windows affiche « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Windows affiche ce message pour les applications non signées et peu connues ; une signature coûte cher et je n'en ai pas. Si l'empreinte de l'étape 2 ne correspond pas, ne le lancez pas.
+- Écran partagé, onglets verticaux, mode compact, fenêtre gardée au premier plan.
+- Une zone de page peut se détacher dans une mini-fenêtre.
+- Les onglets inactifs depuis 30 minutes sont mis en veille.
+- Les raccourcis se changent, et tous les réglages s'exportent dans un fichier.
 
-Pas besoin de droits administrateur. Kaon a son propre profil et ne touche pas à celui de Firefox. Pour compiler vous-même : [docs/building.md](docs/building.md).
+## Installer
 
-## Limites connues
+1. **Téléchargez** [l'installateur](https://github.com/zephiq/kaon/releases/download/v1.3.4/Kaon-1.3.4-setup.exe) ou la [version portable](https://github.com/zephiq/kaon/releases/download/v1.3.4/Kaon-1.3.4-portable.zip). Il faut Windows en 64 bits, sans droits administrateur.
+2. **Vérifiez l'empreinte** pour être sûr que le fichier est intact. Dans PowerShell, comparez ce résultat à celui des [notes de version](https://github.com/zephiq/kaon/releases/tag/v1.3.4) :
+   ```powershell
+   Get-FileHash .\Kaon-1.3.4-setup.exe -Algorithm SHA256
+   ```
+3. **Lancez-le.** Windows affiche « Windows a protégé votre ordinateur », parce qu'une signature coûte cher et que je n'en ai pas. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Si l'empreinte ne correspond pas, ne le lancez pas.
 
-- Fichiers non signés : SmartScreen avertit au premier lancement.
-- Windows 64 bits seulement.
-- Kaon contacte encore des serveurs : Mozilla (extensions, liste de certificats révoqués), le dépôt GitHub (version), et les sites d'où vous téléchargez yt-dlp, ffmpeg et Tor. Le DNS chiffré passe par Cloudflare par défaut (Quad9 et Mullvad au choix), et retombe sur le DNS du système si ce serveur est injoignable.
-- Le blocage des sites frauduleux s'appuie sur des listes publiques, pas sur Google Safe Browsing : une arnaque toute récente peut passer. Il dépend d'uBlock Origin, ne le désactivez pas.
-- Le Tor de Kaon n'est pas Tor Browser et n'a pas été audité. Pour un vrai besoin d'anonymat, utilisez Tor Browser.
-- C'est un projet personnel, maintenu par une seule personne, sans calendrier promis.
+Kaon a son propre profil et ne touche pas à celui de Firefox. La version installée propose les mises à jour et vérifie leur empreinte avant de les lancer. La version portable prévient seulement : il faut remplacer son dossier `App`.
 
-## Sous le capot
+## Limites
 
-- **Firefox ESR à jour.** Kaon suit la branche ESR de Mozilla et reprend chaque version de sécurité.
-- **Un correctif que Mozilla n'a pas encore livré en ESR.** Les vidéos HEVC de TikTok saccadaient à cause d'un bug sur la durée des images ([bug 1955763](https://bugzilla.mozilla.org/show_bug.cgi?id=1955763)), corrigé dans Firefox 163 : je rétroporte leur correctif dans [`patches/`](patches/) en attendant l'ESR. Seule la partie du lecteur de fragments (MoofParser) est active : l'autre partie, derrière la préférence `media.mp4.frame-ends-across-fragments.enabled`, est laissée désactivée, car elle faisait figer certaines vidéos (Mozilla l'a coupée aussi hors Nightly).
-- **Mises à jour vérifiées.** Kaon signale une nouvelle version et n'accepte l'installateur que s'il vient des versions publiées de ce dépôt et que son empreinte SHA-256 correspond.
-- **Tests automatiques** qui pilotent le navigateur compilé ([`tests/`](tests/)).
-- **Code en modules** dans l'extension intégrée `kaon-core` ([architecture](docs/architecture.md)).
+- C'est un projet personnel, que je maintiens seul et sans calendrier promis.
+- Il n'existe que pour Windows 64 bits, et les fichiers ne sont pas signés.
+- La fenêtre Tor n'a pas été auditée et n'offre pas l'anonymat de Tor Browser.
+- Le blocage des arnaques dépend de listes publiques et d'uBlock Origin, pas de Google Safe Browsing : un site tout récent peut passer.
+- Si le serveur DNS chiffré ne répond pas, Kaon utilise celui de Windows.
+- Kaon contacte encore quelques serveurs : Mozilla (extensions, certificats révoqués, dernière version de Firefox ESR), GitHub (nouvelle version de Kaon), les listes de blocage d'uBlock Origin, Cisco et Google pour les modules vidéo OpenH264 et Widevine, et les sites d'où viennent yt-dlp, ffmpeg et Tor.
 
-## Licence
+## Code source
 
-Kaon est sous licence [MPL-2.0](LICENSE), composants tiers dans [NOTICE.md](NOTICE.md). Sécurité : [SECURITY.md](SECURITY.md). Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md).
+Ce dépôt contient ce que j'ajoute à Firefox : une extension intégrée, des réglages, l'habillage et quelques [correctifs](patches/). L'un d'eux vient de Firefox 163 et évite les saccades de certaines vidéos TikTok.
+
+[Compiler Kaon](docs/building.md) · [Architecture](docs/architecture.md) · [Tests](tests/) · [Contribuer](CONTRIBUTING.md) · [Signaler une faille](SECURITY.md)
+
+## Licence et remerciements
+
+Kaon est sous licence [MPL-2.0](LICENSE). Il n'existerait pas sans Firefox, uBlock Origin, yt-dlp, ffmpeg, Tor et hls.js : leurs licences sont dans [NOTICE.md](NOTICE.md).
+
 Kaon n'est pas affilié à Mozilla. « Firefox » est une marque de la Mozilla Foundation.

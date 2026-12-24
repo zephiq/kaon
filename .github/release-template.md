@@ -1,27 +1,20 @@
-<!-- Modèle de notes de release : copiez ce texte dans la description de la release et remplissez-le. -->
+<!-- Remplacez X.Y.Z, A.B.C et les « ... », puis collez ce texte dans la description de la release. -->
 
-# Kaon X.Y.Z (Firefox ESR A.B.C)
+**Quel fichier prendre ?** `Kaon-X.Y.Z-setup.exe` pour installer Kaon ou le mettre à jour, `Kaon-X.Y.Z-portable.zip` pour l'utiliser sans installation. Les fichiers « Source code » ne servent pas à installer Kaon.
 
-## Sécurité
-
-<!-- Écrivez « Aucun changement » si la base ne change pas. -->
-
-- Base : Firefox ESR A.B.C. Avis Mozilla repris : [MFSA AAAA-NN](https://www.mozilla.org/security/advisories/mfsa20AA-NN/)
-- Correctifs propres à Kaon : ...
+Les fichiers ne sont pas signés : au premier lancement, choisissez **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## Nouveautés
 
 - ...
 
-## Corrections
+**Sécurité** : base Firefox ESR A.B.C ([avis de Mozilla](https://www.mozilla.org/security/advisories/)). Correctifs propres à Kaon : aucun.
 
-- ...
-
-## Fichiers et empreintes SHA-256
-
-Les fichiers ne sont pas signés. Vérifiez l'empreinte avant de lancer : `Get-FileHash .\<fichier> -Algorithm SHA256` (PowerShell).
+## Empreintes SHA-256
 
 | Fichier | SHA-256 |
 |---|---|
 | `Kaon-X.Y.Z-setup.exe` | `...` |
 | `Kaon-X.Y.Z-portable.zip` | `...` |
+
+Pour vérifier : `Get-FileHash .\Kaon-X.Y.Z-setup.exe -Algorithm SHA256`

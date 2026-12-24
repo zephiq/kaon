@@ -53,6 +53,13 @@ Les chemins ci-dessous sont ceux de [`base.json`](../base.json) et de [`mozconfi
    ```
    Reportez-les dans les notes de release ([`.github/release-template.md`](../.github/release-template.md)).
 
+## Publier une release
+
+1. Compilez, empaquetez et calculez les empreintes (étapes 4 à 6 ci-dessus).
+2. Dans `README.md`, remplacez l'ancien numéro de version (liens de téléchargement, texte du bouton, commande `Get-FileHash`), et faites de même dans `docs/images/bouton.svg`.
+3. Sur GitHub, Releases > Draft a new release : créez l'étiquette `v<version>`, joignez l'installateur et le zip portable, puis collez le modèle [`.github/release-template.md`](../.github/release-template.md) rempli.
+4. Une fois la release en ligne, publiez le `update.json` produit par `release.ps1` à la racine du dépôt : c'est lui qui annonce la nouvelle version aux Kaon déjà installés.
+
 ## Durées
 
 Je ne les ai pas mesurées. La première compilation complète de Firefox prend plusieurs heures sur une machine ordinaire ; les suivantes sont plus courtes grâce à `sccache` et à la compilation incrémentale. Si `apply.ps1` modifie un fichier de moteur (corrigé par un fichier de `patches/`, par exemple `widget/…`), seule la partie concernée est recompilée.
