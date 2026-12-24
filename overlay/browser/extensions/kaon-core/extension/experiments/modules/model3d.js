@@ -20,11 +20,19 @@ const localHost = (h) => {
   return /^(localhost|.+\.(localhost|local|internal|lan|home\.arpa))$/.test(h) || !h.includes('.') || /^(127|10|0)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
 };
 // url suggérée par le document base : web seulement, et une adresse locale seulement si base est cette même machine
-// shortcut: un nom public qui répond par une adresse privée n'est pas vu ici (la protection réseau locale de Firefox s'en charge)
+// (un nom public qui répond par une adresse privée est refusé par modelGet)
 function modelAllowed(url, base) {
   try {
     const u = new URL(url), b = new URL(base);
     return /^https?:$/.test(u.protocol) && (!localHost(u.hostname) || u.hostname === b.hostname);
+  } catch {
+    return false;
+  }
+}
+// adresse locale citée par une page qui ne l'est pas : Kaon ne va pas la chercher à sa place
+function lanFromWeb(url, page) {
+  try {
+    return localHost(new URL(url).hostname) && !localHost(new URL(page).hostname);
   } catch {
     return false;
   }
@@ -67,25 +75,38 @@ function modelLooksRight(ext, b) {
 }
 
 // ---------- réseau : même identité que la page (cookies, conteneur, privé, donc Tor), jamais le principal système ----------
-function modelGet(url, { principal, referrer, base, max = MODEL_MAX, head = 0 }) {
+// headers : requête sans cookies ni cache, avec ces en-têtes (listes de lecture, media-pages.js)
+function modelGet(url, { principal, referrer, base, max = MODEL_MAX, head = 0, headers }) {
   const { NetUtil } = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
   return new Promise((done, fail) => {
     const ch = NetUtil.newChannel({
       uri: url, loadingPrincipal: principal, triggeringPrincipal: principal,
-      securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL | Ci.nsILoadInfo.SEC_COOKIES_SAME_ORIGIN,
+      securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL | (headers ? Ci.nsILoadInfo.SEC_COOKIES_OMIT : Ci.nsILoadInfo.SEC_COOKIES_SAME_ORIGIN),
       contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
     }).QueryInterface(Ci.nsIHttpChannel);
+    // page publique : Firefox refuse alors toute adresse du réseau local, même derrière un nom public ou une redirection (sans cela, une
+    // requête faite par Kaon n'a pas de page d'origine et passerait). Proxy et Tor : rien n'est résolu ici, donc rien n'est refusé.
+    // shortcut: un site local servi sous un nom public est refusé aussi ; à revoir si Firefox expose l'espace d'adresses d'une page
+    if (!localHost(new URL([referrer, base, url].find((u) => /^https?:/i.test(u || ''))).hostname)) ch.loadInfo.parentIpAddressSpace = Ci.nsILoadInfo.Public;
     if (/^https?:/.test(referrer || '')) {
       const info = Cc['@mozilla.org/referrer-info;1'].createInstance(Ci.nsIReferrerInfo);
       info.init(Ci.nsIReferrerInfo.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, true, Services.io.newURI(referrer));
       ch.referrerInfo = info;
     }
-    if (head) ch.setRequestHeader('Range', `bytes=0-${head - 1}`, false);
+    if (headers) {
+      ch.loadFlags |= Ci.nsIRequest.LOAD_BYPASS_CACHE | Ci.nsIRequest.INHIBIT_CACHING;
+      if (ch.URI.schemeIs('http')) ch.loadInfo.httpsOnlyStatus |= Ci.nsILoadInfo.HTTPS_ONLY_EXEMPT; // la page l'a déjà chargée ainsi
+      for (const [k, v] of Object.entries(headers)) ch.setRequestHeader(k, v, false);
+    } else if (head) ch.setRequestHeader('Range', `bytes=0-${head - 1}`, false);
     ch.notificationCallbacks = {
       QueryInterface: ChromeUtils.generateQI(['nsIInterfaceRequestor', 'nsIChannelEventSink']),
       getInterface(iid) { return this.QueryInterface(iid); },
       // redirection vers une adresse locale : refusée avant la requête
-      asyncOnChannelRedirect(a, b, flags, cb) { cb.onRedirectVerifyCallback(modelAllowed(b.URI.spec, base || url) ? Components.results.NS_OK : Components.results.NS_ERROR_ABORT); },
+      asyncOnChannelRedirect(a, b, flags, cb) {
+        // autorisation du lecteur : jamais transmise à un autre site
+        if (headers?.Authorization && a.URI.prePath !== b.URI.prePath) b.QueryInterface(Ci.nsIHttpChannel).setRequestHeader('Authorization', '', false);
+        cb.onRedirectVerifyCallback(modelAllowed(b.URI.spec, base || url) ? Components.results.NS_OK : Components.results.NS_ERROR_ABORT);
+      },
     };
     const chunks = [];
     let n = 0, total = 0, why = '', enough = false;
@@ -220,10 +241,10 @@ async function modelCompanions(item, bytes, get) {
   };
   const text = (b) => new TextDecoder().decode(b);
   if (item.ext === 'obj') {
-    for (const [, lib] of text(bytes).matchAll(/^[ \t]*mtllib[ \t]+(.+?)[ \t]*$/gm)) {
-      const mtl = await add(lib, item.url);
+    for (const [, lib] of text(bytes).matchAll(/^[ \t]*mtllib[ \t]+(.+)$/gm)) {
+      const mtl = await add(lib.trim(), item.url);
       if (!mtl) continue;
-      for (const [, v] of text(files.get(mtl)).matchAll(/^[ \t]*(?:map_\w+|bump|disp|decal|refl|norm)[ \t]+(.+?)[ \t]*$/gim)) await add(v.startsWith('-') ? v.split(/\s+/).pop() : v, mtl);
+      for (const [, v] of text(files.get(mtl)).matchAll(/^[ \t]*(?:map_\w+|bump|disp|decal|refl|norm)[ \t]+(.+)$/gim)) await add(v.startsWith('-') ? v.trim().split(/\s+/).pop() : v.trim(), mtl);
     }
   } else if (item.ext === 'dae') {
     for (const [, v] of text(bytes).matchAll(/<init_from>\s*([^<>]+?\.(?:png|jpe?g|tga|bmp|webp|tiff?))\s*<\/init_from>/gi)) await add(v, item.url);
@@ -388,7 +409,7 @@ async function modelDownload(win, browser, it) {
     else await IOUtils.write(file, out, { tmpPath: file + '.part' });
   } finally {
     reservedBases.delete(base.toLowerCase());
-    if (tmp) await IOUtils.remove(tmp, { ignoreAbsent: true });
+    await IOUtils.remove(tmp || file + '.part', { ignoreAbsent: true }); // disque plein : rien ne reste à moitié écrit
   }
   await addToDownloadsList({ file, url: it.url, priv: PrivateBrowsingUtils.isWindowPrivate(win), mime: ext === 'glb' ? 'model/gltf-binary' : 'application/octet-stream' });
   return { file, note };
@@ -435,10 +456,13 @@ function modelTriangles(ext, b) {
       2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1];
   };
   const apply = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+  let work = 0; // modèle piégé (nœuds cités en cascade) : on dessine ce qui a été lu, sans figer Kaon
   const walk = (i, chain, depth) => {
+    if ((work += 20) > 4e6 || tris.length >= MAX) return;
     const node = json.nodes[i], m = [local(node), ...chain];
     for (const p of json.meshes?.[node.mesh]?.primitives || []) {
       if ((p.mode ?? 4) !== 4 || p.attributes.POSITION == null) continue;
+      if ((work += Math.min(json.accessors[p.attributes.POSITION].count, MAX * 3) * m.length) > 4e6 || tris.length >= MAX) return;
       const pos = read(p.attributes.POSITION).map((v) => m.reduce((q, mat) => apply(mat, q), v));
       const idx = p.indices == null ? pos.map((_, n) => n) : read(p.indices).map((v) => v[0]);
       for (let n = 0; n + 2 < idx.length && tris.length < MAX; n += 3) tris.push([pos[idx[n]], pos[idx[n + 1]], pos[idx[n + 2]]]);
@@ -536,7 +560,8 @@ async function openModels(win) {
   const box = H('div', 'k3d'), status = H('div', 'k3d-status');
   status.setAttribute('role', 'status');
   const run = async (btn, it) => {
-    btn.disabled = true;
+    if (it.busy) return false; // panneau redessiné ou rouvert pendant le téléchargement
+    it.busy = btn.disabled = true;
     status.textContent = `Téléchargement de « ${it.name} »…`;
     let done = false;
     try {
@@ -548,7 +573,8 @@ async function openModels(win) {
       status.textContent = `${it.name} : ${e.kaon ? e.message : 'téléchargement impossible.'}`;
       if (it.locked) draw();
     }
-    btn.disabled = false;
+    it.busy = btn.disabled = false;
+    if (!btn.isConnected && box.isConnected) draw();
     return done;
   };
   // hauteur de liste arrêtée après une ligne entière : la dernière visible n'est jamais coupée
@@ -609,6 +635,7 @@ async function openModels(win) {
       }
       const dl = button('Télécharger', 'k3d-btn', () => run(dl, it));
       dl.setAttribute('aria-label', `Télécharger ${it.name}, ${it.ext.toUpperCase()}`);
+      dl.disabled = !!it.busy;
       line.append(dl);
       row.append(line);
       list.append(row);

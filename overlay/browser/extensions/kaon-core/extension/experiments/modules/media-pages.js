@@ -231,14 +231,14 @@ const LANG = (code, name) => {
     return name || code;
   }
 };
-async function hlsHeights(s, win) {
+async function hlsHeights(s, win, principal) {
   if ((s.type !== 'HLS' && s.type !== 'DASH') || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
   s.heights = [];
   s.audios = [];
   s.subs = [];
   try {
     const headers = { 'User-Agent': BROWSER_UA(), ...Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v)) };
-    const text = await siteText(s.url, { credentials: 'omit', headers, cache: 'no-store' });
+    const text = new TextDecoder().decode((await modelGet(s.url, { principal, referrer: principal.spec, base: principal.spec, head: 2 * 1024 * 1024, headers })).bytes);
     const more = (l, e) => l.length < 100 && !l.some((a) => a.lang === e.lang && a.name === e.name); // liste piégée : nombre de pistes borné
     if (s.type === 'HLS') {
       s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a).slice(0, 50);
@@ -345,6 +345,7 @@ function analyzeUrl(win, url, oa, referer) {
         environment: { ...net.env, PYTHONUTF8: '1' },
         environmentAppend: true
       });
+      withKaon(proc);
       // site muet : jamais d'analyse (gardée en cache) bloquée sans fin
       const kill = setTimeout(() => killTree(proc).catch(() => { /* processus déjà arrêté */ }), 90000);
       let out = '';
@@ -356,7 +357,7 @@ function analyzeUrl(win, url, oa, referer) {
       const j = JSON.parse(line);
       const heights = [...new Set((j.formats || []).filter((f) => f.vcodec !== 'none' && f.height).map((f) => f.height))].sort((a, b) => b - a);
       return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: /^(Generic|HTML5MediaEmbed)$/.test(j.extractor_key || ''),
-        duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
+        duration: j.duration || 0, thumb: win.__kaonTor || lanFromWeb(j.thumbnail, url) ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally {
       if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     }
@@ -390,6 +391,8 @@ function ffCookies(url, oa) {
 // Fichiers temporaires dans le profil, jamais dans %TEMP% (lisible par d'autres programmes) : cookies, miniatures, captures et
 // téléchargements privés. Vidé au lancement (parent.js) et à la fermeture de Kaon, avant qu'il ne s'arrête.
 const tmpDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tmp');
+// Téléchargements ordinaires : %TEMP%, dossier propre à ce profil (un autre Kaon ouvert à côté a le sien). Vidé au lancement (parent.js).
+const workDir = () => PathUtils.join(PathUtils.tempDir, 'kaon-' + [...PathUtils.profileDir].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36));
 const makeTmp = () => IOUtils.makeDirectory(tmpDir(), { ignoreExisting: true });
 async function clearTmp() {
   const mine = async () => (await IOUtils.getChildren(tmpDir(), { ignoreAbsent: true })).filter((f) => !/-setup\.exe$/i.test(f)); // installateur en cours de lancement (updates.js)
@@ -429,6 +432,7 @@ async function streamThumb(s, oa) {
       environment: net.env,
       environmentAppend: true
     });
+    withKaon(proc);
     const kill = setTimeout(() => killTree(proc).catch(() => { /* processus déjà arrêté */ }), 20000); // flux muet ou bloqué : jamais d'attente sans fin
     let log = '';
     for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;

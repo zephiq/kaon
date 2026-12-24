@@ -68,13 +68,14 @@ export class KaonCaptureChild extends JSWindowActorChild {
       }, w);
     }
     proto.appendBuffer = Cu.exportFunction(function (data) {
+      const done = orig.call(this, data); // refusé par le lecteur (tampon plein) : le site le redonnera, rien n'est copié
       if (self.tracks) try { // capture arrêtée : rien n'est copié
         const t = track(this);
         const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
         const bytes = new Uint8Array(view); // copie dans Kaon : la page peut réutiliser son tampon
         self.sendAsyncMessage('chunk', { id: t.id, win: self.manager.innerWindowId, mime: t.mime, bytes }); // win : un rechargement renumérote ses pistes
       } catch {}
-      return orig.call(this, data);
+      return done;
     }, w);
     return true;
   }

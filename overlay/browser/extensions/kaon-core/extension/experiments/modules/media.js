@@ -487,7 +487,7 @@ async function mediaRun(j) {
           };
       const final = PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
       // assemblé à part : une vidéo inachevée n'apparaît jamais dans Téléchargements (privé : dans le profil, vidé à la fermeture)
-      j.tmp ??= PathUtils.join(j.priv ? tmpDir() : PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
+      j.tmp ??= PathUtils.join(j.priv ? tmpDir() : workDir(), `dl-${j.id}-${Date.now()}`);
       await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
       const out = PathUtils.join(j.tmp, 'video.mp4');
       if (j.state === 'cancelled') return;
@@ -535,7 +535,7 @@ async function mediaRun(j) {
       j.tmp ??= PathUtils.join(tmpDir(), `d${j.id}-${Date.now().toString(36)}`);
       j.base ??= await uniqueBase(dir, safeName([...j.title].slice(0, 80).join('')));
     }
-    j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
+    j.tmp ??= PathUtils.join(workDir(), `dl-${j.id}-${Date.now()}`);
     await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
     // flux : toutes les pistes de son (VF, VO…) dans le même fichier ; la langue choisie en premier, donc lue par défaut
     const size = /^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : '', all = 'mergeall[vcodec=none]';
@@ -575,7 +575,7 @@ async function mediaRun(j) {
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
     // tous les sous-titres disponibles, intégrés à la vidéo (pas de fichier à côté ; jamais le fil de discussion en direct)
     // sous-titres incrustés, aucun fichier .vtt laissé à côté
-    if (j.preset !== 'audio') args.push('--sub-langs', 'all,-live_chat', '--embed-subs');
+    if (j.preset !== 'audio') args.push('--ignore-errors', '--sub-langs', 'all,-live_chat', '--embed-subs'); // un sous-titre absent ne fait pas perdre la vidéo
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     // jamais d'autorisation recopiée (redirections)
@@ -705,8 +705,10 @@ function friendlyError(msg) {
 
 // Priorité basse (Windows « inactive ») pour yt-dlp et ffmpeg : le PC sert d'abord vos autres programmes.
 // Héritée par les programmes qu'ils lancent (l'assemblage par ffmpeg compris).
+const lowPriority = (proc) => withKaon(proc, true);
+// … et dans tous les cas arrêtés avec Kaon (analyses et aperçus compris)
 let setPrio = null;
-function lowPriority(proc) {
+function withKaon(proc, low = false) {
   try {
     if (!setPrio) {
       const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
@@ -715,22 +717,27 @@ function lowPriority(proc) {
       const prio = k32.declare('SetPriorityClass', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
       const close = k32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t);
       // Kaon planté : sans ceci yt-dlp et ffmpeg continueraient seuls (la tâche Windows de Subprocess ne les arrête pas).
-      // Une tâche « tuer à la fermeture » dont Kaon garde la poignée jusqu'à sa mort ; les programmes lancés par yt-dlp en héritent.
-      const job = k32.declare('CreateJobObjectW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t)(null, null);
+      // Une tâche « tuer à la fermeture » par programme (Windows refuse d'en réunir plusieurs, chacun a déjà celle de Subprocess),
+      // dont Kaon garde la poignée jusqu'à sa mort ; les programmes lancés par yt-dlp en héritent.
+      const newJob = k32.declare('CreateJobObjectW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t);
       const info = new (ctypes.uint32_t.array(ctypes.voidptr_t.size === 8 ? 36 : 28))(); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
       info[4] = 0x2000; // LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (après deux LARGE_INTEGER)
-      k32.declare('SetInformationJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t)(job, 9, info.address(), info.constructor.size);
+      const setJob = k32.declare('SetInformationJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
       const assign = k32.declare('AssignProcessToJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.voidptr_t);
-      setPrio = (pid) => {
+      setPrio = (pid, idle) => {
         const h = open(0x0200 | 0x1000 | 0x0100 | 0x0001, 0, pid); // + PROCESS_SET_QUOTA, PROCESS_TERMINATE pour la tâche
         if (!h.isNull()) {
-          prio(h, 0x40 /* IDLE_PRIORITY_CLASS */);
-          if (!job.isNull()) assign(job, h);
+          if (idle) prio(h, 0x40 /* IDLE_PRIORITY_CLASS */);
+          const job = newJob(null, null);
+          if (!job.isNull()) {
+            setJob(job, 9, info.address(), info.constructor.size);
+            assign(job, h);
+          }
           close(h);
         }
       };
     }
-    setPrio(proc.pid);
+    setPrio(proc.pid, low);
   } catch (e) {
     Cu.reportError(e);
   }

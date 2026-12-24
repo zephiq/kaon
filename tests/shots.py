@@ -17,7 +17,7 @@ def main():
     with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
         f.write('user_pref("marionette.port", %d);\nuser_pref("kaon.update.lastAuto", 2000000000);\nuser_pref("kaon.firstrun.done", true);\nuser_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);\n' % port)
         if theme: f.write('user_pref("kaon.theme", "%s");\n' % theme)
-    p = subprocess.Popen([R.KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof])
+    p = subprocess.Popen([R.KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof], env=R.own_temp(prof))
     try:
         for _ in range(60):
             try: m = R.Marionette(host='127.0.0.1', port=port, startup_timeout=2); m.start_session(); break

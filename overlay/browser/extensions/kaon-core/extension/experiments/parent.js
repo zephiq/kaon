@@ -169,9 +169,10 @@ this.kaon = class extends ExtensionAPI {
     // fichiers de cookies laissés par un plantage
     IOUtils.remove(PathUtils.join(PathUtils.profileDir, 'kaon-tmp'), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
     IOUtils.profileBeforeChange.addBlocker('Kaon : fichiers temporaires', () => clearTmp().catch((e) => Cu.reportError(e))); // et à la fermeture
+    IOUtils.remove(workDir(), { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e)); // téléchargements coupés par un plantage
     IOUtils.getChildren(PathUtils.tempDir).then((l) => {
       for (const f of l)
-        if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin|kaon-dl-\d+-\d+)$/.test(PathUtils.filename(f)))
+        if (/^(kaon-cookies-.*\.txt|kaon-capture-.*\.bin)$/.test(PathUtils.filename(f)))
           IOUtils.remove(f, { recursive: true }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
     }).catch((e) => console.warn('[kaon] fichiers temporaires', e));
     try {
@@ -276,7 +277,7 @@ this.kaon = class extends ExtensionAPI {
           for (const v of vids) {
             const known = v.src && all.find((s) => s.url === v.src);
             if (known && v.playing) known.page = b.currentURI.spec; // lue en ce moment : c'est bien la vidéo de cette page
-            if (!v.src || known) continue;
+            if (!v.src || known || lanFromWeb(v.src, v.frame || b.currentURI.spec)) continue;
             const s = {
               url: v.src,
               type: (v.src.match(/\.(mp4|webm|m3u8|mpd|mov|mkv)(\?|$)/i)?.[1] || 'vidéo').toUpperCase().replace('M3U8', 'HLS').replace('MPD', 'DASH'),
@@ -293,7 +294,7 @@ this.kaon = class extends ExtensionAPI {
             fl.set(v.src, s);
             list.push(s);
           }
-          list.forEach((s) => hlsHeights(s, win));
+          list.forEach((s) => hlsHeights(s, win, b.contentPrincipal));
           // une liste principale (avec ses qualités) couvre tout ce qui est rangé sous son dossier : sous-listes, pistes, morceaux
           const masters = list.filter((s) => s.heights?.length).map((s) => s.url.split('?')[0].replace(/[^/]*$/, ''));
           for (let i = list.length - 1; i >= 0; i--) {
@@ -308,7 +309,7 @@ this.kaon = class extends ExtensionAPI {
           const priv = PrivateBrowsingUtils.isWindowPrivate(b.ownerDocument.defaultView);
           // vidéo en cours de lecture (change sans recharger la page sur TikTok), déjà lue par pageVideos
           const target = KNOWN_VIDEO.test(vids.playing || '') ? vids.playing : b.currentURI.spec;
-          return { url: b.currentURI.spec, target, title, name: pi.name, image: pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
+          return { url: b.currentURI.spec, target, title, name: pi.name, image: lanFromWeb(pi.image, b.currentURI.spec) ? '' : pi.image, items, others, jobs: media.jobs.filter((j) => !!j.priv === priv).map(mediaPublic), status: media.status };
         },
         async mediaDownload(tabId, { url, stream, preset, subs, title: name, audioUrl, lang }) {
           const tab = tabBrowser(tabId), b = tab.linkedBrowser, win = Cu.waiveXrays(b.ownerDocument.defaultView);

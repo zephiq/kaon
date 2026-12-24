@@ -414,11 +414,12 @@ function toggleCompact(win) {
       leave();
       win.gURLBar.select();
     });
-    // nouvel onglet : Firefox vise la barre d'adresse, masquée ; la frappe va dans la page (recherche de l'accueil)
-    // (« Done » peut tarder de plusieurs secondes quand d'autres onglets chargent, d'où les deux événements)
-    for (const ev of ['TabSwitched', 'TabSwitchDone']) win.gBrowser.addEventListener(ev, () => {
-      const a = d.activeElement;
-      if (d.documentElement.hasAttribute('kaon-compact') && (!a || a === d.body || a === d.documentElement || d.getElementById('navigator-toolbox').contains(a))) win.gBrowser.selectedBrowser.focus();
+    // nouvel onglet : Firefox viserait la barre d'adresse, masquée ; la frappe va dans la page (recherche de l'accueil)
+    win.gBrowser.tabContainer.addEventListener('TabSelect', (e) => {
+      const b = e.target.linkedBrowser, state = win.gURLBar.getBrowserState(b);
+      if (!d.documentElement.hasAttribute('kaon-compact') || !state.urlbarFocused) return;
+      state.urlbarFocused = false; // onglet pas encore affiché : Firefox donnera le focus à la page
+      b.focus(); // déjà affiché (préparé d'avance) : Firefox a déjà essayé
     });
   }
   root.toggleAttribute('kaon-compact', on);
