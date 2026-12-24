@@ -231,14 +231,122 @@ const LANG = (code, name) => {
     return name || code;
   }
 };
-async function hlsHeights(s, win) {
+// ---------- réseau local : jamais joint par Kaon au nom d'une page publique ----------
+const localHost = (h) => {
+  h = h.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (h.includes(':')) return /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(h);
+  return /^(localhost|.+\.(localhost|local|internal|lan|home\.arpa))$/.test(h) || !h.includes('.') || /^(127|10|0)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
+};
+// url suggérée par le document base : web seulement, et une adresse locale seulement si base est cette même machine
+// (un nom public qui répond par une adresse privée est refusé par pageGet)
+function pageAllowed(url, base) {
+  try {
+    const u = new URL(url), b = new URL(base);
+    return /^https?:$/.test(u.protocol) && (!localHost(u.hostname) || u.hostname === b.hostname);
+  } catch {
+    return false;
+  }
+}
+// adresse locale citée par une page qui ne l'est pas : Kaon ne va pas la chercher à sa place
+function lanFromWeb(url, page) {
+  try {
+    return localHost(new URL(url).hostname) && !localHost(new URL(page).hostname);
+  } catch {
+    return false;
+  }
+}
+// headers : requête sans cookies ni cache, avec ces en-têtes (listes de lecture)
+function pageGet(url, { principal, referrer, base, max = 2 * 1024 * 1024, head = 0, headers }) {
+  const { NetUtil } = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
+  return new Promise((done, fail) => {
+    const ch = NetUtil.newChannel({
+      uri: url, loadingPrincipal: principal, triggeringPrincipal: principal,
+      securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL | (headers ? Ci.nsILoadInfo.SEC_COOKIES_OMIT : Ci.nsILoadInfo.SEC_COOKIES_SAME_ORIGIN),
+      contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+    }).QueryInterface(Ci.nsIHttpChannel);
+    // page publique : Firefox refuse alors toute adresse du réseau local, même derrière un nom public ou une redirection (sans cela, une
+    // requête faite par Kaon n'a pas de page d'origine et passerait). Proxy et Tor : rien n'est résolu ici, donc rien n'est refusé.
+    // shortcut: un site local servi sous un nom public est refusé aussi ; à revoir si Firefox expose l'espace d'adresses d'une page
+    if (!localHost(new URL([referrer, base, url].find((u) => /^https?:/i.test(u || ''))).hostname)) ch.loadInfo.parentIpAddressSpace = Ci.nsILoadInfo.Public;
+    if (/^https?:/.test(referrer || '')) {
+      const info = Cc['@mozilla.org/referrer-info;1'].createInstance(Ci.nsIReferrerInfo);
+      info.init(Ci.nsIReferrerInfo.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, true, Services.io.newURI(referrer));
+      ch.referrerInfo = info;
+    }
+    if (headers) {
+      ch.loadFlags |= Ci.nsIRequest.LOAD_BYPASS_CACHE | Ci.nsIRequest.INHIBIT_CACHING;
+      if (ch.URI.schemeIs('http')) ch.loadInfo.httpsOnlyStatus |= Ci.nsILoadInfo.HTTPS_ONLY_EXEMPT; // la page l'a déjà chargée ainsi
+      for (const [k, v] of Object.entries(headers)) ch.setRequestHeader(k, v, false);
+    } else if (head) ch.setRequestHeader('Range', `bytes=0-${head - 1}`, false);
+    ch.notificationCallbacks = {
+      QueryInterface: ChromeUtils.generateQI(['nsIInterfaceRequestor', 'nsIChannelEventSink']),
+      getInterface(iid) { return this.QueryInterface(iid); },
+      // redirection vers une adresse locale : refusée avant la requête
+      asyncOnChannelRedirect(a, b, flags, cb) {
+        // autorisation du lecteur : jamais transmise à un autre site
+        if (headers?.Authorization && a.URI.prePath !== b.URI.prePath) b.QueryInterface(Ci.nsIHttpChannel).setRequestHeader('Authorization', '', false);
+        cb.onRedirectVerifyCallback(pageAllowed(b.URI.spec, base || url) ? Components.results.NS_OK : Components.results.NS_ERROR_ABORT);
+      },
+    };
+    const chunks = [];
+    let n = 0, total = 0, why = '', enough = false;
+    const timer = setTimeout(() => {
+      why = 'Le site ne répond pas.';
+      ch.cancel(Components.results.NS_ERROR_NET_TIMEOUT);
+    }, head ? 15000 : 300000);
+    ch.asyncOpen({
+      QueryInterface: ChromeUtils.generateQI(['nsIStreamListener', 'nsIRequestObserver']),
+      onStartRequest() {
+        if (!Components.isSuccessCode(ch.status)) return;
+        const code = ch.responseStatus;
+        if (code >= 400) why = code === 401 || code === 403 ? 'Le site refuse ce fichier.' : `Fichier indisponible (erreur ${code}).`;
+        try {
+          total = +(/\/(\d+)$/.exec(ch.getResponseHeader('Content-Range'))?.[1] || 0);
+        } catch {
+          // pas d'en-tête Content-Range
+        }
+        total ||= ch.contentLength > 0 ? ch.contentLength : 0;
+        if (!head && total > max) why = 'Fichier trop gros pour être téléchargé ici.';
+        if (why) ch.cancel(Components.results.NS_BINDING_ABORTED);
+      },
+      onDataAvailable(req, stream, off, count) {
+        const bin = Cc['@mozilla.org/binaryinputstream;1'].createInstance(Ci.nsIBinaryInputStream);
+        bin.setInputStream(stream);
+        const buf = new ArrayBuffer(count);
+        bin.readArrayBuffer(count, buf);
+        chunks.push(new Uint8Array(buf));
+        n += count;
+        if (head && n >= head) {
+          enough = true;
+          ch.cancel(Components.results.NS_BINDING_ABORTED);
+        } else if (n > max) {
+          why = 'Fichier trop gros pour être téléchargé ici.';
+          ch.cancel(Components.results.NS_BINDING_ABORTED);
+        }
+      },
+      onStopRequest(req, status) {
+        clearTimeout(timer);
+        if (why) return fail(new Error(why));
+        if (!Components.isSuccessCode(status) && !enough) return fail(new Error('Fichier injoignable.'));
+        const bytes = new Uint8Array(n);
+        let at = 0;
+        for (const c of chunks) {
+          bytes.set(c, at);
+          at += c.length;
+        }
+        done({ bytes, size: total || (head ? 0 : n) });
+      },
+    });
+  });
+}
+async function hlsHeights(s, win, principal) {
   if ((s.type !== 'HLS' && s.type !== 'DASH') || s.heights || win.__kaonTor) return; // fenêtre Tor : aucune requête hors de Tor
   s.heights = [];
   s.audios = [];
   s.subs = [];
   try {
     const headers = { 'User-Agent': BROWSER_UA(), ...Object.fromEntries(Object.entries(s.headers || {}).filter(([, v]) => v)) };
-    const text = await siteText(s.url, { credentials: 'omit', headers, cache: 'no-store' });
+    const text = new TextDecoder().decode((await pageGet(s.url, { principal, referrer: principal.spec, base: principal.spec, head: 2 * 1024 * 1024, headers })).bytes);
     const more = (l, e) => l.length < 100 && !l.some((a) => a.lang === e.lang && a.name === e.name); // liste piégée : nombre de pistes borné
     if (s.type === 'HLS') {
       s.heights = [...new Set([...text.matchAll(/RESOLUTION=\d+x(\d+)/gi)].map((m) => +m[1]))].sort((a, b) => b - a).slice(0, 50);
@@ -345,6 +453,7 @@ function analyzeUrl(win, url, oa, referer) {
         environment: { ...net.env, PYTHONUTF8: '1' },
         environmentAppend: true
       });
+      withKaon(proc);
       // site muet : jamais d'analyse (gardée en cache) bloquée sans fin
       const kill = setTimeout(() => killTree(proc).catch(() => { /* processus déjà arrêté */ }), 90000);
       let out = '';
@@ -356,7 +465,7 @@ function analyzeUrl(win, url, oa, referer) {
       const j = JSON.parse(line);
       const heights = [...new Set((j.formats || []).filter((f) => f.vcodec !== 'none' && f.height).map((f) => f.height))].sort((a, b) => b - a);
       return { title: j.title || '', uploader: j.uploader || j.channel || '', site: j.extractor_key || '', generic: /^(Generic|HTML5MediaEmbed)$/.test(j.extractor_key || ''),
-        duration: j.duration || 0, thumb: win.__kaonTor ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
+        duration: j.duration || 0, thumb: win.__kaonTor || lanFromWeb(j.thumbnail, url) ? '' : j.thumbnail || '', heights, subs: !!Object.keys(j.subtitles || {}).length };
     } finally {
       if (cookies) IOUtils.remove(cookies, { ignoreAbsent: true });
     }
@@ -387,6 +496,20 @@ function ffCookies(url, oa) {
     return '';
   }
 }
+// Fichiers temporaires dans le profil, jamais dans %TEMP% (lisible par d'autres programmes) : cookies, miniatures, captures et
+// téléchargements privés. Vidé au lancement (parent.js) et à la fermeture de Kaon, avant qu'il ne s'arrête.
+const tmpDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tmp');
+// Téléchargements ordinaires : %TEMP%, dossier propre à ce profil (un autre Kaon ouvert à côté a le sien). Vidé au lancement (parent.js).
+const workDir = () => PathUtils.join(PathUtils.tempDir, 'kaon-' + [...PathUtils.profileDir].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36));
+const makeTmp = () => IOUtils.makeDirectory(tmpDir(), { ignoreExisting: true });
+async function clearTmp() {
+  const mine = async () => (await IOUtils.getChildren(tmpDir(), { ignoreAbsent: true })).filter((f) => !/-setup\.exe$/i.test(f)); // installateur en cours de lancement (updates.js)
+  // un fichier reste verrouillé un court instant après l'arrêt de yt-dlp ou ffmpeg : quelques essais, 2 s au plus
+  for (let i = 0, l; i < 10 && (l = await mine()).length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 200));
+    await Promise.all(l.map((f) => IOUtils.remove(f, { recursive: true, ignoreAbsent: true }).catch(() => { /* verrouillé : essai suivant */ })));
+  }
+}
 let thumbSlots = 2;
 const thumbWait = [];
 
@@ -404,7 +527,8 @@ async function streamThumb(s, oa) {
     const ck = streamCookies(s) ? ffCookies(s.url, oa) : '';
     const hdr = Object.entries(s.headers || {}).filter(([k, v]) => v && !/^(cookie|authorization)$/i.test(k)).map(([k, v]) => `${k}: ${v}\r\n`).join('');
     // une image du flux (aperçu) + ses informations (durée, résolution, image/son)
-    const jpg = PathUtils.join(PathUtils.tempDir, `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+    await makeTmp();
+    const jpg = PathUtils.join(tmpDir(), `kaon-capture-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
     const live = s.type === 'HLS' || s.type === 'DASH';
     const args = ['-hide_banner', '-y', '-ss', live ? '3' : '1', '-user_agent', BROWSER_UA(), ...FFMPEG_NET, ...(hdr ? ['-headers', hdr] : []), ...(ck ? ['-cookies', ck] : []), '-i', s.url,
       '-frames:v', '1', '-vf', 'scale=192:-2', '-f', 'image2', '-c:v', 'mjpeg', jpg];
@@ -416,6 +540,7 @@ async function streamThumb(s, oa) {
       environment: net.env,
       environmentAppend: true
     });
+    withKaon(proc);
     const kill = setTimeout(() => killTree(proc).catch(() => { /* processus déjà arrêté */ }), 20000); // flux muet ou bloqué : jamais d'attente sans fin
     let log = '';
     for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
@@ -457,7 +582,7 @@ async function addToDownloadsList(j) {
     const dl = await Downloads.createDownload({
       source: { url: /^https?:/.test(j.url || '') ? j.url : 'about:blank', isPrivate: !!j.priv },
       target: { path: j.file }, succeeded: true, hasProgress: true, totalBytes: size, currentBytes: size, startTime: new Date(),
-      contentType: j.kind === 'MP3' ? 'audio/mpeg' : 'video/mp4',
+      contentType: j.mime || (j.kind === 'MP3' ? 'audio/mpeg' : 'video/mp4'),
     });
     await (await Downloads.getList(j.priv ? Downloads.PRIVATE : Downloads.PUBLIC)).add(dl);
   } catch (e) {

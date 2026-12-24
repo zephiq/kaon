@@ -114,7 +114,10 @@ function deleteSpace(win, id) {
   for (const w of allBrowserWindows()) if (w !== win) applySpace(w);
 }
 function moveTabToSpace(win, tabs, id) {
-  for (const tab of [].concat(tabs)) {
+  const list = [].concat(tabs);
+  for (const tab of list) {
+    // groupe à cheval sur deux espaces : le supprimer ici fermerait l'onglet caché là-bas. Un groupe déplacé en entier reste un groupe.
+    if (tab.group && !tab.group.tabs.every((t) => list.includes(t))) win.gBrowser.ungroupTab(tab);
     // sorti de l'écran partagé, sinon sa page resterait affichée à côté d'un onglet d'un autre espace
     if (tab.splitview) tab.splitview.unsplitTabs('kaon_space');
     setTabSpace(tab, id);
@@ -260,18 +263,31 @@ function setupSpaces(win, tries = 0) {
     applySpace(win);
   });
   win.gBrowser.tabContainer.addEventListener('TabSelect', (e) => followTab(win, e.target));
+  // épinglé, il se voyait partout ; désépinglé, il reste là où il est
+  win.gBrowser.tabContainer.addEventListener('TabUnpinned', (e) => {
+    setTabSpace(e.target, curSpace(win));
+    e.target.__kaonSpace = curSpace(win);
+  });
   win.gBrowser.tabContainer.addEventListener('SSTabRestoring', (e) => followTab(win, e.target));
   // dernier onglet visible fermé alors que d'autres espaces ont des onglets : nouvel onglet ici au lieu de fermer la fenêtre
   // (Firefox ne compte que les onglets visibles). Fenêtre sans onglet caché : elle se ferme comme d'habitude.
   const g = win.gBrowser, begin = g._beginRemoveTab;
+  // « Fermer les onglets en double » : ceux des autres espaces, cachés, ne sont pas des doubles
+  if (!PrivateBrowsingUtils.isWindowPrivate(win)) for (const fn of ['getDuplicateTabsToClose', 'getAllDuplicateTabsToClose']) {
+    const find = g[fn];
+    g[fn] = function (...a) { return find.apply(this, a).filter((t) => !t.hidden); };
+  }
   g._beginRemoveTab = function (tab, ...rest) {
     const others = this.tabs.filter((t) => t !== tab && !t.closing);
+    let n = null;
     if (others.length && others.every((t) => t.hidden)) {
-      const n = this.addTrustedTab(win.BROWSER_NEW_TAB_URL);
+      n = this.addTrustedTab(win.BROWSER_NEW_TAB_URL);
       setTabSpace(n, curSpace(win));
       n.__kaonSpace = curSpace(win);
     }
-    return begin.call(this, tab, ...rest);
+    const gone = begin.call(this, tab, ...rest);
+    if (!gone && n) this.removeTab(n, { animate: false }); // « Rester sur la page » : le nouvel onglet n'a plus lieu d'être
+    return gone;
   };
   let apT = 0; // restauration de nombreux onglets : un seul passage regroupé
   win.gBrowser.tabContainer.addEventListener('SSTabRestored', () => {

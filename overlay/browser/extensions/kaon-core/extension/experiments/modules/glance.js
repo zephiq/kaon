@@ -108,8 +108,9 @@ function openGlance(win, url, params) {
   };
   win.addEventListener('keydown', onKey, true);
   close.onclick = done;
-  back.onmousedown = (e) => {
-    if (e.target === back) done();
+  back.onmousedown = async (e) => {
+    // un clic à côté ne jette pas un texte tapé dans l'aperçu (Échap et Fermer, si)
+    if (e.target === back && (params.player || !await hasDraft({ linkedBrowser: b })) && back.isConnected) done();
   };
   openTab.onclick = () => {
     const u = b.currentURI?.spec;

@@ -4,7 +4,11 @@
 export class KaonCaptureChild extends JSWindowActorChild {
   // nouvelle page (ou rechargement) pendant une capture : elle est capturée aussi
   handleEvent(event) {
-    if (event.type !== 'DOMWindowCreated') return;
+    if (event.type !== 'DOMWindowCreated') return this.typing(event);
+    // fenêtre ouverte par une page Tor : fuseau et langue repris tout de suite, la page peut la lire avant que le navigateur les pose
+    const bc = this.browsingContext, from = bc.top === bc && bc.opener?.top;
+    if (from?.timezoneOverride && !bc.timezoneOverride) bc.timezoneOverride = from.timezoneOverride;
+    if (from?.languageOverride && !bc.languageOverride) bc.languageOverride = from.languageOverride;
     // drapeau partagé lu sur place : aucun message au navigateur tant qu'aucune capture ne tourne
     if (Services.cpmm.sharedData.get('kaon:capture')?.includes(this.browsingContext.browserId)) this.start();
   }
@@ -13,7 +17,32 @@ export class KaonCaptureChild extends JSWindowActorChild {
     if (msg.name === 'info') return this.info(!!msg.data?.playing, !!msg.data?.names);
     if (msg.name === 'start') return this.start();
     if (msg.name === 'stop') return this.stop();
+    if (msg.name === 'draft') return this.draft();
     return null;
+  }
+
+  // Texte tapé et pas encore envoyé : l'onglet n'est ni mis en veille ni archivé (modules/tabs.js).
+  // Seuls les champs touchés sont retenus, avec leur texte d'avant ; le texte ne quitte jamais la page (réponse oui ou non).
+  textOf(el) {
+    if (el.localName === 'input') return el.mozIsTextField(true) ? el.value : ''; // jamais un mot de passe
+    return el.localName === 'textarea' ? el.value : el.localName === 'select' ? '' : el.textContent;
+  }
+
+  typing(event) {
+    const el = event.composedTarget, fields = this.fields ??= new Map();
+    if (!el.localName || fields.has(el)) return;
+    for (const old of fields.keys()) if (!old.isConnected) fields.delete(old);
+    fields.set(el, event.type === 'beforeinput' ? this.textOf(el) : el.defaultValue ?? '');
+  }
+
+  draft() {
+    for (const [el, before] of this.fields || []) {
+      // recherche (souvent déjà lancée) et champ rempli par Kaon : rien à perdre
+      if (!el.isConnected || el.matches(':autofill') || (el.localName === 'input' && (el.type === 'search' || /^(q|query|search)/i.test(el.name) || el.closest('[role="search"], [role="searchbox"]')))) continue;
+      const text = this.textOf(el);
+      if (text.trim() && text !== before) return true;
+    }
+    return false;
   }
 
   start() {
@@ -39,13 +68,14 @@ export class KaonCaptureChild extends JSWindowActorChild {
       }, w);
     }
     proto.appendBuffer = Cu.exportFunction(function (data) {
+      const done = orig.call(this, data); // refusé par le lecteur (tampon plein) : le site le redonnera, rien n'est copié
       if (self.tracks) try { // capture arrêtée : rien n'est copié
         const t = track(this);
         const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
         const bytes = new Uint8Array(view); // copie dans Kaon : la page peut réutiliser son tampon
         self.sendAsyncMessage('chunk', { id: t.id, win: self.manager.innerWindowId, mime: t.mime, bytes }); // win : un rechargement renumérote ses pistes
       } catch {}
-      return orig.call(this, data);
+      return done;
     }, w);
     return true;
   }

@@ -14,10 +14,15 @@ const FFMPEG_DIR = () => PathUtils.join(mediaDir(), 'ffmpeg');
 const YTDLP_SAFE = ['--ignore-config', '--no-plugin-dirs'];
 const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const media = { found: new WeakMap(), loaded: new WeakMap(), moved: new WeakMap(), jobs: [], nextId: 1, installing: null, status: '' };
+const capture = { byBrowser: new WeakMap(), ids: new Set() }; // captures en cours (capture.js)
 // travaux terminés gardés au plus 50 : la liste ne grossit pas sans fin pendant une longue session
 const trimJobs = () => {
   let n = 0;
-  media.jobs = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state) || n++ < 50);
+  media.jobs = media.jobs.filter((j) => {
+    const keep = ['queued', 'preparing', 'running'].includes(j.state) || n++ < 50;
+    if (!keep && j.state === 'error') removeParts(j); // partiels gardés pour « Réessayer »
+    return keep;
+  });
 };
 
 async function fetchVerified(url, sumsUrl, name) {
@@ -298,20 +303,24 @@ function watchMedia(win) {
       if (list) for (const [k, s] of list) if (s.url !== loc.spec) list.delete(k); else s.page = loc.spec;
     },
   });
-  // onglet fermé pendant une capture : capture abandonnée, fichiers temporaires effacés
-  const abort = (b) => {
-    const st = capture.byBrowser.get(b);
+  // onglet fermé pendant une capture : ce qui a été capturé est enregistré
+  const save = (b) => captureStop(b).catch((e) => Cu.reportError(e));
+  win.gBrowser.tabContainer.addEventListener('TabClose', (e) => {
+    const b = e.target.linkedBrowser, st = capture.byBrowser.get(b), to = Cu.waiveXrays(e).detail?.adoptedBy?.linkedBrowser;
     if (!st) return;
-    st.on = false;
+    if (!to) return save(b);
+    // onglet déplacé dans une autre fenêtre : la capture le suit (même browserId)
     capture.byBrowser.delete(b);
-    capture.ids.delete(b.browserId);
-    publishCapture();
-    for (const t of st.tracks.values()) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true }));
-  };
-  win.gBrowser.tabContainer.addEventListener('TabClose', (e) => abort(e.target.linkedBrowser));
+    capture.byBrowser.set(to, st);
+    st.browser = to;
+  });
   // fenêtre fermée : pas de TabClose pour ses onglets
   win.addEventListener('unload', () => {
-    for (const b of win.gBrowser.browsers) abort(b);
+    for (const b of win.gBrowser.browsers) {
+      const st = capture.byBrowser.get(b);
+      if (st && !Services.startup.shuttingDown) save(b);
+      else if (st) removeParts({ tracks: [...st.tracks.values()] }); // Kaon se ferme (déjà confirmé) : plus le temps d'assembler
+    }
   });
 }
 
@@ -476,8 +485,11 @@ async function mediaRun(j) {
         return [...FFMPEG_NET, '-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
           '-user_agent', BROWSER_UA(), ...hdr(s), ...(ck ? ['-cookies', ck] : []), '-i', s.url];
           };
-      const out = PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
-      j.parts = [out];
+      const final = PathUtils.join(dir, (j.base ??= await uniqueBase(dir, safeName(j.title), ['.mp4'])) + '.mp4');
+      // assemblé à part : une vidéo inachevée n'apparaît jamais dans Téléchargements (privé : dans le profil, vidé à la fermeture)
+      j.tmp ??= PathUtils.join(j.priv ? tmpDir() : workDir(), `dl-${j.id}-${Date.now()}`);
+      await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
+      const out = PathUtils.join(j.tmp, 'video.mp4');
       if (j.state === 'cancelled') return;
       j.state = 'running';
       j.speed = 'téléchargement et assemblage…';
@@ -506,20 +518,24 @@ async function mediaRun(j) {
       for (let c; (c = await proc.stdout.readString().catch(() => ''));) log += c;
       const { exitCode } = await proc.wait();
       if (j.state === 'cancelled') return;
-      if (exitCode !== 0) {
-        await IOUtils.remove(out, { ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
-        throw new Error(friendlyError(log.trim().split(/\r?\n/).pop().slice(0, 200)) || 'Assemblage impossible.');
-      }
-      j.file = out;
+      if (exitCode !== 0) throw new Error(friendlyError(log.trim().split(/\r?\n/).pop().slice(0, 200)) || 'Assemblage impossible.');
+      await IOUtils.move(out, final, { noOverwrite: true });
+      j.file = final;
       j.state = 'done';
       j.pct = 100;
       j.speed = '';
       addToDownloadsList(j);
+      IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
       return;
     }
 
     // fichiers intermédiaires dans un dossier temporaire : seul le fichier final arrive dans Téléchargements
-    j.tmp ??= PathUtils.join(PathUtils.tempDir, `kaon-dl-${j.id}-${Date.now()}`);
+    // privé : dans le profil (tmpDir), vidé à la fermeture ; nom court, car Windows limite un chemin à 260 caractères
+    if (j.priv) {
+      j.tmp ??= PathUtils.join(tmpDir(), `d${j.id}-${Date.now().toString(36)}`);
+      j.base ??= await uniqueBase(dir, safeName([...j.title].slice(0, 80).join('')));
+    }
+    j.tmp ??= PathUtils.join(workDir(), `dl-${j.id}-${Date.now()}`);
     await IOUtils.makeDirectory(j.tmp, { ignoreExisting: true });
     // flux : toutes les pistes de son (VF, VO…) dans le même fichier ; la langue choisie en premier, donc lue par défaut
     const size = /^\d+$/.test(j.preset) ? `[height<=${j.preset}]` : '', all = 'mergeall[vcodec=none]';
@@ -559,7 +575,7 @@ async function mediaRun(j) {
     j.dir = dir; // nom unique gardé pour une reprise ; sert aussi à retrouver les fichiers partiels
     // tous les sous-titres disponibles, intégrés à la vidéo (pas de fichier à côté ; jamais le fil de discussion en direct)
     // sous-titres incrustés, aucun fichier .vtt laissé à côté
-    if (j.preset !== 'audio') args.push('--sub-langs', 'all,-live_chat', '--embed-subs');
+    if (j.preset !== 'audio') args.push('--ignore-errors', '--sub-langs', 'all,-live_chat', '--embed-subs'); // un sous-titre absent ne fait pas perdre la vidéo
     if (j.preset === 'audio') args.push('-x', '--audio-format', 'mp3');
     else args.push('--merge-output-format', 'mp4');
     // jamais d'autorisation recopiée (redirections)
@@ -639,18 +655,18 @@ async function mediaRun(j) {
     if (j.tmp) IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
   } catch (e) {
     if (j.state !== 'cancelled') {
+      // nettoyage avant d'afficher l'erreur (« Réessayer » ne peut pas partir au milieu), puis plus rien à effacer dans
+      // Téléchargements : « Effacer les terminés » ne doit jamais toucher la vidéo d'un autre travail qui aurait repris ce nom.
+      // Le dossier temporaire reste : « Réessayer » reprend où yt-dlp s'est arrêté. Jamais en privé, ni pour ffmpeg (sans reprise)
+      await removeParts(j, !j.priv && !j.tor && !j.audio);
+      j.dir = '';
+    }
+    if (j.state !== 'cancelled') {
       j.state = 'error';
       j.error = String(e.message || e).slice(0, 300);
     }
   } finally {
     j.proc = null;
-    // en erreur : partiels effacés tout de suite, avant de rendre le nom ; ensuite plus rien à effacer
-    // (« Effacer les terminés » ne doit jamais toucher la vidéo d'un autre travail qui aurait repris ce nom)
-    if (j.state === 'error') {
-      await removeParts(j);
-      j.parts = [];
-      j.dir = '';
-    }
     // nom rendu (repris par « Réessayer » s'il est encore libre)
     if ((j.state === 'cancelled' || j.state === 'error') && j.base) reservedBases.delete(j.base.toLowerCase());
     if (j.state === 'cancelled') removeParts(j); // annulé : aucun fichier partiel laissé dans Téléchargements
@@ -661,11 +677,11 @@ async function mediaRun(j) {
 // Kaon fermé pendant un téléchargement : on demande d'abord, comme Firefox pour les siens (observateur « quit-application-requested »)
 function mediaQuitCheck(subject) {
   const cancel = subject.QueryInterface(Ci.nsISupportsPRBool);
-  const n = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)).length;
+  const n = media.jobs.filter((j) => ['queued', 'preparing', 'running'].includes(j.state)).length + capture.ids.size;
   if (cancel.data || !n) return; // déjà refusé ailleurs, ou rien en cours
   const ok = Services.prompt.confirm(Services.wm.getMostRecentWindow('navigator:browser'), 'Téléchargements en cours',
-    n > 1 ? `${n} téléchargements de vidéos sont en cours. Si vous quittez Kaon maintenant, ils seront perdus. Quitter quand même ?`
-      : 'Un téléchargement de vidéo est en cours. Si vous quittez Kaon maintenant, il sera perdu. Quitter quand même ?');
+    n > 1 ? `${n} téléchargements ou captures de vidéos sont en cours. Si vous quittez Kaon maintenant, ils seront perdus. Quitter quand même ?`
+      : 'Un téléchargement ou une capture de vidéo est en cours. Si vous quittez Kaon maintenant, la vidéo sera perdue. Quitter quand même ?');
   if (!ok) cancel.data = true;
 }
 // Erreurs de yt-dlp traduites en phrase claire ; le message d'origine reste si rien ne correspond
@@ -689,8 +705,10 @@ function friendlyError(msg) {
 
 // Priorité basse (Windows « inactive ») pour yt-dlp et ffmpeg : le PC sert d'abord vos autres programmes.
 // Héritée par les programmes qu'ils lancent (l'assemblage par ffmpeg compris).
+const lowPriority = (proc) => withKaon(proc, true);
+// … et dans tous les cas arrêtés avec Kaon (analyses et aperçus compris)
 let setPrio = null;
-function lowPriority(proc) {
+function withKaon(proc, low = false) {
   try {
     if (!setPrio) {
       const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
@@ -699,22 +717,27 @@ function lowPriority(proc) {
       const prio = k32.declare('SetPriorityClass', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
       const close = k32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t);
       // Kaon planté : sans ceci yt-dlp et ffmpeg continueraient seuls (la tâche Windows de Subprocess ne les arrête pas).
-      // Une tâche « tuer à la fermeture » dont Kaon garde la poignée jusqu'à sa mort ; les programmes lancés par yt-dlp en héritent.
-      const job = k32.declare('CreateJobObjectW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t)(null, null);
+      // Une tâche « tuer à la fermeture » par programme (Windows refuse d'en réunir plusieurs, chacun a déjà celle de Subprocess),
+      // dont Kaon garde la poignée jusqu'à sa mort ; les programmes lancés par yt-dlp en héritent.
+      const newJob = k32.declare('CreateJobObjectW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t);
       const info = new (ctypes.uint32_t.array(ctypes.voidptr_t.size === 8 ? 36 : 28))(); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
       info[4] = 0x2000; // LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (après deux LARGE_INTEGER)
-      k32.declare('SetInformationJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t)(job, 9, info.address(), info.constructor.size);
+      const setJob = k32.declare('SetInformationJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t);
       const assign = k32.declare('AssignProcessToJobObject', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.voidptr_t);
-      setPrio = (pid) => {
+      setPrio = (pid, idle) => {
         const h = open(0x0200 | 0x1000 | 0x0100 | 0x0001, 0, pid); // + PROCESS_SET_QUOTA, PROCESS_TERMINATE pour la tâche
         if (!h.isNull()) {
-          prio(h, 0x40 /* IDLE_PRIORITY_CLASS */);
-          if (!job.isNull()) assign(job, h);
+          if (idle) prio(h, 0x40 /* IDLE_PRIORITY_CLASS */);
+          const job = newJob(null, null);
+          if (!job.isNull()) {
+            setJob(job, 9, info.address(), info.constructor.size);
+            assign(job, h);
+          }
           close(h);
         }
       };
     }
-    setPrio(proc.pid);
+    setPrio(proc.pid, low);
   } catch (e) {
     Cu.reportError(e);
   }
@@ -735,11 +758,13 @@ async function killTree(proc) {
     }
   }
 }
-// Fichiers partiels d'un téléchargement annulé (yt-dlp : .part, .ytdl, pistes .fNNN avant assemblage)
-async function removeParts(j) {
+// Fichiers partiels d'un téléchargement annulé (yt-dlp : .part, .ytdl, pistes .fNNN avant assemblage) ou d'une capture
+async function removeParts(j, keepTmp = false) {
+  for (const t of j.tracks || []) t.queue.then(() => IOUtils.remove(t.file, { ignoreAbsent: true })).catch((e) => console.warn('[kaon] nettoyage', e));
+  j.tracks = null;
   // le fichier reste verrouillé un court instant après l'arrêt du processus : quelques essais espacés
   // yt-dlp ne cite pas ses fichiers temporaires (mode --print) : tout ce qui porte le nom unique du téléchargement
-  if (j.tmp) {
+  if (j.tmp && !keepTmp) {
     await IOUtils.remove(j.tmp, { recursive: true, ignoreAbsent: true }).catch((e) => console.warn('[kaon] nettoyage', e));
   } // dossier temporaire du téléchargement
   if (j.dir && j.base) {
@@ -750,6 +775,7 @@ async function removeParts(j) {
     }
   }
   for (const p of j.parts || []) {
+    if (keepTmp && PathUtils.parent(p) === j.tmp) continue;
     for (const f of [p, p + '.part', p + '.ytdl']) {
       for (let i = 0; i < 10 && (await IOUtils.exists(f)); i++) {
         await IOUtils.remove(f).catch(() => new Promise((r) => setTimeout(r, 500)));

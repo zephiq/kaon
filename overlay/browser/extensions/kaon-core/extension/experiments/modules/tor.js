@@ -10,7 +10,7 @@
 const TOR_DIST = 'https://dist.torproject.org/torbrowser/';
 const torDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor');
 const torExe = () => PathUtils.join(torDir(), 'tor', 'tor.exe');
-const tor = { proc: null, killing: null, socks: 0, control: 0, ready: null, state: 'off', pct: 0, message: '' };
+const tor = { proc: null, killing: null, socks: 0, control: 0, ready: null, state: 'off', pct: 0, message: '', born: new Set() };
 
 function torStatus(s) {
   Object.assign(tor, s);
@@ -69,7 +69,7 @@ const torNewDir = () => PathUtils.join(PathUtils.profileDir, 'kaon-tor-new');
 async function torUpdateFetch() {
   if (!(await IOUtils.exists(torExe()))) return; // pas encore installé : rien à mettre à jour
   const latest = await torLatest();
-  if (latest.version === Services.prefs.getStringPref('kaon.tor.version', '')) return;
+  if (!newer(latest.version, Services.prefs.getStringPref('kaon.tor.version', ''))) return; // jamais une version plus ancienne
   // ancienne version préparée oubliée d'abord : torApplyUpdate ne doit jamais déplacer un dossier à moitié extrait
   Services.prefs.clearUserPref('kaon.tor.staged');
   await IOUtils.remove(torNewDir(), { recursive: true, ignoreAbsent: true });
@@ -247,19 +247,54 @@ function clearPrivateData() {
   Services.obs.notifyObservers(null, 'last-pb-context-exited');
 }
 
+// Fenêtres ouvertes pendant une session Tor et pas encore prêtes (tor.born : browsingContext.id, stable pendant leur chargement).
+// Elles sont déjà Tor : si la dernière fenêtre Tor se ferme avant qu'elles soient prêtes, elles ne doivent jamais passer en direct.
+const torOn = () => torWindows().length > 0 || tor.born.size > 0 || !!tor.draining;
+function torBornWatch(subject, topic) {
+  const w = Cu.waiveXrays(subject), id = w.browsingContext?.id;
+  if (topic === 'domwindowclosed') {
+    if (tor.born.delete(id)) torLeave();
+    return;
+  }
+  if (!torWindows().length && !tor.born.size) return;
+  tor.born.add(id);
+  w.addEventListener('load', () => { // boîte de dialogue, Bibliothèque, fenêtre normale : pas concernées
+    if (w.document.documentElement.getAttribute('windowtype') === 'navigator:browser' && PrivateBrowsingUtils.isWindowPrivate(w)) return;
+    if (tor.born.delete(id)) torLeave();
+  }, { once: true });
+}
+// Plus aucune fenêtre Tor, ni prête ni en ouverture : Tor s'arrête. Aiguillage gardé : les envois de sortie des pages (beacon,
+// keepalive de pagehide) partent après la fermeture ; ils sont bloqués au lieu de sortir en direct. Levé dans setupWindow, sinon
+// au bout de 30 s : les fenêtres normales retrouvent leurs réglages (appels vidéo, vérification des téléchargements).
+function torLeave() {
+  if (!torHooks || torOn()) return;
+  torStop();
+  tor.draining = true;
+  clearTimeout(tor.drainTimer);
+  tor.drainTimer = setTimeout(() => {
+    if (!tor.draining || Services.startup.shuttingDown) return;
+    tor.draining = false;
+    torGlobals(false);
+  }, 30000);
+}
 const torWindows = () => [...Services.wm.getEnumerator('navigator:browser')].map((w) => Cu.waiveXrays(w)).filter((w) => w.__kaonTor && !w.closed);
 async function setTor(win, on) {
   if (!win || !PrivateBrowsingUtils.isWindowPrivate(win)) return;
-  // un seul espace de cookies pour toutes les fenêtres privées : Tor pour toutes ou pour aucune
-  const privs = privateWindows();
   tor.restarts = 0; // choix de l'utilisateur : relances automatiques permises à nouveau
   tor.draining = false;
-  await torRenewTabs(privs, () => setTorNow(privs, on), on);
+  // un seul espace de cookies pour toutes les fenêtres privées : Tor pour toutes ou pour aucune, y compris celles ouvertes
+  // pendant la bascule (elles gardent l'ancien mode jusqu'au tour suivant)
+  for (let n = 0; n < 5; n++) {
+    const privs = privateWindows().filter((w) => w.__kaon && (n === 0 || !!w.__kaonTor !== on));
+    if (!privs.length) return;
+    await torRenewTabs(privs, () => setTorNow(privs, on), on);
+    for (let i = 0; i < 100 && tor.born.size; i++) await new Promise((r) => setTimeout(r, 100));
+  }
 }
 function setTorNow(privs, on) {
   for (const w of privs) w.__kaonTor = on;
   // WebRTC : tant qu'une fenêtre Tor est ouverte, uniquement par le proxy (sinon il contournerait Tor)
-  torGlobals(torWindows().length > 0);
+  torGlobals(torWindows().length > 0 || tor.born.size > 0);
   clearPrivateData(); // pas de cookies partagés entre l'avant et l'après
   // téléchargements privés déjà lancés hors de Tor (pas les enregistrements, locaux et sans adresse) : arrêtés (après l'effacement ci-dessus, pour rester visibles dans la liste)
   const late = on ? media.jobs.filter((j) => j.url && j.priv && !j.tor && ['queued', 'preparing', 'running'].includes(j.state)) : [];
@@ -269,7 +304,7 @@ function setTorNow(privs, on) {
     if (!tor.ready) torStatus({ state: 'starting', pct: 0, message: '' });
     torStart().catch((e) => Cu.reportError(e));
   } // pas de « Tor indisponible » le temps du lancement
-  else if (!torWindows().length) torStop();
+  else if (!torWindows().length && !tor.born.size) torStop();
   for (const w of privs) {
     try {
       torFP(w);
@@ -285,6 +320,8 @@ function setTorNow(privs, on) {
 const pps = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService(Ci.nsIProtocolProxyService);
 // téléchargement relancé (Réessayer, reprise après veille) : canal du système, privé seulement par setPrivate
 const isPrivateChannel = (ch) => ch.loadInfo?.originAttributes?.privateBrowsingId > 0 || (ch instanceof Ci.nsIPrivateBrowsingChannel && ch.isChannelPrivate);
+const torProxy = (port, site) => pps.newProxyInfoWithAuth('socks', '127.0.0.1', port, site, 'kaon', '', '',
+  Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null);
 const torFilter = {
   QueryInterface: ChromeUtils.generateQI(['nsIProtocolProxyChannelFilter']),
   applyFilter(channel, proxy, cb) {
@@ -292,7 +329,7 @@ const torFilter = {
     try {
       const li = channel.loadInfo;
       // tor.draining : dernière fenêtre Tor fermée, ses envois de sortie restent bloqués (voir window.js)
-      if (isPrivateChannel(channel) && (torWindows().length || tor.draining)) {
+      if (isPrivateChannel(channel) && torOn()) {
         const bc = li.browsingContext?.top;
         const win = bc?.embedderElement?.ownerDocument?.defaultView; // ownerGlobal n'est pas visible à travers le filtre
         // fenêtre identifiée : Tor si elle est en mode Tor ; requête sans fenêtre (service worker…) : Tor par prudence
@@ -317,13 +354,12 @@ const torFilter = {
           } catch {
             // adresse sans hôte
           }
-          const ok = tor.state === 'ready';
-          result = pps.newProxyInfoWithAuth('socks', '127.0.0.1', ok ? tor.socks : 1, site, 'kaon', '', '',
-            Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null); // port 1 : bloqué tant que Tor n'est pas prêt
+          result = torProxy(tor.state === 'ready' ? tor.socks : 1, site); // port 1 : bloqué tant que Tor n'est pas prêt
         }
       }
     } catch (e) {
       Cu.reportError(e);
+      if (torOn()) result = torProxy(1, 'kaon'); // dans le doute : bloqué, jamais en direct
     }
     cb.onProxyFilterResult(result);
   },
@@ -381,20 +417,35 @@ async function dropPrivateDownloads() {
 const TOR_PREFS = {
   'network.proxy.allow_hijacking_localhost': true, // 127.0.0.1, localhost : sinon Firefox les joint en direct, une page Tor pourrait sonder les services du PC
   'network.dns.disablePrefetch': true, // résolutions DNS anticipées : elles sortiraient hors de Tor
+  'dom.serviceWorkers.privateBrowsing.enabled': false, // un service worker ne reçoit ni le fuseau ni la langue de Tor : il donnerait les vrais
   'media.peerconnection.ice.proxy_only': true,
   'browser.safebrowsing.downloads.remote.enabled': false, // vérification chez Google : sa requête n'est pas « privée », elle sortirait hors de Tor
   'privacy.globalprivacycontrol.functionality.enabled': false
 };
 function torGlobals(open) {
+  // Kaon se ferme pendant une session Tor : les pages envoient encore leurs dernières requêtes. Aiguillage et réglages
+  // gardés jusqu'à la coupure du réseau, avant l'enregistrement des préférences.
+  if (!open && torHooks && Services.startup.shuttingDown && !tor.netDown) {
+    tor.draining = true;
+    tor.quit ??= Services.obs.addObserver(() => {
+      tor.netDown = true;
+      torGlobals(false);
+    }, 'profile-change-teardown') || true;
+    return;
+  }
+  if (!open && torHooks && torOn() && !tor.netDown) open = true; // session Tor en cours ou envois de sortie à bloquer
   if (open !== torHooks) {
     torHooks = open;
     if (open) {
       pps.registerChannelFilter(torFilter, 0);
+      Services.ww.registerNotification(torBornWatch);
       Services.obs.addObserver(torLangObserver, 'http-on-modify-request');
     }
     else {
       dropPrivateDownloads();
       pps.unregisterChannelFilter(torFilter);
+      Services.ww.unregisterNotification(torBornWatch);
+      tor.born.clear();
       Services.obs.removeObserver(torLangObserver, 'http-on-modify-request');
     }
   // rien posé par Kaon : réglages de l'utilisateur intacts
@@ -474,7 +525,7 @@ const torLangObserver = {
       if (win && Cu.waiveXrays(win).__kaonTor && li.externalContentPolicyType === Ci.nsIContentPolicy.TYPE_DOCUMENT && Services.prefs.getBoolPref('kaon.tor.safest', false))
         li.browsingContext.allowJavascript = false;
       if (!torOpt('lang')) return;
-      if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US,en;q=0.5', false);
+      if (win ? Cu.waiveXrays(win).__kaonTor : torWindows().length) ch.setRequestHeader('Accept-Language', 'en-US', false); // comme navigator.languages
     } catch (e) {
       console.warn('[kaon] langue des requêtes Tor', e);
     }

@@ -58,6 +58,7 @@
 /* Mode compact : barres masquées, fine bande en haut avec 4 boutons (comme l'ancien Kaon) */
 #kaon-compactbar { display: none; }
 :root[kaon-compact] #navigator-toolbox { visibility: collapse !important; }
+:root[kaon-compact] :is(#sidebar-container, #sidebar-launcher-splitter) { display: none !important; }
 :root[kaon-compact] #kaon-compactbar { display: flex; align-items: center; height: 22px; padding-inline: 6px 4px; gap: 2px; background: var(--k-bg); }
 .kaon-cb { appearance: none !important; width: 22px; height: 22px; min-width: 0; padding: 4px; margin: 0; border-radius: var(--k-r-xs); -moz-window-dragging: no-drag;
   list-style-image: var(--kcb-ico); -moz-context-properties: fill; }
@@ -95,7 +96,7 @@
 /* fenêtres surgissantes (sans barre d'outils) : pas de pastilles, même quand la barre de navigation les accueille (onglets verticaux) */
 :root[chromehidden~="toolbar"] :is(#kaon-spaces, #kaon-torbox) { display: none !important; }
 /* groupe dont tous les onglets sont dans un autre espace : son étiquette disparaît aussi */
-tab-group:not(:has(.tabbrowser-tab:not([hidden]))) { display: none !important; }
+:is(tab-group, tab-split-view-wrapper):not(:has(.tabbrowser-tab:not([hidden]))) { display: none !important; }
 #kaon-torbox { padding-inline: 4px 8px; }
 .kaon-pill { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px; border-radius: var(--k-r-pill); border: 0;
   background: var(--k-s1); color: var(--k-muted); font: inherit; font-size: var(--k-fs-sm); white-space: nowrap; cursor: pointer; transition: background var(--k-t-fast), color var(--k-t-fast); }
@@ -219,10 +220,22 @@ toolbarbutton.kaon-space:hover .kaon-space-x { opacity: .8; }
 #sidebar-button { display: none !important; }
 /* pastilles dans la barre de navigation en mode onglets verticaux */
 :root[kaon-vtabs] #nav-bar > #kaon-spaces { padding-inline: 6px 2px; flex-wrap: wrap; }
+/* Firefox fixe la largeur de la barre d'adresse (elle s'étire ensuite) : trop large, elle poussait les boutons de droite les uns sur les autres */
+:root[kaon-vtabs] #urlbar-container { width: 140px !important; }
+@media (max-width: 1300px) {
+  :root[kaon-vtabs] #vertical-spacer, :root[kaon-vtabs] .kaon-space:not(.active) > .kaon-space-name { display: none !important; }
+}
 /* fenêtre étroite : les pastilles gardent leur point de couleur (nom en infobulle), sinon les boutons de droite se chevauchent */
-@media (max-width: 900px) {
+@media (max-width: 920px) {
   :root[kaon-vtabs] .kaon-space-name, :root[kaon-vtabs] .kaon-space-x, :root[kaon-vtabs] #forward-button { display: none !important; }
-  :root[kaon-vtabs] #urlbar-container { min-width: 140px !important; }
+  :root[kaon-vtabs] #urlbar-container { width: 110px !important; min-width: 110px !important; }
+}
+/* fenêtre très étroite : sans cela, les boutons de fenêtre sortent de l'écran */
+@media (max-width: 740px) {
+  .kaon-arrows { display: none !important; }
+}
+@media (max-width: 920px) {
+  .kaon-space:not(.active) > .kaon-space-name { display: none !important; }
 }
 /* barre latérale de gauche : seulement en mode onglets verticaux */
 :root:not([kaon-vtabs]) #sidebar-container, :root:not([kaon-vtabs]) #sidebar-launcher-splitter { display: none !important; }

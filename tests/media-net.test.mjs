@@ -40,7 +40,7 @@ const ctx = vm.createContext({
   PathUtils: { profileDir: tmp, tempDir: tmp, join: path.join, parent: path.dirname, filename: path.basename },
   IOUtils: {
     exists: async (f) => existsSync(f), remove: (f) => fs.rm(f, { recursive: true, force: true }), makeDirectory: (d) => fs.mkdir(d, { recursive: true }),
-    getChildren: async (d) => readdirSync(d).map((x) => path.join(d, x)), writeUTF8: (f, t) => fs.writeFile(f, t), read: (f) => fs.readFile(f), stat: async (f) => fs.stat(f),
+    getChildren: async (d) => readdirSync(d).map((x) => path.join(d, x)), writeUTF8: (f, t) => fs.writeFile(f, t), read: (f) => fs.readFile(f), stat: async (f) => fs.stat(f), move: (a, b) => fs.rename(a, b),
   },
   Downloads: { getPreferredDownloadsDirectory: async () => out, createDownload: async () => ({}), getList: async () => ({ add() {} }) },
   PrivateBrowsingUtils: { isBrowserPrivate: (b) => !!b.priv, isWindowPrivate: (w) => !!w.priv }, Subprocess: { call: start },

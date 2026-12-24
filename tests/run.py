@@ -1,6 +1,6 @@
 ﻿# Batterie de tests automatiques de Kaon (Marionette). Voir tests/README.md.
 # Lance kaon.exe sur un profil jetable, exécute les tests dans la fenêtre Kaon, affiche OK / ÉCHEC, code de sortie non nul en cas d'échec.
-import sys, os, time, json, shutil, socket, subprocess, tempfile, threading, traceback, http.server
+import sys, os, time, json, base64, shutil, socket, subprocess, tempfile, threading, traceback, http.server
 
 KAON = os.environ.get('KAON_EXE', r'C:\kaon-build\obj\dist\bin\kaon.exe')
 SRC = os.environ.get('KAON_SRC', r'C:\kaon-build\src\firefox-153.9.0')
@@ -568,14 +568,25 @@ const bad = { 'dom.security.https_only_mode': false, 'network.trr.mode': 0, 'pri
 ok(names({ prefs: bad }).length === 0, 'import dangereux accepté : ' + names({ prefs: bad }));
 ok(names({ prefs: { 'network.trr.uri': 'https://dns.quad9.net/dns-query' } }).length === 1, 'DNS proposé refusé');
 ok(names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 1, name: 'A' }]) } }).length === 1 && names({ prefs: { 'kaon.spaces': JSON.stringify([{ id: 'x', name: 'A' }]) } }).length === 0, 'validation de kaon.spaces');
+ok(names({ prefs: { 'kaon.theme.tb': 'tinted', 'kaon.theme.nt': 'mesh', 'browser.toolbars.bookmarks.visibility': 'never' } }).length === 3, 'choix proposés refusés');
+ok(names({ prefs: { 'kaon.theme.tb': 'x', 'kaon.theme.nt': 'x', 'browser.toolbars.bookmarks.visibility': 'x' } }).length === 0, 'choix inconnus acceptés');
+Services.prefs.setStringPref('network.trr.uri', 'https://dns.mullvad.net/dns-query');
+try { ok(!absentPrefs({ prefs: {} }).includes('network.trr.uri'), 'fournisseur DNS remis à zéro par un import qui n\\'en parle pas'); } finally { Services.prefs.clearUserPref('network.trr.uri'); }
 for (const d of [null, undefined, 5, 'x', [], { prefs: 5 }, { prefs: null }, { storage: 5 }]) readSettings(d);
 const st = readSettings({ storage: { ntpPins: [{ name: 'ok', url: 'https://a.test/' }, { name: 'js', url: 'javascript:alert(1)' }, { name: 'file', url: 'file:///C:/x' }, null, { url: 5 }], apps: 'non', appsSuite: 'x'.repeat(60) } }).storage;
 ok(st.ntpPins.length === 1 && st.ntpPins[0].url === 'https://a.test/' && !st.apps && !st.appsSuite, 'storage : ' + JSON.stringify(st));
 """)
+    # proxy : une exception invalide ne change rien au proxy en service
+    proxy = """const done = arguments[arguments.length - 1], K = window.wrappedJSObject.browser.kaon, set = (o) => K.setProxy(Object.assign(new window.wrappedJSObject.Object(), o)).then(() => 'ok', (e) => String(e.message));
+      (async () => { const a = await set({ mode: 'manual', kind: 'http', host: '127.0.0.1', port: 9, bypass: 'localhost' }), b = await set({ mode: 'manual', kind: 'socks', host: '127.0.0.2', port: 10, bypass: 'a_b!' });
+        const p = await K.getProxy(); done(JSON.stringify([a, b, p.kind, p.host, p.port, p.bypass])); })().catch((e) => done(JSON.stringify([String(e)])));"""
     # 2. aller-retour par l'API de l'extension (sélecteur de fichier remplacé par un chemin fixe)
     base = ctx['base']
     k.chrome("gBrowser.selectedTab = gBrowser.addTrustedTab(arguments[0]);", base + 'qs.html')
     wait_loaded(k, base + 'qs.html')
+    k.m.set_context('content'); r = json.loads(k.m.execute_async_script(proxy)); k.m.set_context('chrome')
+    k.chrome("for (const n of Services.prefs.getChildList('network.proxy.')) if (Services.prefs.prefHasUserValue(n)) Services.prefs.clearUserPref(n);")
+    assert r[0] == 'ok' and 'exceptions' in r[1] and r[2:] == ['http', '127.0.0.1', 9, 'localhost'], 'proxy changé à moitié : ' + json.dumps(r)
     P = ["kaon.forceDark", "kaon.archive.hours", "kaon.accent"]
     saved = k.chrome("const P = Services.prefs; return arguments[0].map((n) => [n, P.prefHasUserValue(n) ? [P.getPrefType(n), n === 'kaon.archive.hours' ? P.getIntPref(n) : n === 'kaon.forceDark' ? P.getBoolPref(n) : P.getStringPref(n)] : null]);", P)
     call = """const done = arguments[arguments.length - 1], K = window.wrappedJSObject.browser.kaon;
@@ -737,13 +748,380 @@ return { miss, none };""", sorted(names))
     assert not r['none'], 'réglages sans valeur par défaut (bouton toujours décoché) : ' + ', '.join(r['none'])
     return '%d réglages' % len(names)
 
+def t30_tor_fenetre_naissante(k, ctx):
+    # une fenêtre née pendant Tor reste Tor, même si la dernière fenêtre Tor se ferme avant qu'elle soit prête : jamais de requête directe.
+    # Faux Tor : un port local qui compte les connexions puis raccroche ; le site : un serveur local qui ne doit rien recevoir.
+    direct, socks = [], []
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self): direct.append(self.path); self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start()
+    ls = socket.socket(); ls.bind(('127.0.0.1', 0)); ls.listen(50)
+    def accept():
+        try:
+            while True: c, _ = ls.accept(); socks.append(1); c.close()
+        except OSError: pass
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        for how in ('fenêtre', 'onglet détaché'):
+            socks.clear()
+            r = k.kx(UNTIL + """
+const ready = (x) => until(() => x.__kaon && x.gBrowserInit?.delayedStartupFinished, 10000, 'fenêtre privée non prête');
+const load = (x) => x.gBrowser.selectedBrowser.loadURI(Services.io.newURI(A.url), { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ privateBrowsingId: 1 }) });
+const realStart = globalThis.torStart, w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true }));
+globalThis.torStart = async () => {};
+let w2 = null;
+const seen = (x, topic) => { if (topic === 'domwindowopened' && !w2) { w2 = Cu.waiveXrays(x); if (A.how === 'fenêtre') setTimeout(() => w.close(), 0); } };
+try {
+  await ready(w);
+  await setTor(w, true);
+  Object.assign(tor, { socks: A.socks, state: 'ready' });
+  let res = null; // canal en erreur : bloqué, jamais en direct
+  torFilter.applyFilter({ loadInfo: { originAttributes: { privateBrowsingId: 1 }, get browsingContext() { throw new Error('[test] canal en erreur'); } } }, null, { onProxyFilterResult: (p) => { res = p; } });
+  ok(res?.port === 1, 'canal en erreur non bloqué');
+  Services.ww.registerNotification(seen);
+  if (A.how === 'fenêtre') w.OpenBrowserWindow({ private: true });
+  else { const t = w.gBrowser.addTrustedTab('about:blank'); w.gBrowser.replaceTabWithWindow(t); setTimeout(() => w.close(), 60); }
+  await until(() => w.closed && w2, 10000, 'la fenêtre Tor ne s\\'est pas fermée');
+  await ready(w2); await sleep(300);
+  load(w2); await sleep(700);
+  return { tor: w2.__kaonTor === true, filtre: torHooks, attente: tor.born.size };
+} finally {
+  Services.ww.unregisterNotification(seen);
+  if (w2 && !w2.closed) { if (w2.__kaonTor) await setTor(w2, false); w2.close(); }
+  if (!w.closed) w.close();
+  await sleep(300);
+  tor.draining = false; if (!torWindows().length) { torStop(); torGlobals(false); }
+  globalThis.torStart = realStart; win.focus();
+}
+""", {'url': 'http://127.0.0.1:%d/' % site.server_address[1], 'socks': ls.getsockname()[1], 'how': how})
+            assert not direct, '%s : %d requête(s) en direct, hors de Tor' % (how, len(direct))
+            assert r == {'tor': True, 'filtre': True, 'attente': 0} and socks, '%s : %s, connexions au faux Tor : %d' % (how, r, len(socks))
+    finally:
+        site.shutdown(); site.server_close(); ls.close()
+
+def t40_barre_laterale(k, ctx):
+    # user.js du profil : « toujours affichée », comme un choix fait dans Firefox ; le démarrage ne doit pas l'effacer
+    v = k.kx("const v = Services.prefs.getStringPref('sidebar.visibility'); for (const n of ['sidebar.verticalTabs', 'sidebar.visibility']) Services.prefs.clearUserPref(n); await sleep(500); return v;")
+    assert v == 'always-show', 'choix de la barre latérale écrasé au démarrage : ' + v
+
+def t41_veille_saisie(k, ctx):
+    r = k.kx(UNTIL + """
+const g = win.gBrowser, url = A.http + 'saisie.html', keep = g.selectedTab, out = {};
+const cases = {
+  rien: '', saisie: 'type("t", "brouillon")', videe: 'type("t", "x"); type("t", "")', initiale: 'type("v", "Lyon"); type("v", "Paris")',
+  recherche: 'type("s", "chats")', editable: 'type("d", "long message")', cadre: 'd = d.querySelector("iframe").contentDocument; type("d", "dans le cadre")',
+};
+for (const [name, js] of Object.entries(cases)) {
+  const t = g.addTrustedTab(url), b = t.linkedBrowser;
+  try {
+    g.selectedTab = t;
+    await until(() => b.currentURI.spec === url && !t.hasAttribute('busy'), 8000, 'page non chargée');
+    await new Promise((r) => {
+      b.messageManager.addMessageListener('kaon-test', () => r());
+      b.messageManager.loadFrameScript('data:,' + encodeURIComponent(`{ let d = content.document; const type = (id, x) => { const e = d.getElementById(id); e.focus();
+        if (e.isContentEditable) d.execCommand('insertText', false, x); else e.setUserInput(x); }; ${js}; sendAsyncMessage('kaon-test'); }`), false);
+    });
+    g.selectedTab = keep;
+    t.updateLastAccessed(Date.now() - 24 * 3600e3);
+    await sleepTabs();
+    out[name] = !t.linkedPanel;
+  } finally { g.removeTab(t, { animate: false }); }
+}
+return out;""", {'http': ctx['http']})
+    assert r == {'rien': True, 'saisie': False, 'videe': True, 'initiale': True, 'recherche': True, 'editable': False, 'cadre': False}, 'onglets mis en veille : %s' % r
+
+def t42_capture_gardee(k, ctx):
+    k.kx(UNTIL + """
+const g = win.gBrowser, url = A.http + 'glance.html', keep = g.selectedTab, jobs = media.jobs, ready = mediaReady;
+const t = g.addTrustedTab(url), b = t.linkedBrowser;
+const chunk = () => ChromeUtils.importESModule('resource://builtin-addons/kaon-core/capture-parent.mjs').KaonCapture.handler(b, 'chunk', { id: 1, win: 5, mime: 'video/mp4', bytes: new Uint8Array(1000) }, 7);
+mediaReady = async () => { throw new Error('outils absents'); };
+try {
+  await until(() => b.currentURI.spec === url && !t.hasAttribute('busy'), 8000, 'page non chargée');
+  captureStart(win, b, 'essai'); chunk();
+  t.updateLastAccessed(Date.now() - 24 * 3600e3);
+  await sleepTabs();
+  ok(t.linkedPanel, 'onglet en capture mis en veille');
+  g.removeTab(t, { animate: false }); // onglet fermé : la capture est assemblée, pas jetée
+  await until(() => media.jobs[0]?.state === 'error', 5000, 'capture jetée avec son onglet');
+  const [job] = media.jobs, file = job.tracks[0].file;
+  ok(job.error === 'outils absents' && await IOUtils.exists(file), 'assemblage impossible : capture effacée (' + job.error + ')');
+  await removeParts(job); await sleep(200);
+  ok(!(await IOUtils.exists(file)) && !capture.ids.size, 'fichiers de la capture oubliés sur le disque');
+} finally { mediaReady = ready; media.jobs = jobs; if (t.isConnected && !t.closing) g.removeTab(t, { animate: false }); g.selectedTab = keep; }
+""", {'http': ctx['http']})
+
+LOAD = """
+const load = async (url) => { win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(url); await until(() => win.gBrowser.selectedBrowser.currentURI.spec === url && !win.gBrowser.selectedBrowser.webProgress.isLoadingDocument, 8000, 'page non chargée'); };
+"""
+
+def t43_capture_sans_doublon(k, ctx):
+    # le lecteur refuse un morceau (tampon plein, piste en erreur) : le site le redonnera, il ne doit pas être gardé deux fois
+    k.kx(UNTIL + """
+const url = A.http + 'capture.html', g = win.gBrowser, tab0 = g.selectedTab, t = g.addTrustedTab(url), b = t.linkedBrowser;
+const H = ChromeUtils.importESModule('resource://builtin-addons/kaon-core/capture-parent.mjs').KaonCapture, handler = H.handler;
+let chunks = 0; H.handler = (br, name, ...x) => (br === b && name === 'chunk' ? chunks++ : handler(br, name, ...x));
+try {
+  g.selectedTab = t; await until(() => b.currentURI.spec === url && b.contentTitle === '0/0' && !t.hasAttribute('busy'), 8000, 'page non chargée');
+  ok((await pageGet(A.http + 'vide.html', { principal: b.contentPrincipal, referrer: url, base: url })).bytes.length > 0, 'page locale : son propre fichier refusé');
+  await b.browsingContext.currentWindowGlobal.getActor('KaonCapture').sendQuery('start');
+  b.fixupAndLoadURIString(url + '#5', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+  await until(() => /^[1-4].5$/.test(b.contentTitle), 5000, 'morceaux non donnés au lecteur : ' + b.contentTitle);
+  await sleep(300);
+  ok(chunks === +b.contentTitle[0], chunks + ' morceaux gardés, acceptés : ' + b.contentTitle);
+  ok(/^kaon-[a-z0-9]+$/.test(PathUtils.filename(workDir())) && await IOUtils.exists(PathUtils.join(PathUtils.tempDir, 'kaon-dl-1-2')), "téléchargement d'un autre Kaon effacé au démarrage");
+  ok(!await IOUtils.exists(PathUtils.join(PathUtils.tempDir, 'kaon-dl-1-1')), "reste d'un ancien téléchargement gardé pour toujours");
+} finally { H.handler = handler; g.selectedTab = tab0; g.removeTab(t, { animate: false }); }
+""", {'http': ctx['http']})
+
+def t67_reseau_local(k, ctx):
+    hits = []
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            here = self.server is lan
+            if here: hits.append(self.path)
+            to, body = self.path.partition('?')[2] if self.path.startswith('/vers') else '', b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\nx.m3u8\n'
+            if self.path == '/page': body = '<!doctype html><title>Film</title><meta property="og:image" content="http://127.0.0.1:{0}/og.png"><video width=400 height=300 src="http://127.0.0.1:{0}/box.mp4"></video>'.format(lan.server_address[1]).encode()
+            self.send_response(302 if to else 200)
+            if to: self.send_header('Location', to)
+            self.send_header('Content-Type', 'text/html' if self.path == '/page' else 'application/vnd.apple.mpegurl'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    lan, pub = (http.server.ThreadingHTTPServer(('127.0.0.1', 0), H) for _ in range(2))
+    for s in (lan, pub): threading.Thread(target=s.serve_forever, daemon=True).start()
+    site, box = 'http://site.exemple.test:%d' % pub.server_address[1], 'http://box.exemple.test:%d' % lan.server_address[1]
+    try:
+        k.kx(UNTIL + LOAD + """
+const P = Services.prefs, dns = Cc['@mozilla.org/network/native-dns-override;1'].getService(Ci.nsINativeDNSResolverOverride);
+const L = 'network.lna.address_space.', set = { [L + 'public.override']: '127.0.0.1:' + A.pub, [L + 'private.override']: '127.0.0.1:' + A.lan };
+for (const [n, v] of Object.entries(set)) P.setStringPref(n, v);
+for (const n of ['https_only_mode', 'https_first']) P.setBoolPref('dom.security.' + n, false); // site d'essai sans https
+const ready = mediaReady, analyse = analyzeUrl; mediaReady = async () => {}; analyzeUrl = async () => ({ error: 'essai' }); // panneau vidéo : ni installation ni lancement d'outils
+const trr = P.getIntPref('network.trr.mode', 0); P.setIntPref('network.trr.mode', 5); // noms d'essai résolus ici
+for (const h of ['site.exemple.test', 'box.exemple.test']) dns.addIPOverride(h, '127.0.0.1');
+const tab0 = win.gBrowser.selectedTab;
+try {
+  win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(A.site + '/page'); // la vidéo locale attend une autorisation : la page reste « en chargement »
+  await until(() => win.gBrowser.selectedBrowser.contentTitle === 'Film', 8000, 'page non chargée : ' + win.gBrowser.currentURI.spec);
+  const b = win.gBrowser.selectedBrowser, principal = b.contentPrincipal, from = { principal, referrer: A.site + '/', base: A.site + '/' };
+  const get = (u) => pageGet(u, from).then((r) => r.bytes.length, () => 'refusé');
+  ok(await get(A.site + '/liste.m3u8') > 0, 'adresse publique refusée');
+  ok(await get(A.site + '/vers?' + A.site + '/liste.m3u8') > 0, 'redirection publique refusée');
+  ok(await get(A.box + '/direct') === 'refusé', 'nom public vers une adresse privée : accepté');
+  ok(await get(A.site + '/vers?' + A.box + '/redirige') === 'refusé', 'redirection vers une adresse privée : acceptée');
+  const s = { type: 'HLS', url: A.site + '/liste.m3u8', headers: { Referer: A.site + '/' } }, bad = { ...s, url: A.site + '/vers?' + A.box + '/hls' };
+  await hlsHeights(s, win, principal); await hlsHeights(bad, win, principal);
+  ok(String(s.heights) === '360' && !bad.heights.length, 'qualités : ' + s.heights + ' ; ' + bad.heights);
+  // panneau de téléchargement : ni la vidéo ni l'image locales citées par la page
+  const id = WebExtensionPolicy.getByID('kaon-core@kaon.local').extension.tabManager.getWrapper(win.gBrowser.selectedTab).id, page = win.gBrowser.selectedTab;
+  win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(A.base + 'media.html?tab=' + id);
+  await until(() => win.gBrowser.selectedBrowser.currentURI.spec.includes('media.html') && !win.gBrowser.selectedTab.hasAttribute('busy'), 8000, 'panneau non chargé');
+  await sleep(2000);
+  ok(![...(media.found.get(page.linkedBrowser)?.keys() || [])].some((u) => u.includes('127.0.0.1')), 'vidéo locale proposée par une page publique');
+  win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false }); win.gBrowser.selectedTab = page;
+  const api = lanFromWeb('http://127.0.0.1/x', A.site) && lanFromWeb('http://192.168.1.1/x', A.site) && !lanFromWeb('http://127.0.0.1/x', 'http://localhost/') && !lanFromWeb('https://cdn.test.fr/x', A.site);
+  ok(api, 'tri des adresses locales');
+} finally {
+  if (win.gBrowser.selectedTab !== tab0) win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false });
+  mediaReady = ready; analyzeUrl = analyse; dns.clearOverrides(); for (const n of ['https_only_mode', 'https_first']) P.clearUserPref('dom.security.' + n); P.setIntPref('network.trr.mode', trr); for (const n of Object.keys(set)) P.clearUserPref(n);
+}
+""", {'base': ctx['base'], 'site': site, 'box': box, 'pub': pub.server_address[1], 'lan': lan.server_address[1]})
+        asked = [h for h in hits if h not in ('/box.mp4',)] # box.mp4 : demandée par la page elle-même (Firefox décide)
+        assert not asked, 'requêtes de Kaon vers le réseau local : %s' % asked
+    finally:
+        for s in (lan, pub): s.shutdown(); s.server_close()
+
+def t56_onglets_audit(k, ctx):
+    k.kx(UNTIL + LOAD + """
+const P = Services.prefs, g = win.gBrowser, d = win.document, keep = P.prefHasUserValue('kaon.spaces') ? P.getStringPref('kaon.spaces') : null;
+const first = curSpace(win), tab0 = g.selectedTab, mine = [], url = A.http + 'glance.html';
+const add = (u = 'about:blank') => { const t = g.addTrustedTab(u); mine.push(t); return t; };
+try {
+  addSpace(win); const id = curSpace(win), home = g.selectedTab; mine.push(home);
+  // doubles : ceux des autres espaces ne comptent pas
+  const far = add(url); switchSpace(win, first); const here = add(url), twin = add(url);
+  await until(() => [far, here, twin].every((t) => t.linkedBrowser.currentURI.spec === url), 8000, 'pages non chargées');
+  let l = [...g.getDuplicateTabsToClose(here), ...g.getAllDuplicateTabsToClose()];
+  ok(l.length && !l.includes(far), "doubles : l'onglet d'un autre espace serait fermé (" + l.length + ')');
+  // groupe : un onglet envoyé ailleurs en sort, un groupe entier reste un groupe
+  const group = g.addTabGroup([here, twin], { label: 'essai' });
+  moveTabToSpace(win, twin, id);
+  ok(!twin.group && here.group && twin.hidden, 'groupe à cheval sur deux espaces');
+  moveTabToSpace(win, [here], id);
+  ok(here.group, 'groupe entier déplacé : défait');
+  g.ungroupTab(here);
+  // désépinglé ailleurs : reste dans l'espace affiché
+  const pin = add(); g.pinTab(pin); switchSpace(win, id); g.unpinTab(pin); applySpace(win);
+  ok(tabSpace(pin, 0) === id && !pin.hidden, 'onglet désépinglé disparu');
+  // écran partagé d'un autre espace : aucune place gardée dans la barre
+  const a = add(), b = add(); const sv = g.addTabSplitView([a, b]);
+  switchSpace(win, first);
+  if (sv) ok(sv.getBoundingClientRect().width === 0, 'écran partagé caché : trou de ' + sv.getBoundingClientRect().width + ' px');
+  // palette : 45 onglets ne chassent ni les actions ni la recherche web
+  for (let i = 0; i < 45; i++) g.setTabTitle && (add('data:text/html,<title>Page ' + i + '</title>'));
+  await until(() => mine.filter((t) => /^Page /.test(t.label)).length === 45, 15000, 'titres');
+  openPalette(win); const kinds = () => new Set([...d.querySelectorAll('#kaon-cmdk .kcmd-kind')].map((x) => x.textContent));
+  await until(() => kinds().has('Action'), 3000, "beaucoup d'onglets : actions absentes");
+  const input = d.getElementById('kaon-cmdk-in'), type = (v) => { input.value = v; input.dispatchEvent(new win.Event('input')); };
+  type('page'); await until(() => kinds().has('Web'), 3000, "beaucoup d'onglets : recherche web absente");
+  // focus parti dans la barre d'adresse : la palette s'efface sans le reprendre
+  win.gURLBar.focus(); await until(() => !d.getElementById('kaon-cmdk'), 2000, 'palette restée après Ctrl+L');
+  ok(win.gURLBar.focused, "la palette a repris le focus à la barre d'adresse");
+  // CSS personnel : un clic à côté ne jette pas le texte tapé
+  await load(url); mine.push(g.selectedTab);
+  openBoost(win); const back = d.getElementById('kaon-boost'), out = () => back.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+  if (back) { back.querySelector('textarea').value = 'p { color: red }'; out(); ok(back.isConnected, 'CSS tapé perdu au clic à côté'); back.querySelector('textarea').value = ''; out(); ok(!back.isConnected, 'fenêtre CSS inchangée : non fermée'); }
+  // compact : la colonne d'onglets disparaît aussi, et un nouvel onglet reçoit la frappe
+  toggleCompact(win);
+  try {
+    ok(d.getElementById('sidebar-container').getBoundingClientRect().width === 0, 'compact : colonne visible');
+    win.BrowserCommands.openTab(); mine.push(g.selectedTab);
+    await until(() => d.activeElement === g.selectedBrowser, 8000, 'compact, nouvel onglet : focus dans ' + (d.activeElement?.id || d.activeElement?.localName));
+  } finally { toggleCompact(win); }
+  // dernier onglet d'un espace, page qui retient sa fermeture : pas d'onglet vide en trop
+  addSpace(win); const only = g.selectedTab, n = g.tabs.length; mine.push(only);
+  const br = only.linkedBrowser; let asked = 0;
+  g._hasBeforeUnload = () => true; br.permitUnload = () => (asked++, { permitUnload: false }); // la page retient, « Rester »
+  try { g.removeTab(only, { animate: false }); } finally { delete g._hasBeforeUnload; delete br.permitUnload; }
+  ok(asked === 1, "la question de fermeture n'a pas été posée : " + asked);
+  ok(only.isConnected && !only.closing && g.tabs.length === n && g.selectedTab === only, '« Rester » : onglet vide en trop (' + (g.tabs.length - n) + ')');
+} finally {
+  d.getElementById('kaon-cmdk')?.remove(); d.getElementById('kaon-boost')?.remove();
+  switchSpace(win, first); g.selectedTab = tab0;
+  if (keep === null) P.clearUserPref('kaon.spaces'); else P.setStringPref('kaon.spaces', keep);
+  for (const t of mine) if (t.isConnected && !t.closing && t !== tab0) g.removeTab(t, { animate: false, skipPermitUnload: true });
+  applySpace(win);
+}
+""", {'http': ctx['http']})
+
+def t32_tor_coherence(k, ctx):
+    # une fenêtre Tor donne la même identité partout : page, cadre d'un autre site, workers, service worker, fenêtres ouvertes par la page,
+    # en-têtes reçus par le serveur. Faux Tor : un relais SOCKS5 local ; tout ce qui arrive au site sans passer par lui est une fuite.
+    import re, urllib.parse
+    seen, reports, via = [], {}, set()
+    INFO = """
+const info = () => { const r = new Intl.DateTimeFormat().resolvedOptions(), n = navigator, w = self.window === self; return {
+  fuseau: r.timeZone, decalage: String([0, 6].map((m) => new Date(2026, m, 15).getTimezoneOffset())), locale: r.locale, texte: new Date(2026, 0, 15).toLocaleDateString(undefined, { month: 'long' }) + ' ' + (1234.5).toLocaleString(),
+  langue: n.language, langues: String(n.languages), ua: n.userAgent, plateforme: n.platform, coeurs: String(n.hardwareConcurrency), gpc: String(n.globalPrivacyControl),
+  ...(w ? { ecran: [screen.width, screen.height, screen.availWidth, screen.availHeight].join(), densite: String(devicePixelRatio) } : {}) }; };
+const send = (nom, v = info()) => fetch('/rapport?' + encodeURIComponent(nom), { method: 'POST', body: JSON.stringify(v) });
+"""
+    def pages(port):
+        frame = 'http://b.localhost:%d/cadre' % port
+        return {
+            '/page': '<!doctype html><title>Tor</title><iframe src="%s"></iframe><script>' % frame + INFO + """
+(async () => {
+  await send('page');
+  new Worker('/worker.js'); new SharedWorker('/partage.js');
+  const reg = await navigator.serviceWorker?.register('/sw.js').catch((e) => { send('service worker', { refus: String(e) }); });
+  if (!reg) send('service worker', { refus: 'absent' });
+  // sans attendre le navigateur : ce que la page lit dans une fenêtre qu'elle vient d'ouvrir
+  const p = open('about:blank'), r = p && new p.Intl.DateTimeFormat().resolvedOptions();
+  await send('fenêtre vide ouverte par la page', p ? { fuseau: r.timeZone, locale: r.locale, langue: p.navigator.language, langues: String(p.navigator.languages) } : { refus: 'bloquée' });
+  p?.close();
+  open('/popup?onglet'); open('/popup?fenêtre', '_blank', 'width=640,height=480');
+})();</script>""",
+            '/cadre': '<!doctype html><script>' + INFO + "send('cadre'); new Worker('/worker.js?cadre'); new SharedWorker('/partage.js?cadre');</script>",
+            '/popup': '<!doctype html><title>popup</title><script>' + INFO + "send('popup ' + decodeURIComponent(location.search.slice(1)));</script>",
+            '/worker.js': INFO + "send('worker' + (location.search && ' du cadre'));",
+            '/partage.js': INFO + "send('worker partagé' + (location.search && ' du cadre'));",
+            '/sw.js': INFO + "oninstall = (e) => e.waitUntil(send('service worker'));",
+        }
+    class Site(http.server.BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.0'
+        def reply(self, body=b'', kind='text/html'):
+            path, _, q = self.path.partition('?')
+            seen.append((self.path, self.client_address[1] in via, {h: self.headers.get(h) for h in ('Accept-Language', 'User-Agent', 'Sec-GPC', 'DNT')}))
+            self.send_response(200); self.send_header('Content-Type', kind + '; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        def do_GET(self):
+            path = self.path.partition('?')[0]
+            self.reply(pages(self.server.server_address[1]).get(path, '').encode(), 'text/javascript' if path.endswith('.js') else 'text/html')
+        def do_POST(self):
+            reports[urllib.parse.unquote(self.path.partition('?')[2])] = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            self.reply()
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start()
+    ls = socket.socket(); ls.bind(('127.0.0.1', 0)); ls.listen(50)
+    def pump(a, b):
+        try:
+            while d := a.recv(65536): b.sendall(d)
+        except OSError: pass
+        try: b.shutdown(socket.SHUT_WR)
+        except OSError: pass
+    def socks(c):
+        # SOCKS5 avec identifiant (un par site) ; toute adresse demandée mène au site local
+        try:
+            f = c.makefile('rb'); f.read(f.read(2)[1]); c.sendall(b'\x05\x02')
+            f.read(1); f.read(f.read(1)[0]); f.read(f.read(1)[0]); c.sendall(b'\x01\x00')
+            t = f.read(4)[3]; f.read({1: 4, 4: 16}.get(t) or f.read(1)[0]); f.read(2)
+            s = socket.socket(); s.bind(('127.0.0.1', 0)); via.add(s.getsockname()[1]); s.connect(site.server_address)
+            c.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00')
+            threading.Thread(target=pump, args=(s, c), daemon=True).start()
+            while d := f.read1(65536): s.sendall(d)
+            s.shutdown(socket.SHUT_WR)
+        except (OSError, IndexError): c.close()
+    def accept():
+        try:
+            while True: threading.Thread(target=socks, args=(ls.accept()[0],), daemon=True).start()
+        except OSError: pass
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        k.kx(UNTIL + """
+const P = Services.prefs, realStart = globalThis.torStart, w = Cu.waiveXrays(win.OpenBrowserWindow({ private: true }));
+globalThis.torStart = async () => {};
+P.setBoolPref('dom.disable_open_during_load', false); // la page ouvre ses fenêtres sans clic
+try {
+  await until(() => w.__kaon && w.gBrowserInit?.delayedStartupFinished, 10000, 'fenêtre privée non prête');
+  await setTor(w, true);
+  Object.assign(tor, { socks: A.socks, state: 'ready' });
+  // onglet à part : le premier peut encore être remplacé par la page d'accueil de Kaon (kaonStartPage)
+  w.gBrowser.selectedTab = w.gBrowser.addTab(A.url, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ privateBrowsingId: 1 }) });
+  await sleep(9000);
+} finally {
+  P.clearUserPref('dom.disable_open_during_load');
+  for (const x of privateWindows()) if (x !== w) x.close();
+  await setTor(w, false); w.close();
+  await sleep(300);
+  tor.draining = false; if (!torWindows().length) { torStop(); torGlobals(false); }
+  globalThis.torStart = realStart; win.focus();
+}
+""", {'url': 'http://a.localhost:%d/page' % site.server_address[1], 'socks': ls.getsockname()[1]})
+    finally:
+        site.shutdown(); site.server_close(); ls.close()
+    page = reports.get('page')
+    assert page, 'la page de test ne s\'est pas chargée par le faux Tor : %s' % seen
+    bad = ['requête en direct, hors de Tor : ' + p for p, tor, _ in seen if not tor]
+    # valeurs attendues d'une fenêtre Tor, puis tout le reste comparé à la page
+    want = {'fuseau': 'UTC', 'decalage': '0,0', 'locale': 'en-US', 'langue': 'en-US', 'gpc': 'undefined'}
+    bad += ['page : %s = %s (attendu %s)' % (n, page[n], v) for n, v in want.items() if page[n] != v]
+    for name in ('cadre', 'worker', 'worker partagé', 'worker du cadre', 'worker partagé du cadre', 'service worker', 'fenêtre vide ouverte par la page', 'popup onglet', 'popup fenêtre'):
+        r = reports.get(name)
+        if r is None: bad.append(name + ' : aucune réponse')
+        # « refus » (service worker interdit) : rien à comparer ; l'écran est celui de la fenêtre, donc propre à chaque popup
+        elif 'refus' not in r: bad += ['%s : %s = %s (page : %s)' % (name, n, v, page[n]) for n, v in r.items() if v != page[n] and n != 'ecran']
+    # taille d'écran = taille de la page, arrondie à 100 px
+    for name in ('page', 'popup onglet', 'popup fenêtre'):
+        e = reports.get(name, {}).get('ecran', '')
+        if any(int(x) % 100 for x in e.split(',') if x): bad.append('%s : ecran = %s, non arrondi' % (name, e))
+    heads = {} # même défaut sur toutes les requêtes : une seule ligne
+    for path, _, h in seen:
+        path = urllib.parse.unquote(path)
+        langs = ','.join(re.sub(r';.*', '', x).strip() for x in (h['Accept-Language'] or '').split(','))
+        if langs != page['langues']: heads.setdefault('Accept-Language = %s (navigator.languages : %s)' % (h['Accept-Language'], page['langues']), []).append(path)
+        if h['User-Agent'] != page['ua']: heads.setdefault('User-Agent = %s' % h['User-Agent'], []).append(path)
+        if h['Sec-GPC'] or h['DNT']: heads.setdefault('Sec-GPC = %s, DNT = %s' % (h['Sec-GPC'], h['DNT']), []).append(path)
+    bad += ['en-tête %s : %d requête(s), dont %s' % (v, len(l), l[0]) for v, l in heads.items()]
+    assert not bad, '%d contradiction(s) dans une fenêtre Tor :\n  ' % len(bad) + '\n  '.join(bad)
+
 def t22_aucune_erreur(k, ctx):
     # dernier test : rien n'a été signalé dans la console de Kaon pendant toute la suite (la sonde du test 10 mise à part)
-    errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e]
+    # « after context unloaded » : Firefox le note quand une page se ferme pendant son chargement (test 30, une fois sur huit) ; ce n'est pas une erreur de Kaon
+    errs = [e for e in console_errors(k, 0, ctx['base']) if 'kaon-sonde' not in e and 'after context unloaded' not in e]
     assert not errs, 'erreurs pendant la suite :\n  ' + '\n  '.join(errs[:10])
 
 TESTS = [
     ('01 démarrage sans erreur Kaon', t01_demarrage),
+    ('40 barre latérale : choix gardé au démarrage', t40_barre_laterale), # avant le 15, qui change ce réglage
     ("02 API de schema.json présente", t02_api),
     ('03 espaces', t03_espaces),
     ('04 raccourcis', t04_raccourcis),
@@ -764,6 +1142,13 @@ TESTS = [
     ('19 fenêtre privée (sans Tor)', t19_fenetre_privee),
     ('20 restauration de session', t20_restauration_session),
     ('21 réglages : liste blanche', t21_reglages_liste_blanche),
+    ('30 Tor : fenêtre naissante', t30_tor_fenetre_naissante),
+    ('41 veille : texte tapé jamais perdu', t41_veille_saisie),
+    ('42 capture jamais jetée', t42_capture_gardee),
+    ('43 capture sans doublon, fichiers temporaires à part', t43_capture_sans_doublon),
+    ('67 réseau local protégé', t67_reseau_local),
+    ('56 onglets : doubles, groupes, palette chargée, compact', t56_onglets_audit),
+    ('32 Tor : même identité partout', t32_tor_coherence),
     ('22 aucune erreur Kaon pendant la suite', t22_aucune_erreur),
 ]
 
@@ -774,6 +1159,10 @@ def wait_loaded(k, url, timeout=15):
         time.sleep(0.2)
     raise AssertionError('page non chargée : ' + url)
 
+def own_temp(folder):
+    t = os.path.join(folder, 'temp'); os.makedirs(os.path.join(t, 'kaon-dl-1-2')); os.makedirs(os.path.join(t, 'kaon-dl-1-1')); os.utime(os.path.join(t, 'kaon-dl-1-1'), (1e9, 1e9)) # récent et ancien : voir test 43
+    return dict(os.environ, TEMP=t, TMP=t)
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     only = sys.argv[1:]
@@ -781,13 +1170,27 @@ def main():
     www = tempfile.mkdtemp(prefix='kaon-tests-www-')
     tmp = tempfile.mkdtemp(prefix='kaon-tests-tmp-')
     open(os.path.join(www, 'glance.html'), 'w', encoding='utf-8').write('<!doctype html><title>Glance Kaon</title><p>ok</p>')
+    open(os.path.join(www, 'capture.html'), 'w', encoding='utf-8').write('<!doctype html><title>0/0</title><video id=v></video><script>let ok = 0, n = 0, sb; const ms = new MediaSource(); v.src = URL.createObjectURL(ms);'
+        'ms.onsourceopen = () => { sb = ms.addSourceBuffer(\'video/webm; codecs="vp8"\'); };'
+        'onhashchange = () => { for (let i = 0; i < 5; i++) { n++; try { sb.appendBuffer(new Uint8Array(1000)); ok++; } catch {} } document.title = ok + "/" + n; };</script>')
+    open(os.path.join(www, 'vide.html'), 'w', encoding='utf-8').write('<!doctype html><title>Vide</title>')
+    open(os.path.join(www, 'article.html'), 'w', encoding='utf-8').write('<!doctype html><html lang=fr><meta charset=utf-8><title>Titre de la page</title><nav><ul><li><a href=/a>Menu du site</a></ul></nav><article><h1>Grand titre</h1><h2>Sous-titre</h2>'
+        + ''.join('<p>Paragraphe %d : une phrase assez longue pour ressembler à un vrai article, avec des virgules, des idées, et un <a href=/lien%d>lien</a> au milieu du texte pour vérifier.</p>' % (i, i) for i in range(1, 9))
+        + '<ul><li>trois œufs</ul><table><tr><td>Farine<td>2 €</table><pre>si (x) {\n  y();\n}</pre><p>Une ligne<br>coupée</p><p style=display:none>Texte caché</p></article><aside class=advertisement>Publicité</aside><footer class=footer>Menu du site</footer><script>/* alert(1) */</script></html>')
+    open(os.path.join(www, 'page.pdf'), 'wb').write(b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+        b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 24 Tf 40 100 Td (Bonjour PDF) Tj ET   \nendstream endobj\n'
+        b'5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
+    champs = '<input id=s type=search><input id=v value=Paris><textarea id=t></textarea><div id=d contenteditable></div>'
+    open(os.path.join(www, 'champs.html'), 'w', encoding='utf-8').write('<!doctype html><title>Champs</title>' + champs)
+    open(os.path.join(www, 'saisie.html'), 'w', encoding='utf-8').write('<!doctype html><title>Saisie</title>' + champs + '<iframe src=champs.html></iframe>')
     port = free_port()
     with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
         for n, v in [('marionette.port', port), ('media.volume_scale', '"0.0"'), ('media.autoplay.default', 5),
-                     ('kaon.update.lastAuto', 2000000000), ('kaon.tor.updateChecked', 2000000000), ('browser.shell.checkDefaultBrowser', 'false')]:
+                     ('kaon.update.lastAuto', 2000000000), ('kaon.firstrun.done', 'true'), ('kaon.tor.updateChecked', 2000000000), ('browser.shell.checkDefaultBrowser', 'false'),
+                     ('sidebar.verticalTabs', 'true'), ('sidebar.visibility', '"always-show"')]: # test 40, qui les retire
             f.write('user_pref("%s", %s);\n' % (n, v))
     srv = start_server(www)
-    proc = subprocess.Popen([KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof])
+    proc = subprocess.Popen([KAON, '-no-remote', '-marionette', '-remote-allow-system-access', '-profile', prof], env=own_temp(prof))
     results, t0 = [], time.time()
     try:
         m = None

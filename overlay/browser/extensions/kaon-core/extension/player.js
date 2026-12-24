@@ -92,7 +92,17 @@ function listSubs() {
   $('subs').replaceChildren(...opts);
   if ([...$('subs').options].some((o) => o.value === cur)) $('subs').value = cur;
 }
-v.textTracks.onaddtrack = () => { if (!hls) listSubs(); };
+// commandes affichées : sous-titres remontés au-dessus de la barre (sauf ceux que le site place lui-même)
+const lifted = new WeakSet();
+function liftSubs() {
+  const up = !stage.classList.contains('idle'), line = up ? Math.max(50, 100 - 9000 / (v.clientHeight || 720)) : 'auto'; // barre : 90 px
+  for (const t of v.textTracks) for (const c of t.activeCues || []) {
+    if ((c.line !== 'auto' && !lifted.has(c)) || c.line === line) continue;
+    lifted.add(c);
+    c.snapToLines = !up; c.lineAlign = up ? 'end' : 'start'; c.line = line;
+  }
+}
+v.textTracks.onaddtrack = (e) => { e.track.addEventListener('cuechange', liftSubs); if (!hls) listSubs(); };
 $('subs').onchange = () => {
   const val = $('subs').value, kind = val[0], i = +val.slice(1);
   if (hls) hls.subtitleTrack = kind === 'h' ? i : -1;
@@ -237,7 +247,7 @@ function preview(t) {
 
 // réveil des commandes : masquées après 3 s sans bouger pendant la lecture
 let idle = 0;
-function wake() { stage.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && $('langPop').hidden && $('setPop').hidden && !drag) stage.classList.add('idle'); }, 3000); }
+function wake() { stage.classList.remove('idle'); liftSubs(); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && $('langPop').hidden && $('setPop').hidden && !drag) { stage.classList.add('idle'); liftSubs(); } }, 3000); }
 stage.onpointermove = wake; v.addEventListener('pause', wake); v.addEventListener('play', wake); document.addEventListener('focusin', wake); wake();
 
 // menus Langue et Réglages
@@ -359,6 +369,8 @@ function askResume({ at: t, dur }) {
 }
 $('resume').onmousedown = (e) => { if (!e.target.closest('button')) e.preventDefault(); }; // un clic à côté garde le focus sur la carte
 function savePos() {
+  // onglet rouvert (session restaurée) : la lecture repart d'ici, pas de la position d'ouverture
+  if (tabView && !pend && !v.ended && v.currentTime > 0) { q.set('at', v.currentTime.toFixed(1)); lastSave = Date.now(); history.replaceState(null, '', '?' + q); }
   if (!canSave || pend || v.ended || !(v.currentTime > 0) || !isFinite(v.duration)) return;
   lastSave = Date.now(); R.save(rid, v.currentTime, v.duration).catch(() => {});
 }

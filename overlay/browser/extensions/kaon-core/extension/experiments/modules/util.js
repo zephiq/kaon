@@ -57,6 +57,7 @@ const TOOLBAR_CHOICES = [
     ['bookmarks-menu-button', 'Favoris'],
     ['print-button', 'Imprimer'],
 ];
+const kaonPage = (file) => WebExtensionPolicy.getByID('kaon-core@kaon.local').getURL(file); // adresse d'une page de l'extension
 let kaonLogicLib = null;
 const logic = () => {
   if (!kaonLogicLib) {

@@ -158,6 +158,7 @@ function openPalette(win, mode) {
       sel = 0;
       return paint();
     }
+    next.splice(20); // beaucoup d'onglets ne doivent pas chasser les actions ni la recherche web ; Ctrl+Maj+A les montre tous
     for (const [label, kbd, fn] of paletteActions(win)) if (!q || hit(label)) next.push({ kind: 'Action', kindId: 'act', title: label, sub: kbd, run: fn });
     if (q) {
       const p = PrivateBrowsingUtils.isWindowPrivate(win) ? { bm: [], hist: [] } : await placesMatches(words).catch(() => ({ bm: [], hist: [] }));
@@ -168,7 +169,7 @@ function openPalette(win, mode) {
       next.push({ kind: 'Web', kindId: 'web', title: looksUrl ? `Aller sur ${raw}` : `Rechercher « ${raw} »`, sub: 'Entrée',
         run: async (nt) => go(looksUrl ? addr : (await SearchService.getDefault()).getSubmission(raw).uri.spec, nt) }); // moteur choisi dans Kaon
     }
-    items = next.slice(0, 40);
+    items = next;
     sel = 0;
     paint();
   };
@@ -183,7 +184,7 @@ function openPalette(win, mode) {
     // Tab / Maj+Tab : comme les flèches, le focus reste dans le champ (sinon Échap ne fermait plus la palette)
     if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
-      sel = Math.min(items.length - 1, sel + 1);
+      sel = Math.max(0, Math.min(items.length - 1, sel + 1));
       paint();
     }
     else if (e.key === 'ArrowUp' || e.key === 'Tab') {
@@ -208,6 +209,11 @@ function openPalette(win, mode) {
   back.onmousedown = (e) => {
     if (e.target === back) close();
   };
+  // le clavier est parti ailleurs (Ctrl+T, Ctrl+L) : la palette s'efface sans reprendre le focus ; changer de fenêtre ne la ferme pas
+  input.onblur = () => win.setTimeout(() => {
+    const a = d.activeElement;
+    if (back.isConnected && a && a !== d.documentElement && a !== d.body && !back.contains(a)) back.remove();
+  }, 0);
   ready = render();
   input.focus();
 }
